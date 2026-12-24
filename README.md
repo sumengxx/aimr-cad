@@ -1,0 +1,167 @@
+<p align="center">
+  <img src="assets/aimr_icon_256.png" alt="AIMR Mechanical CAD Agent Plugin Icon" width="120" height="120">
+</p>
+
+# AI Modeling Robot (AIMR) · Mechanical CAD Plugin for AI Agents
+
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.0.0%20(MCP%2029%20Tools)-0f6a52.svg)](plugin/README.md)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](requirements-plugin.txt)
+[![CAD Kernel](https://img.shields.io/badge/CAD%20Kernel-OpenCASCADE%20%2B%20SolidWorks%202020--2025-2563eb.svg)](#architecture--核心架构)
+
+**Give any AI Agent (Antigravity, Codex, Claude Code, Cursor, Windsurf) a battle-tested mechanical CAD brain, anti-guess drawing audit, editable SolidWorks & OpenCASCADE modeling kernel, independent B-rep metrology, GB/T standards, DFM, production drawings, and 3D C3D10 FEA — with zero extra AI API keys.**
+
+**把 AIMR 积累的机械读图防瞎猜门禁、国标规范、纯开源 OpenCASCADE 内核与受守卫 SolidWorks 原生建模/可编辑装配/独立 B-rep 验收，封装成直接装进任意 AI Agent 的标准插件——无需单独配中转 API Key，不用切回独立桌面壳。**
+
+---
+
+## Why an AI Agent Plugin? / 为什么转向 Agent 插件
+
+| Pain Point of Raw AI Agents in CAD | How `aimr-cad` Fixes It |
+| :--- | :--- |
+| Misses dense details on multi-part drawings or guesses unknown dimensions | Mandatory `cad_crop_drawing_region` zoom-crop + rational linear dimension closure (`drawing_audit`) + `AMBIGUOUS_DIMENSIONS` pre-CAD blocking |
+| Writes brittle SolidWorks COM scripts that crash or leave dirty sessions | Single-PID live check, dual crash guards, shared lock, cryptographic `preflight_sha256` binding, async non-timeout worker, and clean end-session receipts |
+| Claims "done" when CAD API returns no error, despite wrong hole depth or missing cuts | Independent B-rep metrology (`dims_mm`, cylinders, outside-envelope rays, analytical volume, sub-feature threads, edge blends) + read-only reopen SHA verification |
+| Locks assembly components as `Fixed` and discards mates | `solidworks_assemble_editable` fixes base ONLY, preserves real coaxial/coincident mates, blocks double-fixed locks, and audits mate tree after reopen |
+| Fails on macOS/Linux or without SolidWorks installed | Unified `--profile full` bundles **21 cross-platform zero-COM OpenCASCADE + DFM + GB A3 PDF/DXF + COTS + 3D FEA + GCS + SIMP tools** alongside **8 guarded SolidWorks native tools** |
+
+---
+
+## 3-Minute Quick Start / 三分钟接入插件
+
+### 1. Clone & Install Cross-Platform Plugin Dependencies
+
+```bash
+git clone https://github.com/sumengxx/aimr-cad.git
+cd aimr-cad
+python -m venv .venv
+
+# Windows (PowerShell)
+.\.venv\Scripts\python.exe -m pip install -r requirements-plugin.txt
+
+# macOS / Linux (Cross-Platform OpenCASCADE + DFM + FEA + GB Drawings)
+./.venv/bin/python -m pip install -r requirements-plugin.txt
+```
+
+### 2. Run Environment Doctor / 一键环境体检
+
+```bash
+python -B -X utf8 tools/install_agent_plugin.py --check
+```
+
+### 3. Install Into Your AI Agent / 一键安装到常用 Agent
+
+Pass `--workspace-dir <your-project-folder>` so drawings, crops, preflight drafts, and delivered models stay cleanly inside your own engineering project without touching this repository.
+
+```bash
+# Antigravity (~/.gemini/config/plugins/aimr-cad/)
+python -B -X utf8 tools/install_agent_plugin.py --target antigravity --profile full
+
+# Codex (~/.codex/skills/ + prints ready-to-paste ~/.codex/config.toml block)
+python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full
+
+# Claude Code (writes project .mcp.json; repo also ships .claude-plugin/plugin.json)
+python -B -X utf8 tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
+
+# Cursor (writes .cursor/mcp.json + .cursor/rules/aimr-cad.mdc)
+python -B -X utf8 tools/install_agent_plugin.py --target cursor --profile full --workspace-dir /path/to/your-project
+
+# Preview without writing any files
+python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
+```
+
+Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** · Native SolidWorks contract & workflow: **[docs/SolidWorks Agent 插件.md](docs/SolidWorks%20Agent%20插件.md)**.
+
+---
+
+## Architecture / 核心架构
+
+### 1. Distilled Engineering Experience Layer (`plugin/`)
+- **Always-On Engineering Red Lines** ([plugin/rules/AGENTS.md](plugin/rules/AGENTS.md)): 7 hard rules preventing silent guessing, uncropped "missing part" hallucinations, self-referential checks, Fixed-locked assemblies, and unverified material/tolerance promotion.
+- **3 Progressive-Disclosure Agent Skills**:
+  - [`cad-drawing-reconstruction`](plugin/skills/cad-drawing-reconstruction/SKILL.md) (+ v3 contract cheatsheet & R1–R12 pitfalls reference)
+  - [`cad-editable-assembly`](plugin/skills/cad-editable-assembly/SKILL.md)
+  - [`cad-gb-standards-and-verify`](plugin/skills/cad-gb-standards-and-verify/SKILL.md)
+
+### 2. Unified Dual-Core MCP Server (`tools/mcp_server.py`)
+
+| Profile | Server Name | Capabilities | Platforms |
+| :--- | :--- | :--- | :--- |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.0.0` | **29 tools · 9 resources · 5 prompts** (all 21 zero-COM OpenCASCADE/CAE tools + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
+| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **21 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD incl. `cut_sweep`/fillets/chamfers/threads, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
+| `--profile solidworks` *(alias `--solidworks-agent`)* | `aimr-solidworks-agent` | **8 tools · 4 resources · 2 prompts** (`cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` w/ `async_mode`, `solidworks_read_reconstruction_result`, `solidworks_assemble_editable`, `solidworks_reconstruction_guide`) | Windows + SolidWorks 2020–2025 *(offline tools cross-platform)* |
+
+```bash
+# Inspect tools/resources/prompts for any profile
+python -B -X utf8 tools/mcp_server.py --profile full --list-tools
+
+# Run zero-COM live stdio MCP protocol smoke verification
+python -B -X utf8 tools/mcp_smoke_client.py
+```
+
+---
+
+## Optional: Standalone Desktop Workbench (Legacy / Visual UI Mode)
+
+AIMR also includes its complete open-source local Web/Desktop Workbench (`v4.8.0` — embedded zero-CDN WebGL 3D viewport with real-time sectioning, face/edge direct edit, 3D clash highlight, 6-DOF mechanism animation, 3D SIMP topology optimization, and local Ollama / LM Studio model discovery):
+
+```powershell
+# Install full workbench dependencies (includes FastAPI/Uvicorn)
+py -3.13 -m pip install -r requirements-workbench.txt
+
+# Launch local desktop workbench (http://127.0.0.1:8621)
+py -3.13 tools/desktop_shell.py
+# or: py -3.13 run_web.py
+```
+
+See **[README_WORKBENCH.md](README_WORKBENCH.md)** for full desktop workbench instructions and release installer details.
+
+---
+
+## Configuration, Security & Privacy / 安全与环境变量
+
+| Environment Variable | Purpose |
+| :--- | :--- |
+| `AIMR_USER_WORKSPACE` | Authorized user project directory for external drawing reads, crops, drafts, and CAD deliverables (isolated from repository internals). |
+| `AIMR_OFFLINE=1` | Disables network update checks for strict offline operation. |
+| `AIMR_SW_TLB` | Optional explicit path to SolidWorks `sldworks.tlb` (auto-discovers SW 2020–2025 by default). |
+| `AIMR_SW_TEMPLATE_DIR` | Optional explicit path to SolidWorks template directory. |
+| `AIMR_WEB_PORT` | Optional loopback port for the legacy local web workbench (`127.0.0.1` only, default `8621`). |
+
+- **Local-First & Zero Telemetry**: The plugin runs 100% locally and makes zero remote telemetry or third-party AI API calls.
+- **Strict Sandbox**: All MCP file boundaries reject `..` traversal, symlink escapes, Windows reserved names, and sensitive files (`.env`, `settings.bin`, `*.key`, `*.pem`, `*.pfx`, `*.p12`, `*.bin`).
+- **Windows SolidWorks COM Note**: Native SolidWorks attachment (`GetActiveObject`) requires the MCP server and SolidWorks to run in the same interactive Windows desktop session and privilege level; headless/CI shells or Linux/macOS environments should use `--profile open`.
+
+---
+
+## Verification & CI / 工程验证与持续集成
+
+GitHub Actions automatically runs cross-platform zero-COM CI on both **Ubuntu** and **Windows** ([.github/workflows/plugin-ci.yml](.github/workflows/plugin-ci.yml) & [.github/workflows/ci.yml](.github/workflows/ci.yml)):
+
+```bash
+# 1. Plugin packaging, cross-agent installer & PII/secret hygiene tests
+python -B -X utf8 -m unittest tests.test_agent_plugin_packaging tests.test_solidworks_agent_mcp tests.test_workbench_mcp_v2 -v
+
+# 2. Live stdio MCP protocol smoke test (zero COM)
+python -B -X utf8 tools/mcp_smoke_client.py
+
+# 3. Full zero-COM Python & Node workbench regression suite
+python -B -X utf8 -m unittest discover -s tests -p "test_workbench_*.py"
+node --test tests/test_workbench_*.cjs
+```
+
+---
+
+## Documentation Index / 文档索引
+
+- [Agent Plugin Quickstart & Cross-Agent Guide (plugin/README.md)](plugin/README.md)
+- [SolidWorks Agent MCP Contract & Verification Guide (docs/SolidWorks Agent 插件.md)](docs/SolidWorks%20Agent%20插件.md)
+- [Drawing Reconstruction Protocol (docs/工程图通用重建协议.md)](docs/工程图通用重建协议.md)
+- [Legacy Desktop Workbench Guide (README_WORKBENCH.md)](README_WORKBENCH.md)
+- [Changelog (CHANGELOG.md)](CHANGELOG.md) · [Contributing (CONTRIBUTING.md)](CONTRIBUTING.md) · [Security (SECURITY.md)](SECURITY.md)
+
+---
+
+## License
+
+Licensed under **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** — compatible with OpenCASCADE / Gmsh and free for open-source distribution.

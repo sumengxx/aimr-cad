@@ -1,0 +1,621 @@
+{
+  "schema_version": 1,
+  "id": "valve_body_208_housing_trial_20261027",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "unseen_drawing_trial",
+  "items": [
+    {
+      "id": "H01_valve_body",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/valve_body_208_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "复杂新图-208阀体-名义参考",
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                16,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    192,
+                    0
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    208,
+                    -16
+                  ],
+                  "center": [
+                    192,
+                    -16
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    208,
+                    -132
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    192,
+                    -148
+                  ],
+                  "center": [
+                    192,
+                    -132
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    16,
+                    -148
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    -132
+                  ],
+                  "center": [
+                    16,
+                    -132
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    -16
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    16,
+                    0
+                  ],
+                  "center": [
+                    16,
+                    -16
+                  ],
+                  "clockwise": true
+                }
+              ]
+            },
+            "depth": 18
+          },
+          {
+            "id": "MAIN",
+            "op": "extrude",
+            "profile": {
+              "type": "path",
+              "start": [
+                36,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    116,
+                    0
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    116,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    36,
+                    50
+                  ],
+                  "center": [
+                    76,
+                    50
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    36,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 20,
+            "depth": 128
+          },
+          {
+            "id": "FACE",
+            "op": "extrude",
+            "profile": {
+              "type": "path",
+              "start": [
+                116,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    116,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    82.57325722527652,
+                    89.45620723600217
+                  ],
+                  "center": [
+                    76,
+                    50
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    52.58913564138521,
+                    94.45145025735988
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    36.28912108739662,
+                    80.77411405692376
+                  ],
+                  "center": [
+                    50.288495612538426,
+                    80.64177772475912
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    36.00178707102343,
+                    50.3781038061847
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    36,
+                    50
+                  ],
+                  "center": [
+                    76,
+                    50
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    36,
+                    0
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    116,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 108,
+            "depth": 40
+          },
+          {
+            "id": "DUCT",
+            "op": "extrude",
+            "profile": {
+              "type": "path",
+              "start": [
+                76,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    175.9998411533498,
+                    0
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    175.9998411533498,
+                    18
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    148.3606797749979,
+                    55.92953218697255
+                  ],
+                  "center": [
+                    136,
+                    17.887271535166416
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    116.25275085546275,
+                    66.36203069817566
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    109.81611906766318,
+                    71.365160687475
+                  ],
+                  "center": [
+                    119.96095478796212,
+                    77.7747088937175
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    76,
+                    71.365160687475
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    76,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 44,
+            "depth": 60
+          },
+          {
+            "id": "BORE",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 76,
+              "cy": 50,
+              "r": 25
+            },
+            "from_plane": true,
+            "start_offset": 148,
+            "depth": 128,
+            "reverse": false
+          },
+          {
+            "id": "LEFT_MOUTH",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 76,
+              "cy": 50,
+              "r": 33
+            },
+            "from_plane": true,
+            "start_offset": 20,
+            "depth": 4,
+            "reverse": true
+          },
+          {
+            "id": "RELIEF",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 76,
+              "cy": 50,
+              "r": 28
+            },
+            "from_plane": true,
+            "start_offset": 37,
+            "depth": 6,
+            "reverse": true
+          },
+          {
+            "id": "RIGHT_SOCKET",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 76,
+              "cy": 50,
+              "r": 28
+            },
+            "from_plane": true,
+            "start_offset": 148,
+            "depth": 35,
+            "reverse": false
+          },
+          {
+            "id": "FLOW_LEFT",
+            "op": "cut_sweep",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                58,
+                -86
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    58,
+                    -62
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    46,
+                    -62
+                  ],
+                  "center": [
+                    52,
+                    -62
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    46,
+                    -86
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    58,
+                    -86
+                  ],
+                  "center": [
+                    52,
+                    -86
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "path": {
+              "start": [
+                52,
+                0,
+                74
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    52,
+                    23.047558713149407,
+                    74
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    55.970432723693705,
+                    31.96529661887814,
+                    74
+                  ],
+                  "mid": [
+                    53.03745450828879,
+                    27.928398430059012,
+                    74
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    76,
+                    50,
+                    74
+                  ]
+                }
+              ]
+            },
+            "verification_checks": [
+              "FLOW_LEFT_SECTIONS",
+              "BASE_PORTS"
+            ]
+          },
+          {
+            "id": "FLOW_RIGHT",
+            "op": "cut_sweep",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                154,
+                -86
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    154,
+                    -62
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    142,
+                    -62
+                  ],
+                  "center": [
+                    148,
+                    -62
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    142,
+                    -86
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    154,
+                    -86
+                  ],
+                  "center": [
+                    148,
+                    -86
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "path": {
+              "start": [
+                148,
+                0,
+                74
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    148,
+                    17.887271535166416,
+                    74
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    139.70820393249937,
+                    29.299949730708256,
+                    74
+                  ],
+                  "mid": [
+                    145.70820393249937,
+                    24.940694562676093,
+                    74
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    76,
+                    50,
+                    74
+                  ]
+                }
+              ]
+            },
+            "verification_checks": [
+              "FLOW_RIGHT_SECTIONS",
+              "BASE_PORTS"
+            ]
+          },
+          {
+            "id": "MOUNTS",
+            "op": "hole",
+            "type": "counterbore",
+            "on": "BASE.back",
+            "diameter": 18,
+            "cb_diameter": 24,
+            "cb_depth": 2,
+            "positions": [
+              [
+                16,
+                16
+              ],
+              [
+                16,
+                132
+              ],
+              [
+                136,
+                16
+              ],
+              [
+                136,
+                132
+              ],
+              [
+                192,
+                26
+              ],
+              [
+                192,
+                122
+              ]
+            ],
+            "through": true
+          },
+          {
+            "id": "TAPS",
+            "op": "hole",
+            "type": "threaded",
+            "on": "FACE.top",
+            "spec": "M14",
+            "tap_drill": 12,
+            "thread_diameter": 14,
+            "depth": 30,
+            "thread_depth": 28,
+            "through": false,
+            "positions": [
+              [
+                50.288495612538426,
+                80.64177772475912
+              ],
+              [
+                101.71150438746157,
+                19.358222275240877
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

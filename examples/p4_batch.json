@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "plate_base",
+      "template": "mounting_plate_v1",
+      "overrides": {},
+      "drawing": true
+    },
+    {
+      "id": "plate_wide",
+      "template": "mounting_plate_v1",
+      "parent": "plate_base",
+      "overrides": {
+        "width": 100,
+        "thickness": 10
+      },
+      "drawing": true
+    },
+    {
+      "id": "plate_large",
+      "template": "mounting_plate_v1",
+      "parent": "plate_wide",
+      "overrides": {
+        "width": 120,
+        "height": 80,
+        "hole_diameter": 8
+      },
+      "drawing": true
+    },
+    {
+      "id": "invalid_pending",
+      "template": "pump_body_ports_v1",
+      "overrides": {
+        "g14_effective_depth": 8
+      },
+      "expect_rejected": true
+    },
+    {
+      "id": "pump_variant",
+      "template": "pump_body_ports_v1",
+      "overrides": {
+        "drill_depth": 18,
+        "thread_depth": 16
+      },
+      "drawing": true,
+      "native_seed_report": "output/p1_p2_pump_closeout/_diagnostics/20261022T140611_124321Z_41249c79/build_report.json",
+      "native_seed_sha256": "9feeffb66cf591fc8eb6522a99596773999850255ef553cc37908186a1bf85d6"
+    },
+    {
+      "id": "valve_variant",
+      "template": "valve2_ports_v1",
+      "overrides": {
+        "drill_depth": 15,
+        "thread_depth": 12
+      },
+      "drawing": true
+    }
+  ]
+}

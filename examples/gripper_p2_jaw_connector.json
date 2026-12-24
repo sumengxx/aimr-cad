@@ -1,0 +1,137 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "GRIPPER_P2_JAW_CONNECTOR",
+  "features": [
+    {
+      "id": "BODY_L",
+      "op": "extrude",
+      "plane": "front",
+      "profile": {
+        "type": "path",
+        "start": [
+          0,
+          8
+        ],
+        "segments": [
+          {
+            "type": "line",
+            "to": [
+              34.72,
+              8
+            ]
+          },
+          {
+            "type": "arc",
+            "to": [
+              34.72,
+              -8
+            ],
+            "center": [
+              34.72,
+              0
+            ],
+            "clockwise": true
+          },
+          {
+            "type": "line",
+            "to": [
+              0,
+              -8
+            ]
+          },
+          {
+            "type": "arc",
+            "to": [
+              0,
+              8
+            ],
+            "center": [
+              0,
+              0
+            ],
+            "clockwise": true
+          }
+        ]
+      },
+      "depth": 5,
+      "merge": false
+    },
+    {
+      "id": "BODY_R",
+      "op": "extrude",
+      "plane": "front",
+      "profile": {
+        "type": "path",
+        "start": [
+          27.254548,
+          2.875245
+        ],
+        "segments": [
+          {
+            "type": "line",
+            "to": [
+              48.144548,
+              57.115245
+            ]
+          },
+          {
+            "type": "arc",
+            "to": [
+              63.075452,
+              51.364755
+            ],
+            "center": [
+              55.61,
+              54.24
+            ],
+            "clockwise": true
+          },
+          {
+            "type": "line",
+            "to": [
+              42.185452,
+              -2.875245
+            ]
+          },
+          {
+            "type": "arc",
+            "to": [
+              27.254548,
+              2.875245
+            ],
+            "center": [
+              34.72,
+              0.0
+            ],
+            "clockwise": true
+          }
+        ]
+      },
+      "depth": 5,
+      "merge": true
+    },
+    {
+      "id": "HOLES",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 5,
+      "diameter": 8,
+      "positions": [
+        [
+          0,
+          0
+        ],
+        [
+          34.72,
+          0
+        ],
+        [
+          55.61,
+          54.24
+        ]
+      ],
+      "through": true
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "M4法兰座案例迁移首批",
+  "family": "stepped_flange_fixture_v1",
+  "purpose": "controlled_geometry_benchmark",
+  "interface": {"bore_d": 14, "bolt_pcd": 52, "bolt_d": 8, "tip_d": 32},
+  "variants": {"outer_d": [70, 72, 76]},
+  "envelope": {"outer_d_max": 76, "total_h_max": 48}
+}

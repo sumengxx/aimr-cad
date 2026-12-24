@@ -1,0 +1,21 @@
+{
+  "version": "1.0", "unit": "mm", "name": "垫板-80x50x6-H7h6",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 80, "h": 50 },
+    "holes": [
+      { "spec": "M5", "pos": [12, 12] }, { "spec": "M5", "pos": [68, 38] }
+    ],
+    "feature": "boss_extrude", "depth": 6
+  },
+  "tolerances": [
+    { "nominal_mm": 10, "band": "H7", "kind": "hole" },
+    { "nominal_mm": 10, "band": "h6", "kind": "shaft" },
+    { "nominal_mm": 25, "band": "K7", "kind": "hole" }
+  ],
+  "dimensions": [
+    { "id": "D1", "from": "A", "to": "B", "value": 50, "kind": "size" },
+    { "id": "D2", "from": "B", "to": "C", "value": 30, "kind": "size" },
+    { "id": "D3", "from": "A", "to": "C", "value": 80, "kind": "reference" }
+  ]
+}

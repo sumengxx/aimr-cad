@@ -1,0 +1,22 @@
+# AI Modeling Robot —— Python 依赖（阶段0 起）
+# 安装: pip install -r requirements.txt
+pywin32>=306
+openai>=1.0.0
+python-dotenv>=1.0.0
+jsonschema>=4.0  # offline generation/domain contract checks
+
+# Web 控制台（run_web.py / FastAPI）
+fastapi>=0.110
+uvicorn>=0.27
+
+# 图像/OCR
+pillow>=10.0
+
+# 阶段3：国标知识工程（RAG）
+pymupdf>=1.24
+chromadb>=1.0
+onnxruntime>=1.18
+tokenizers>=0.20
+jieba>=0.42
+rapidocr-onnxruntime>=1.3
+numpy>=1.26

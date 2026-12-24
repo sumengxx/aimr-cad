@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "id": "top_datum_benchmarks_v1",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "D01_top_flower",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/top_flower_coupon_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "顶部基准面-花形孔验证件",
+        "features": [
+          {
+            "id": "COUPON",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 25
+            },
+            "depth": 23
+          },
+          {
+            "id": "FLOWER",
+            "op": "cut",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                15.489862566321278,
+                7.004581192082706
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    16.99018947110125,
+                    8.504908096862676
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    8.504908096862678,
+                    16.990189471101246
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    7.004581192082706,
+                    15.489862566321278
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -7.004581192082704,
+                    15.48986256632128
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -8.504908096862676,
+                    16.99018947110125
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -16.990189471101246,
+                    8.50490809686268
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -15.489862566321277,
+                    7.004581192082711
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -15.489862566321278,
+                    -7.004581192082707
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -16.99018947110125,
+                    -8.504908096862675
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -8.50490809686268,
+                    -16.990189471101246
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -7.004581192082712,
+                    -15.489862566321277
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    7.004581192082706,
+                    -15.489862566321278
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    8.504908096862675,
+                    -16.99018947110125
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    16.990189471101246,
+                    -8.504908096862682
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    15.489862566321275,
+                    -7.004581192082713
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    15.489862566321278,
+                    7.004581192082706
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "from_plane": true,
+            "start_offset": 23,
+            "depth": 23
+          }
+        ]
+      }
+    },
+    {
+      "id": "D02_negative_reverse",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/top_asymmetric_negative_reverse_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "顶部负偏置反向-非对称孔验证件",
+        "features": [
+          {
+            "id": "BLOCK",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "rect",
+              "x": -20,
+              "y": -15,
+              "w": 40,
+              "h": 30
+            },
+            "start_offset": -35,
+            "depth": 23
+          },
+          {
+            "id": "HOLE",
+            "op": "cut",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                10,
+                -3
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    4,
+                    -3
+                  ],
+                  "center": [
+                    7,
+                    -3
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    10,
+                    -3
+                  ],
+                  "center": [
+                    7,
+                    -3
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "from_plane": true,
+            "start_offset": -35,
+            "reverse": true,
+            "depth": 23
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# 机设 AI 工作台（AI Modeling Robot Workbench）核心运行依赖
+# 一键安装: install_workbench.bat  或  pip install -r requirements-workbench.txt
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.0
+pywin32>=306
+openai>=1.0.0
+python-dotenv>=1.0.0
+jsonschema>=4.0
+pillow>=10.0
+pymupdf>=1.24
+numpy>=1.26
+matplotlib>=3.8
+# 轻量独立 3D 二阶有限元引擎 (C3D10，零 SolidWorks Simulation 调用，总计 < 300 MB)
+gmsh>=4.13
+scipy>=1.14
+# 可选原生 WebView2 桌面壳（不装也可通过 Edge/Chrome --app 自动进入独立桌面窗口）
+# pywebview>=5.0

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "engineering_inputs_pending",
+  "scope": "engineering",
+  "units": "SI",
+  "source": "实际工程材料、工况、支承和验收限值尚未提供；不套用合成算例",
+  "material": null,
+  "cases": [
+    {
+      "id": "service_case_pending",
+      "source": "尚未确认的客户工程工况",
+      "confirmed": false,
+      "analysis": "linear_static",
+      "force_N": null,
+      "fixed_target": null,
+      "load_target": null,
+      "limits": null
+    }
+  ],
+  "policy": {
+    "source": "M1数值回归验收策略：反力1%、相邻末两档结果2%、Jacobian<=10，非制造标准",
+    "force_balance_relative": 0.01,
+    "convergence_relative": 0.02,
+    "max_jacobian_ratio": 10.0,
+    "min_mesh_levels": 3
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "family": "mounting_plate",
+  "unit": "mm",
+  "parameters": {
+    "length": 120,
+    "width": 70,
+    "pitch_x": 96,
+    "pitch_y": 48
+  }
+}

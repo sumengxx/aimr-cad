@@ -1,0 +1,23 @@
+{
+  "name": "aimr-cad",
+  "version": "1.0.0",
+  "description": "Mechanical CAD & engineering verification plugin for AI agents: zero-guess drawing reconstruction, editable SolidWorks + OpenCASCADE modeling, independent B-rep metrology, editable mates, GB/T standards, DFM, A3 PDF/DXF drawings, and 3D C3D10 FEA.",
+  "author": {
+    "name": "AIMR Contributors"
+  },
+  "homepage": "https://github.com/sumengxx/aimr-cad",
+  "repository": "https://github.com/sumengxx/aimr-cad",
+  "license": "GPL-3.0",
+  "keywords": [
+    "cad",
+    "solidworks",
+    "opencascade",
+    "mechanical-engineering",
+    "mcp",
+    "dfm",
+    "fea",
+    "engineering-drawing"
+  ],
+  "skills": "../plugin/skills",
+  "mcpServers": "../plugin/mcp_config.json"
+}

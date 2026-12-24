@@ -1,0 +1,9 @@
+{
+  "version": "1.0", "unit": "mm", "name": "违规-孔在轮廓之外",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "holes": [ { "spec": "M6", "pos": [200, 10] } ],
+    "feature": "boss_extrude", "depth": 8
+  }
+}

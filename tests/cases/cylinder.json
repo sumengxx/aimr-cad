@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "unit": "mm",
+  "part_name": "圆柱_D50x60",
+  "base_feature": {
+    "plane": "front",
+    "sketch": {"type": "circle", "params": [25, 25, 50]},
+    "feature": "boss_extrude",
+    "depth": 60
+  },
+  "features": []
+}

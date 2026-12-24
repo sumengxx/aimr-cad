@@ -1,0 +1,8 @@
+{
+  "version": "1.0", "unit": "inch", "name": "违规-单位不是毫米",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "feature": "boss_extrude", "depth": 8
+  }
+}

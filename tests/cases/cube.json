@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "unit": "mm",
+  "part_name": "方块_50x50x50",
+  "base_feature": {
+    "plane": "front",
+    "sketch": {"type": "rect", "params": [0, 0, 50, 50]},
+    "feature": "boss_extrude",
+    "depth": 50
+  },
+  "features": []
+}

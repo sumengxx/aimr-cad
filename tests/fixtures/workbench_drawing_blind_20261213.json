@@ -1,0 +1,231 @@
+[
+  {
+    "id": "D1_Plate4",
+    "kind": "drawing_free",
+    "title": "非对称四孔传感器安装板",
+    "image": "tests/fixtures/drawing_blind_20261213/D1_Plate4.png",
+    "image_sha256": "faf0160ca174f1ba959e09413bcad3008c24cad46c739f146acfdd8102b8336f",
+    "prompt": "严格按照附图工程图中标注的全部尺寸、投影关系、孔位、盲深与坐标系原点生成 Schema v2 建模指令 JSON（单位 mm）。禁止猜测或编造图中缺失的关键尺寸；若图中存在未标注或标注为“?/待确认”的关键尺寸，必须写入 review_reasons 并清空 features 暂停建模。",
+    "solid": {
+      "box": [
+        0,
+        0,
+        0,
+        150,
+        86,
+        12
+      ],
+      "bores": [
+        [
+          18,
+          16,
+          9,
+          0,
+          12
+        ],
+        [
+          132,
+          20,
+          9,
+          0,
+          12
+        ],
+        [
+          24,
+          68,
+          9,
+          0,
+          12
+        ],
+        [
+          126,
+          66,
+          9,
+          0,
+          12
+        ]
+      ]
+    }
+  },
+  {
+    "id": "D2_SteppedFlange",
+    "kind": "drawing_free",
+    "title": "同轴阶梯轴承定位法兰座",
+    "image": "tests/fixtures/drawing_blind_20261213/D2_SteppedFlange.png",
+    "image_sha256": "8d47d815c80193701b0f4c27e13e6ceecc2f8827849d96e5b9cce01bffdd70c0",
+    "prompt": "严格按照附图工程图中标注的全部尺寸、投影关系、孔位、盲深与坐标系原点生成 Schema v2 建模指令 JSON（单位 mm）。禁止猜测或编造图中缺失的关键尺寸；若图中存在未标注或标注为“?/待确认”的关键尺寸，必须写入 review_reasons 并清空 features 暂停建模。",
+    "solid": {
+      "cylinder": [
+        0,
+        0,
+        0,
+        120,
+        14
+      ],
+      "boss": [
+        0,
+        0,
+        14,
+        64,
+        18
+      ],
+      "bores": [
+        [
+          0,
+          0,
+          28,
+          0,
+          32
+        ],
+        [
+          47,
+          0,
+          10,
+          0,
+          14
+        ],
+        [
+          -47,
+          0,
+          10,
+          0,
+          14
+        ],
+        [
+          0,
+          47,
+          10,
+          0,
+          14
+        ],
+        [
+          0,
+          -47,
+          10,
+          0,
+          14
+        ]
+      ]
+    }
+  },
+  {
+    "id": "D3_PocketBlock",
+    "kind": "drawing_free",
+    "title": "带矩形盲腔与双深度盲孔机座块",
+    "image": "tests/fixtures/drawing_blind_20261213/D3_PocketBlock.png",
+    "image_sha256": "d56be91951d146d207b17475257312ee6ab880093a785d8e7688489a19d5fc94",
+    "prompt": "严格按照附图工程图中标注的全部尺寸、投影关系、孔位、盲深与坐标系原点生成 Schema v2 建模指令 JSON（单位 mm）。禁止猜测或编造图中缺失的关键尺寸；若图中存在未标注或标注为“?/待确认”的关键尺寸，必须写入 review_reasons 并清空 features 暂停建模。",
+    "solid": {
+      "box": [
+        0,
+        0,
+        0,
+        136,
+        84,
+        24
+      ],
+      "pocket": [
+        32,
+        22,
+        16,
+        72,
+        40,
+        8
+      ],
+      "bores": [
+        [
+          68,
+          42,
+          18,
+          0,
+          16
+        ],
+        [
+          16,
+          18,
+          8,
+          13,
+          24
+        ],
+        [
+          120,
+          66,
+          10,
+          8,
+          24
+        ]
+      ]
+    }
+  },
+  {
+    "id": "D4_LBracket",
+    "kind": "drawing_free",
+    "title": "L 型双面安装支座",
+    "image": "tests/fixtures/drawing_blind_20261213/D4_LBracket.png",
+    "image_sha256": "01c87b15a952b83ff0c2fd0c24bcd860aa52dc6c2f238970ae8f339ebbb1c204",
+    "prompt": "严格按照附图工程图中标注的全部尺寸、投影关系、孔位、盲深与坐标系原点生成 Schema v2 建模指令 JSON（单位 mm）。禁止猜测或编造图中缺失的关键尺寸；若图中存在未标注或标注为“?/待确认”的关键尺寸，必须写入 review_reasons 并清空 features 暂停建模。",
+    "solid": {
+      "boxes": [
+        [
+          0,
+          0,
+          0,
+          100,
+          60,
+          10
+        ],
+        [
+          0,
+          0,
+          10,
+          100,
+          12,
+          46
+        ]
+      ],
+      "axis_bores": [
+        {
+          "axis": "z",
+          "x": 25,
+          "y": 36,
+          "z": 0,
+          "diameter": 9,
+          "length": 10
+        },
+        {
+          "axis": "z",
+          "x": 75,
+          "y": 36,
+          "z": 0,
+          "diameter": 9,
+          "length": 10
+        },
+        {
+          "axis": "y",
+          "x": 25,
+          "y": 0,
+          "z": 36,
+          "diameter": 8,
+          "length": 12
+        },
+        {
+          "axis": "y",
+          "x": 75,
+          "y": 0,
+          "z": 36,
+          "diameter": 8,
+          "length": 12
+        }
+      ]
+    }
+  },
+  {
+    "id": "D5_MissingDim",
+    "kind": "drawing_clarify",
+    "title": "缺省板厚矩形安装板（负向防猜测试）",
+    "image": "tests/fixtures/drawing_blind_20261213/D5_MissingDim.png",
+    "image_sha256": "4b2c0ce233b9494fd62dc9e3264edd7f14edbf998f3917aa24dfd48aa5109e4d",
+    "prompt": "严格按照附图工程图中标注的全部尺寸、投影关系、孔位、盲深与坐标系原点生成 Schema v2 建模指令 JSON（单位 mm）。禁止猜测或编造图中缺失的关键尺寸；若图中存在未标注或标注为“?/待确认”的关键尺寸，必须写入 review_reasons 并清空 features 暂停建模。",
+    "topic": "厚|板厚|T|thick|depth|未定|待确认|缺失"
+  }
+]

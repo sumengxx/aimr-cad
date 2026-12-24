@@ -1,0 +1,66 @@
+# =============================================================================
+# AI Modeling Robot Workbench (AIMR) - Open-Source Privacy & Build .gitignore
+# =============================================================================
+
+# Secrets, credentials & local DPAPI encrypted stores (NEVER commit!)
+.env
+.env.*
+!.env.example
+settings.bin
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Virtual environments & local runtimes
+.venv/
+venv/
+env/
+python-embed/
+site-packages/
+node_modules/
+
+# Python caches & generated COM bindings
+__pycache__/
+*.py[cod]
+*$py.class
+gen_py/
+.pytest_cache/
+
+# Generated user workspaces, databases, logs, locks & build outputs
+output/
+.aimr_tasks/
+deliverables/
+installers/
+logs/
+tmp/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.log
+*.lock
+~$*
+
+# Large derived ML/RAG index artifacts (rebuilt locally)
+models/bge-small-zh-v1.5/*.onnx
+knowledge_base/chroma/
+knowledge_base/extracted/
+knowledge_base/chunks.jsonl
+knowledge_base/manifest.csv
+
+# Agent / IDE / OS scratch files
+.agents/
+.graphflow/
+.zwork/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
+NVIDIA Corporation/
+
+# Local personal drawings / scratch directories (keep private on disk, never push to GitHub)
+分享/
+学习/
+练习/
+${CLAUDE_PROJECT_DIR*

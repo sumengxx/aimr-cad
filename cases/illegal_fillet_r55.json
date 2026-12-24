@@ -1,0 +1,9 @@
+{
+  "version": "1.0", "unit": "mm", "name": "违规-圆角R5.5不在推荐系列",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "feature": "boss_extrude", "depth": 8
+  },
+  "fillets": [ { "edges": "vertical_corners", "radius": 5.5 } ]
+}

@@ -1,0 +1,14 @@
+{
+  "version": "1.0", "unit": "mm", "name": "底座-120x60x10-M8x4",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "holes": [
+      { "spec": "M8", "pos": [15, 15] }, { "spec": "M8", "pos": [65, 15] },
+      { "spec": "M8", "pos": [15, 45] }, { "spec": "M8", "pos": [65, 45] }
+    ],
+    "feature": "boss_extrude", "depth": 10
+  },
+  "fillets": [ { "edges": "vertical_corners", "radius": 5 } ],
+  "drawing": { "material": "Q235", "designer": "AI" }
+}

@@ -1,0 +1,14 @@
+# AIMR CAD Agent Plugin — Cross-Platform Dependencies
+# Install: pip install -r requirements-plugin.txt
+# Works on Windows, macOS, and Linux (OpenCASCADE + DFM + GB/T + FEA + Drawing + MCP).
+# SolidWorks native COM automation is automatically enabled on Windows when SolidWorks is installed.
+
+pydantic>=2.0
+jsonschema>=4.0
+pillow>=10.0
+pymupdf>=1.24
+numpy>=1.26
+matplotlib>=3.8
+gmsh>=4.13
+scipy>=1.14
+pywin32>=306; sys_platform == "win32"

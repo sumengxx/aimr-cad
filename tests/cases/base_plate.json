@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "unit": "mm",
+  "part_name": "底板_120x60x8_M6R5",
+  "base_feature": {
+    "plane": "front",
+    "sketch": {"type": "rect", "params": [0, 0, 120, 60]},
+    "feature": "boss_extrude",
+    "depth": 8
+  },
+  "features": [
+    {
+      "type": "hole_pattern",
+      "spec": "M6",
+      "fit": "medium",
+      "positions": [[15, 15], [105, 15], [15, 45], [105, 45]],
+      "through": true
+    },
+    {
+      "type": "fillet",
+      "radius": 5,
+      "edges": "vertical_corners"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "version": "1.0",
+  "unit": "mm",
+  "name": "垫圈-13-Ø16xØ10.5x2",
+  "base_feature": {
+    "plane": "front",
+    "profile": {
+      "type": "circle",
+      "cx": 8,
+      "cy": 8,
+      "r": 8
+    },
+    "feature": "boss_extrude",
+    "depth": 2
+  },
+  "cuts": [
+    {
+      "profile": {
+        "type": "circle",
+        "cx": 8,
+        "cy": 8,
+        "r": 5.25
+      },
+      "through_all": true
+    }
+  ],
+  "drawing": {
+    "paper": "A4",
+    "material": "皮革",
+    "designer": "AI",
+    "drawing_no": "13"
+  }
+}

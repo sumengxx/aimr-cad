@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "id": "DIN7984_M12x20_reference_envelope",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "P06_screw",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/roller_support/P06_screw_envelope.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "DIN7984-M12x20-装配包络参考",
+        "features": [
+          {
+            "id": "MAJOR",
+            "op": "extrude",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 6
+            },
+            "start_offset": -20,
+            "depth": 20
+          },
+          {
+            "id": "HEAD",
+            "op": "extrude",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 9
+            },
+            "depth": 7
+          },
+          {
+            "id": "HEX",
+            "op": "cut",
+            "from_plane": true,
+            "start_offset": 7,
+            "depth": 5,
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  4.618802153517007,
+                  0.0
+                ],
+                [
+                  2.309401076758504,
+                  4.0
+                ],
+                [
+                  -2.3094010767585025,
+                  4.000000000000001
+                ],
+                [
+                  -4.618802153517007,
+                  5.656401273199504e-16
+                ],
+                [
+                  -2.3094010767585056,
+                  -4.0
+                ],
+                [
+                  2.309401076758504,
+                  -4.0
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

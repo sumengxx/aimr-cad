@@ -1,0 +1,1913 @@
+{
+  "schema_version": 1,
+  "id": "box_cover_primary_top_mounting_v6_acceptance_corrected",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "unseen_drawing_trial",
+  "items": [
+    {
+      "id": "BC00_full_gate_v3",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/box_cover_full_blocked_v4.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BOX_COVER_TOP_BLANK_MOUNTING_INCOMPLETE_v3",
+        "review_reasons": [
+          "Top blank 2-normal/67 upper-edge midpoint/46-square is known; R5 corners, 28-square opening/R3 and M3 holes omitted.",
+          "0.8/0.2 meanings confirmed by primary HD; rib solid endpoints not yet validated.",
+          "Full ribs and R3 finishing remain omitted.",
+          "Nominal posts and mounting holes included; post/shell R3 finishing still unaccepted.",
+          "Horizontal nominal connection now built/checked; local final R3 at line/R40 join remains unaccepted.",
+          "K7/axis spacing/shape tolerances and manufacturing acceptance unverified; no FEA."
+        ],
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                23,
+                -50
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    207,
+                    -50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    230,
+                    -27
+                  ],
+                  "center": [
+                    207,
+                    -27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    230,
+                    27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    207,
+                    50
+                  ],
+                  "center": [
+                    207,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    23,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    27
+                  ],
+                  "center": [
+                    23,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    -27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    23,
+                    -50
+                  ],
+                  "center": [
+                    23,
+                    -27
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "start_offset": 0,
+            "depth": 7
+          },
+          {
+            "id": "SHELL_STOCK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                25,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    76.66666666666667,
+                    61.1328244253627
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    123.33333333333333,
+                    69.02093080282886
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    205,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    25,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -26,
+            "depth": 52
+          },
+          {
+            "id": "BEARING_BAND_CONNECTED",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                30,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    65,
+                    35
+                  ],
+                  "center": [
+                    65,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    115.63508326896292,
+                    35
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    175,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    30,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "INNER_CAVITY",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "path",
+              "start": [
+                31,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    77.66666666666667,
+                    55.21674464226308
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    124.33333333333333,
+                    63.10485101972924
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    199,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    31,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 20,
+            "depth": 40
+          },
+          {
+            "id": "SMALL_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 20.5
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 31
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "SMALL_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "SMALL_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "TOP_PLATFORM_BLANK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  77.0323729657924,
+                  61.194640072300125
+                ],
+                [
+                  122.3889846362228,
+                  68.86130673896679
+                ],
+                [
+                  122.05565130288947,
+                  70.83333333333333
+                ],
+                [
+                  76.69903963245908,
+                  63.166666666666664
+                ]
+              ]
+            },
+            "start_offset": -23,
+            "depth": 46
+          },
+          {
+            "id": "POST_0",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_1",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_2",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_3",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "MOUNT_HOLE_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_2",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_2",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_3",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_3",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_4",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": 0,
+              "r": 4.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "COUNTERBORE_4",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": 0,
+              "r": 8.5
+            },
+            "start_offset": 7,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_5",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 0,
+              "r": 4.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "COUNTERBORE_5",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 0,
+              "r": 8.5
+            },
+            "start_offset": 7,
+            "depth": 2
+          },
+          {
+            "id": "DOWEL_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": -23,
+              "r": 1.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "DOWEL_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 23,
+              "r": 1.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "BC01_top_mounting_v3",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/box_cover_known_geometry_v4.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BOX_COVER_TOP_BLANK_MOUNTING_INCOMPLETE_v3",
+        "review_reasons": [
+          "Top blank 2-normal/67 upper-edge midpoint/46-square is known; R5 corners, 28-square opening/R3 and M3 holes omitted.",
+          "0.8/0.2 meanings confirmed by primary HD; rib solid endpoints not yet validated.",
+          "Full ribs and R3 finishing remain omitted.",
+          "Nominal posts and mounting holes included; post/shell R3 finishing still unaccepted.",
+          "Horizontal nominal connection now built/checked; local final R3 at line/R40 join remains unaccepted.",
+          "K7/axis spacing/shape tolerances and manufacturing acceptance unverified; no FEA."
+        ],
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                23,
+                -50
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    207,
+                    -50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    230,
+                    -27
+                  ],
+                  "center": [
+                    207,
+                    -27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    230,
+                    27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    207,
+                    50
+                  ],
+                  "center": [
+                    207,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    23,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    27
+                  ],
+                  "center": [
+                    23,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    -27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    23,
+                    -50
+                  ],
+                  "center": [
+                    23,
+                    -27
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "start_offset": 0,
+            "depth": 7
+          },
+          {
+            "id": "SHELL_STOCK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                25,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    76.66666666666667,
+                    61.1328244253627
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    123.33333333333333,
+                    69.02093080282886
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    205,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    25,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -26,
+            "depth": 52
+          },
+          {
+            "id": "BEARING_BAND_CONNECTED",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                30,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    65,
+                    35
+                  ],
+                  "center": [
+                    65,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    115.63508326896292,
+                    35
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    175,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    30,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "INNER_CAVITY",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "path",
+              "start": [
+                31,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    77.66666666666667,
+                    55.21674464226308
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    124.33333333333333,
+                    63.10485101972924
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    199,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    31,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 20,
+            "depth": 40
+          },
+          {
+            "id": "SMALL_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 20.5
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 31
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "SMALL_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "SMALL_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "TOP_PLATFORM_BLANK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  77.0323729657924,
+                  61.194640072300125
+                ],
+                [
+                  122.3889846362228,
+                  68.86130673896679
+                ],
+                [
+                  122.05565130288947,
+                  70.83333333333333
+                ],
+                [
+                  76.69903963245908,
+                  63.166666666666664
+                ]
+              ]
+            },
+            "start_offset": -23,
+            "depth": 46
+          },
+          {
+            "id": "POST_0",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_1",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_2",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_3",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "MOUNT_HOLE_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_2",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_2",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_3",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_3",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_4",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": 0,
+              "r": 4.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "COUNTERBORE_4",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": 0,
+              "r": 8.5
+            },
+            "start_offset": 7,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_5",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 0,
+              "r": 4.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "COUNTERBORE_5",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 0,
+              "r": 8.5
+            },
+            "start_offset": 7,
+            "depth": 2
+          },
+          {
+            "id": "DOWEL_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": -23,
+              "r": 1.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "DOWEL_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 23,
+              "r": 1.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "BC04_vertical_two_negative",
+      "role": "negative_control",
+      "requirements_file": "requirements/reconstruction/housing/box_cover_known_geometry_v4.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BOX_COVER_WRONG_VERTICAL_TWO_NEGATIVE",
+        "review_reasons": [
+          "Top blank 2-normal/67 upper-edge midpoint/46-square is known; R5 corners, 28-square opening/R3 and M3 holes omitted.",
+          "0.8/0.2 meanings confirmed by primary HD; rib solid endpoints not yet validated.",
+          "Full ribs and R3 finishing remain omitted.",
+          "Nominal posts and mounting holes included; post/shell R3 finishing still unaccepted.",
+          "Horizontal nominal connection now built/checked; local final R3 at line/R40 join remains unaccepted.",
+          "K7/axis spacing/shape tolerances and manufacturing acceptance unverified; no FEA."
+        ],
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                23,
+                -50
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    207,
+                    -50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    230,
+                    -27
+                  ],
+                  "center": [
+                    207,
+                    -27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    230,
+                    27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    207,
+                    50
+                  ],
+                  "center": [
+                    207,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    23,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    27
+                  ],
+                  "center": [
+                    23,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    -27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    23,
+                    -50
+                  ],
+                  "center": [
+                    23,
+                    -27
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "start_offset": 0,
+            "depth": 7
+          },
+          {
+            "id": "SHELL_STOCK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                25,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    76.66666666666667,
+                    61.1328244253627
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    123.33333333333333,
+                    69.02093080282886
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    205,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    25,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -26,
+            "depth": 52
+          },
+          {
+            "id": "BEARING_BAND_CONNECTED",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                30,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    65,
+                    35
+                  ],
+                  "center": [
+                    65,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    115.63508326896292,
+                    35
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    175,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    30,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "INNER_CAVITY",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "path",
+              "start": [
+                31,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    77.66666666666667,
+                    55.21674464226308
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    124.33333333333333,
+                    63.10485101972924
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    199,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    31,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 20,
+            "depth": 40
+          },
+          {
+            "id": "SMALL_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 20.5
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 31
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "SMALL_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "SMALL_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "TOP_PLATFORM_BLANK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  77.0323729657924,
+                  61.194640072300125
+                ],
+                [
+                  122.3889846362228,
+                  68.86130673896679
+                ],
+                [
+                  122.3889846362228,
+                  70.86130673896679
+                ],
+                [
+                  77.0323729657924,
+                  63.194640072300125
+                ]
+              ]
+            },
+            "start_offset": -23,
+            "depth": 46
+          },
+          {
+            "id": "POST_0",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_1",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_2",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "POST_3",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 13
+            },
+            "start_offset": 0,
+            "depth": 28
+          },
+          {
+            "id": "MOUNT_HOLE_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": -37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 27,
+              "cy": 37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_2",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_2",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": -37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_3",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 4.5
+            },
+            "start_offset": 28,
+            "depth": 28
+          },
+          {
+            "id": "COUNTERBORE_3",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 185,
+              "cy": 37,
+              "r": 8.5
+            },
+            "start_offset": 28,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_4",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": 0,
+              "r": 4.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "COUNTERBORE_4",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": 0,
+              "r": 8.5
+            },
+            "start_offset": 7,
+            "depth": 2
+          },
+          {
+            "id": "MOUNT_HOLE_5",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 0,
+              "r": 4.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "COUNTERBORE_5",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 0,
+              "r": 8.5
+            },
+            "start_offset": 7,
+            "depth": 2
+          },
+          {
+            "id": "DOWEL_0",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 11,
+              "cy": -23,
+              "r": 1.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          },
+          {
+            "id": "DOWEL_1",
+            "op": "cut",
+            "plane": "top",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 219,
+              "cy": 23,
+              "r": 1.5
+            },
+            "start_offset": 7,
+            "depth": 7
+          }
+        ]
+      }
+    }
+  ]
+}

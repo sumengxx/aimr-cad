@@ -1,0 +1,505 @@
+{
+  "schema_version": "aimr.bad_models.r85.v1",
+  "description": "Frozen negative / adversarial CAD model test corpus (R8.5). Every case builds a real defective OpenCASCADE STEP model or instruction and MUST be rejected by independent acceptance / L1 guards (0% false-green pass rate).",
+  "cases": [
+    {
+      "id": "BM01_AxisSwap_Y_InsteadOf_Z",
+      "category": "axis_orientation",
+      "requirements_text": "绕全局 Z 轴构建圆盘法兰：底盘外径 80，厚 12；上方同轴圆台外径 40，高 18；中心通孔直径 16。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM01_WrongY",
+        "features": [
+          {"id": "F1", "op": "extrude", "plane": "top", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 40}, "depth": 12},
+          {"id": "F2", "op": "extrude", "plane": "top", "start_offset": 12, "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 20}, "depth": 18, "merge": true},
+          {"id": "F3", "op": "hole", "on": "F2.top", "positions": [[0, 0]], "diameter": 16, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["AXIS_MISMATCH"]
+    },
+    {
+      "id": "BM02_RectGrid_MissingOneHole",
+      "category": "hole_array_count",
+      "requirements_text": "做一个矩形安装板，X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 10；四角有 4 个 Ø8 通孔，横向孔距 96，纵向孔距 48。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM02_ThreeHolesOnly",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[12, 11], [108, 11], [12, 59]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_COUNT_MISMATCH"]
+    },
+    {
+      "id": "BM03_RectGrid_WrongPitch",
+      "category": "hole_array_pitch",
+      "requirements_text": "做一个矩形安装板，X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 10；四角有 4 个 Ø8 通孔，横向孔距 96，纵向孔距 48。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM03_WrongPitch",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[20, 11], [100, 11], [20, 59], [100, 59]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_PITCH_MISMATCH"]
+    },
+    {
+      "id": "BM04_LinearArray_WrongCount",
+      "category": "linear_array_count",
+      "requirements_text": "矩形条板 X 从 0 到 120，Y 从 0 到 30，Z 从 0 到 10；沿 X 方向阵列 4 个 Ø6 通孔，间距 25。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM04_Linear3",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 30}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[20, 15], [45, 15], [70, 15]], "diameter": 6, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_COUNT_MISMATCH"]
+    },
+    {
+      "id": "BM05_LinearArray_WrongPitch",
+      "category": "linear_array_pitch",
+      "requirements_text": "矩形条板 X 从 0 到 120，Y 从 0 到 30，Z 从 0 到 10；沿 X 方向阵列 4 个 Ø6 通孔，间距 25。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM05_LinearBadPitch",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 30}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[20, 15], [40, 15], [60, 15], [80, 15]], "diameter": 6, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_PITCH_MISMATCH"]
+    },
+    {
+      "id": "BM06_CountedGroup_ExtraSpuriousHole",
+      "category": "extra_hole",
+      "requirements_text": "做一个矩形板 X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 10；顶面打 4 个 Ø8 通孔。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM06_FiveHoles",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[15, 15], [105, 15], [15, 55], [105, 55], [60, 35]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_COUNT_MISMATCH"]
+    },
+    {
+      "id": "BM07_BlindHole_PiercedThrough",
+      "category": "blind_pierced",
+      "requirements_text": "底座 X 从 0 到 80，Y 从 0 到 60，Z 从 0 到 10；在 (40, 30) 打直径 10 盲孔深 6。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM07_PiercedBlind",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 80, "h": 60}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[40, 30]], "diameter": 10, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["BLIND_HOLE_PIERCED"]
+    },
+    {
+      "id": "BM08_BlindHole_TooShallow",
+      "category": "blind_depth",
+      "requirements_text": "底座 X 从 0 到 80，Y 从 0 到 60，Z 从 0 到 16；在 (40, 30) 打直径 10 盲孔深 10。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM08_ShallowBlind",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 80, "h": 60}, "depth": 16},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[40, 30]], "diameter": 10, "depth": 6, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_DEPTH_MISMATCH"]
+    },
+    {
+      "id": "BM09_ThroughHole_BuriedByBoss",
+      "category": "buried_through_hole",
+      "reject_stage": "l1_compile",
+      "requirements_text": "绕全局 Z 轴构建台阶法兰：底盘外径 80，厚 12；上方圆台外径 40，高 16；中心通孔直径 14。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM09_BuriedThrough",
+        "features": [
+          {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 40}, "depth": 12},
+          {"id": "H1", "op": "hole", "on": "F1.top", "positions": [[0, 0]], "diameter": 14, "through": true},
+          {"id": "F2", "op": "extrude", "on": "F1.top", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 20}, "depth": 16, "merge": true}
+        ]
+      },
+      "expected_reject_codes": ["THROUGH_HOLE_BURIED_BY_UPPER_BOSS", "HOLE_NOT_THROUGH"]
+    },
+    {
+      "id": "BM10_Counterbore_MissingStep",
+      "category": "counterbore_missing",
+      "requirements_text": "矩形板 X 从 0 到 100，Y 从 0 到 60，Z 从 0 到 16；在 (25, 30) 和 (75, 30) 打沉头孔沉头 Ø14 深 6 配通孔 Ø8。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM10_PlainInsteadOfCB",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 100, "h": 60}, "depth": 16},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[25, 30], [75, 30]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["COUNTERBORE_MISSING"]
+    },
+    {
+      "id": "BM11_Counterbore_WrongDepth",
+      "category": "counterbore_depth",
+      "requirements_text": "矩形板 X 从 0 到 100，Y 从 0 到 60，Z 从 0 到 16；在 (50, 30) 打沉头孔沉头 Ø14 深 6 配通孔 Ø8。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM11_ShallowCB",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 100, "h": 60}, "depth": 16},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "type": "counterbore", "positions": [[50, 30]], "diameter": 8, "cb_diameter": 14, "cb_depth": 3, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["COUNTERBORE_DEPTH_MISMATCH"]
+    },
+    {
+      "id": "BM12_ThinWall_EdgeBreakout",
+      "category": "thin_wall",
+      "requirements_text": "底座 X 从 0 到 80，Y 从 0 到 50，Z 从 0 到 10；在 (5.5, 25) 打直径 8 通孔，最小壁厚至少 4。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM12_ThinEdge",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 80, "h": 50}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[5.5, 25]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["THIN_EDGE_WALL"]
+    },
+    {
+      "id": "BM13_ThinFloor_PocketOvercut",
+      "category": "thin_floor",
+      "requirements_text": "盒体 X 从 0 到 100，Y 从 0 到 70，Z 从 0 到 12；切一个盲腔 X 从 15 到 85，Y 从 15 到 55，深 10；留底至少 3。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM13_ThinFloor",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 100, "h": 70}, "depth": 12},
+          {"id": "PK1", "op": "cut", "on": "BASE.top", "profile": {"type": "rect", "x": 15, "y": 15, "w": 70, "h": 40}, "depth": 10, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["THIN_FLOOR"]
+    },
+    {
+      "id": "BM14_Keyway_WrongAxis_90Deg",
+      "category": "keyway_axis",
+      "geometry_requirements": {
+        "expected_bodies": 1,
+        "expected_pockets": [
+          {"axis": "z", "bounds_2d_mm": [20, -4, 60, 4], "level_mm": 12.0, "label": "平键槽"}
+        ]
+      },
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM14_WrongAxisKeyway",
+        "features": [
+          {"id": "S1", "op": "extrude", "plane": "right", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 16}, "depth": 80},
+          {"id": "KW_Y", "op": "cut", "plane": "top", "from_plane": true, "start_offset": 12, "profile": {"type": "rect", "x": 20, "y": -4, "w": 40, "h": 8}, "depth": 6, "reverse": false}
+        ]
+      },
+      "expected_reject_codes": ["POCKET_MISSING"]
+    },
+    {
+      "id": "BM15_MultiBody_SplitPart",
+      "category": "multi_body",
+      "requirements_text": "底座 X 从 0 到 100，Y 从 0 到 40，Z 从 0 到 10。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM15_SplitTwoBodies",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 100, "h": 40}, "depth": 10},
+          {"id": "SPLIT", "op": "cut", "on": "BASE.top", "profile": {"type": "rect", "x": 45, "y": -5, "w": 10, "h": 50}, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["BODY_COUNT_MISMATCH"]
+    },
+    {
+      "id": "BM16_PCD_UnevenSpacing",
+      "category": "pcd_spacing",
+      "requirements_text": "绕全局 Z 轴构建圆盘法兰：底盘外径 100，厚 10；分度圆直径 70 均布 4 个 Ø8 通孔。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM16_UnevenPCD",
+        "features": [
+          {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 50}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "F1.top", "positions": [[35, 0], [30.3109, 17.5], [0, 35], [-35, 0]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_PCD_SPACING"]
+    },
+    {
+      "id": "BM17_RectGrid_ShiftedOffCenter",
+      "category": "hole_array_symmetry",
+      "requirements_text": "矩形安装底板，底面在 Z=0，X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 10；四角有 4 个 Ø8 通孔，横向孔距 96，纵向孔距 48（居中对称布置）。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM17_ShiftedGrid",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[6, 5], [102, 5], [6, 53], [102, 53]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_SYMMETRY_MISMATCH", "HOLE_ARRAY_COORDS_MISMATCH"]
+    },
+    {
+      "id": "BM18_LinearArray_WrongCenterlineY",
+      "category": "hole_array_centerline",
+      "requirements_text": "矩形导轨压板，底面在 Z=0，X 从 0 到 130，Y 从 0 到 36，Z 从 0 到 14；沿 X 方向在 Y=18 中心线上线性阵列 4 个 Ø6 盲孔深 8（X 起始 25，间距 25），留底至少 5。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM18_WrongCenterlineY",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 130, "h": 36}, "depth": 14},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[25, 10], [50, 10], [75, 10], [100, 10]], "diameter": 6, "depth": 8, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_CENTERLINE_MISMATCH", "HOLE_ARRAY_COORDS_MISMATCH"]
+    },
+    {
+      "id": "BM19_LinearArray_WrongStartX",
+      "category": "hole_array_start",
+      "requirements_text": "矩形导轨压板，底面在 Z=0，X 从 0 到 130，Y 从 0 到 36，Z 从 0 到 14；沿 X 方向在 Y=18 中心线上线性阵列 4 个 Ø6 盲孔深 8（X 起始 25，间距 25），留底至少 5。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM19_WrongStartX",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 130, "h": 36}, "depth": 14},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[15, 18], [40, 18], [65, 18], [90, 18]], "diameter": 6, "depth": 8, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_START_MISMATCH", "HOLE_ARRAY_COORDS_MISMATCH"]
+    },
+    {
+      "id": "BM20_RectGrid_WrongStartOrigin",
+      "category": "hole_array_start",
+      "requirements_text": "矩形安装板，X 从 0 到 120，Y 从 0 到 80，Z 从 0 到 10；3×2 阵列 Ø8 通孔，横向孔距 30，纵向孔距 25，起点 (20, 15)。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM20_WrongGridOrigin",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 80}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[10, 10], [40, 10], [70, 10], [10, 35], [40, 35], [70, 35]], "diameter": 8, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_START_MISMATCH", "HOLE_ARRAY_COORDS_MISMATCH"]
+    },
+    {
+      "id": "BM21_LinearArray_AsymmetricCentered",
+      "category": "hole_array_symmetry",
+      "requirements_text": "矩形条板，X 从 0 到 120，Y 从 0 到 30，Z 从 0 到 10；沿 X 方向在 Y=15 中心线上居中对称阵列 3 个 Ø6 通孔，间距 25。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM21_AsymmetricLinear",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 30}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[20, 15], [45, 15], [70, 15]], "diameter": 6, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_ARRAY_SYMMETRY_MISMATCH", "HOLE_ARRAY_COORDS_MISMATCH"]
+    },
+    {
+      "id": "BM22_PlateCenterBore_OffCenter",
+      "category": "center_hole_offset",
+      "requirements_text": "矩形过渡板，X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 12；中心通孔直径 20。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM22_OffCenterBore",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 12},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[40, 35]], "diameter": 20, "through": true}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_POS_MISMATCH"]
+    },
+    {
+      "id": "BM23_BlindHoleArray_UpsideDownBottomEntry",
+      "category": "machining_direction_r103",
+      "description": "4xØ6 blind holes depth 8 at exact (25..100, 18) but cut upside-down from bottom face Z=0..8 instead of top face Z=6..14",
+      "requirements_text": "矩形导轨压板 X 从 0 到 130，Y 从 0 到 36，Z 从 0 到 14；从顶面沿 X 方向在 Y=18 中心线上线性阵列 4 个 Ø6 盲孔深 8（X 起始 25，间距 25），留底至少 5。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM23_UpsideDownBlindArray",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 130, "h": 36}, "depth": 14},
+          {"id": "C1", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 25, "cy": 18, "r": 3}, "depth": 8, "through": false},
+          {"id": "C2", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 50, "cy": 18, "r": 3}, "depth": 8, "through": false},
+          {"id": "C3", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 75, "cy": 18, "r": 3}, "depth": 8, "through": false},
+          {"id": "C4", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 100, "cy": 18, "r": 3}, "depth": 8, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["BLIND_HOLE_DIRECTION_MISMATCH"]
+    },
+    {
+      "id": "BM24_Counterbore_UpsideDownBottomEntry",
+      "category": "machining_direction_r103",
+      "description": "2xØ8 through + Ø14x6 counterbores with counterbore step cut upside-down on bottom face Z=0..6 instead of top face Z=10..16",
+      "requirements_text": "矩形安装板 X 从 0 到 100，Y 从 0 到 60，Z 从 0 到 16；从顶面在 (25, 30) 和 (75, 30) 打沉头孔沉头 Ø14 深 6 配通孔 Ø8。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM24_UpsideDownCounterbore",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 100, "h": 60}, "depth": 16},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[25, 30], [75, 30]], "diameter": 8, "through": true},
+          {"id": "CB1", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 25, "cy": 30, "r": 7}, "depth": 6, "through": false},
+          {"id": "CB2", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 75, "cy": 30, "r": 7}, "depth": 6, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["COUNTERBORE_DIRECTION_MISMATCH"]
+    },
+    {
+      "id": "BM25_Pocket_UpsideDownBottomEntry",
+      "category": "machining_direction_r103",
+      "description": "Rectangular blind pocket X=[25,95], Y=[15,55] depth 6 cut upside-down from bottom face Z=0..6 instead of top face Z=14..20",
+      "requirements_text": "矩形腔体底板 X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 20；从顶面切一个矩形盲腔，X 从 25 到 95，Y 从 15 到 55，深度 6。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM25_UpsideDownPocket",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 20},
+          {"id": "PK1", "op": "cut", "plane": "front", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "rect", "x": 25, "y": 15, "w": 70, "h": 40}, "depth": 6, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["POCKET_DIRECTION_MISMATCH"]
+    },
+    {
+      "id": "BM26_SideBlindHole_WrongSideEntry",
+      "category": "machining_direction_r103",
+      "description": "Horizontal X-axis Ø8 blind hole depth 15 cut from left face X=0..15 instead of required right face X=65..80",
+      "requirements_text": "长方体支座 X 从 0 到 80，Y 从 0 到 50，Z 从 0 到 30；从右侧面在 (25, 15) 打一个 Ø8 盲孔深 15。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM26_WrongSideEntry",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 80, "h": 50}, "depth": 30},
+          {"id": "HL", "op": "cut", "plane": "right", "start_offset": 0, "from_plane": true, "reverse": true, "profile": {"type": "circle", "cx": 25, "cy": 15, "r": 4}, "depth": 15, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["BLIND_HOLE_DIRECTION_MISMATCH"]
+    },
+    {
+      "id": "BM27_SmallLocalBlindDepthError_EvadingGlobalVolTol",
+      "category": "local_feature_r105",
+      "description": "Single Ø8 blind dowel hole depth 10.5 instead of 12.0 on 140x90x20 plate (sym_diff=75.4mm3 < 96.65mm3 global vol_tol)",
+      "geometry_requirements": {
+        "expected_bodies": 1,
+        "expected_dims_mm": [140.0, 90.0, 20.0],
+        "expected_holes": [
+          {"center_2d_mm": [20.0, 20.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [120.0, 20.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [20.0, 70.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [120.0, 70.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [45.0, 45.0], "diameter_mm": 8.0, "through": false, "depth_mm": 12.0, "axis": "z", "entry_side": "max"},
+          {"center_2d_mm": [95.0, 45.0], "diameter_mm": 8.0, "through": false, "depth_mm": 12.0, "axis": "z", "entry_side": "max"}
+        ]
+      },
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM27_SmallLocalBlindDepth",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 140, "h": 90}, "depth": 20},
+          {"id": "CB", "op": "hole", "on": "BASE.top", "type": "counterbore", "positions": [[20, 20], [120, 20], [20, 70], [120, 70]], "diameter": 9, "cb_diameter": 15, "cb_depth": 9, "through": true},
+          {"id": "D1", "op": "hole", "on": "BASE.top", "positions": [[45, 45]], "diameter": 8, "depth": 10.5, "through": false},
+          {"id": "D2", "op": "hole", "on": "BASE.top", "positions": [[95, 45]], "diameter": 8, "depth": 12.0, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["HOLE_DEPTH_MISMATCH"]
+    },
+    {
+      "id": "BM28_SingleCounterboreDepthError_EvadingGlobalVolTol",
+      "category": "local_feature_r105",
+      "description": "Single Ø15 counterbore depth 8.2 instead of 9.0 on 140x90x20 plate (sym_diff=90.48mm3 < 96.65mm3 global vol_tol)",
+      "geometry_requirements": {
+        "expected_bodies": 1,
+        "expected_dims_mm": [140.0, 90.0, 20.0],
+        "expected_holes": [
+          {"center_2d_mm": [20.0, 20.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [120.0, 20.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [20.0, 70.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [120.0, 70.0], "diameter_mm": 9.0, "through": true, "axis": "z", "counterbore": {"cb_diameter_mm": 15.0, "cb_depth_mm": 9.0, "entry_side": "max"}},
+          {"center_2d_mm": [45.0, 45.0], "diameter_mm": 8.0, "through": false, "depth_mm": 12.0, "axis": "z", "entry_side": "max"},
+          {"center_2d_mm": [95.0, 45.0], "diameter_mm": 8.0, "through": false, "depth_mm": 12.0, "axis": "z", "entry_side": "max"}
+        ]
+      },
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM28_SingleCBDepthError",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 140, "h": 90}, "depth": 20},
+          {"id": "CB1", "op": "hole", "on": "BASE.top", "type": "counterbore", "positions": [[20, 20]], "diameter": 9, "cb_diameter": 15, "cb_depth": 8.2, "through": true},
+          {"id": "CB2", "op": "hole", "on": "BASE.top", "type": "counterbore", "positions": [[120, 20], [20, 70], [120, 70]], "diameter": 9, "cb_diameter": 15, "cb_depth": 9.0, "through": true},
+          {"id": "D1", "op": "hole", "on": "BASE.top", "positions": [[45, 45], [95, 45]], "diameter": 8, "depth": 12.0, "through": false}
+        ]
+      },
+      "expected_reject_codes": ["COUNTERBORE_DEPTH_MISMATCH"]
+    },
+    {
+      "id": "BM29_UnrequestedFillet_T1Plate",
+      "category": "unrequested_modifier_r107",
+      "description": "Exact 120x70x10 plate + 4xØ8 centered grid (96x48) BUT model hallucinated unrequested R2 corner fillet (-34.34mm3)",
+      "requirements_text": "矩形安装底板，底面在 Z=0，X 从 0 到 120，Y 从 0 到 70，Z 从 0 到 10；四角有 4 个 Ø8 通孔，横向孔距 96，纵向孔距 48（居中对称布置）。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM29_UnrequestedFillet",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 70}, "depth": 10},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[12, 11], [108, 11], [12, 59], [108, 59]], "diameter": 8, "through": true},
+          {"id": "R1", "op": "fillet", "target": "BASE.vertical_corners", "radius": 2}
+        ]
+      },
+      "expected_reject_codes": ["UNREQUESTED_MODIFIER_FEATURE"]
+    },
+    {
+      "id": "BM30_UnrequestedChamfer_T2LinearBlind",
+      "category": "unrequested_modifier_r107",
+      "description": "Exact 130x36x14 strip + 4xØ6x8 blind holes BUT model hallucinated unrequested C1 top chamfer",
+      "requirements_text": "矩形导轨压板，底面在 Z=0，X 从 0 到 130，Y 从 0 到 36，Z 从 0 到 14；沿 X 方向在 Y=18 中心线上线性阵列 4 个 Ø6 盲孔深 8（X 起始 25，间距 25），留底至少 5。",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BM30_UnrequestedChamfer",
+        "features": [
+          {"id": "BASE", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 130, "h": 36}, "depth": 14},
+          {"id": "H1", "op": "hole", "on": "BASE.top", "positions": [[25, 18], [50, 18], [75, 18], [100, 18]], "diameter": 6, "depth": 8, "through": false},
+          {"id": "C1", "op": "chamfer", "target": "BASE.top_edges", "distance": 1}
+        ]
+      },
+      "expected_reject_codes": ["UNREQUESTED_MODIFIER_FEATURE"]
+    }
+  ]
+}

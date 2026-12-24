@@ -1,0 +1,18 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "PhaseC-斜向拉伸30度",
+  "features": [
+    {
+      "id": "T1",
+      "op": "extrude",
+      "plane": "front",
+      "tilt_axis": "x",
+      "tilt_angle": 30,
+      "profile": {"type": "rect", "x": 10, "y": 5, "w": 20, "h": 10},
+      "depth": 5,
+      "merge": false
+    }
+  ],
+  "drawing": {"paper": "A4", "material": "HT150", "drawing_no": "TILT-30"}
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "scope": "diagnostic_only",
+  "engineering_accepted": false,
+  "legacy_audit_policy_unchanged": true,
+  "purpose": "Independently compare prepared element-grid free-body resultants with nodal fixture reactions, connector forces, and postprocessed contact force sums. This contract does not remove or reclassify any legacy failed gate.",
+  "geometry": {"clamp_variant": "outer_ring", "split_radius_m": 0.0075, "head_radius_m": 0.005, "hole_radius_m": 0.003, "require_disjoint_fixture_interface_nodes": true},
+  "required": ["compute_free_body", "completed_solver", "all_four_boundary_freebody_arrays", "native_partition_proof"],
+  "limits": {"fixture_grid_vs_nodal_N": 0.1, "interface_grid_action_reaction_N": 0.1, "transverse_grid_vs_connector_and_reaction_N": 0.1, "normal_grid_vs_direct_contact_N": 0.1, "axial_grid_vs_connector_N": 1.0, "coulomb_margin_N": 1.0, "integrated_friction_difference_diagnostic_N": 1.0},
+  "sources": [
+    "https://help.solidworks.com/2025/english/api/swsimulationapi/SolidWorks.Interop.cosworks~SolidWorks.Interop.cosworks.ICWStaticStudyOptions~ComputeFreeBodyForce2.html",
+    "https://help.solidworks.com/2024/english/api/swsimulationapi/solidworks.interop.cosworks~solidworks.interop.cosworks.icwresults~getfreebodyforcesandmoments.html",
+    "https://help.solidworks.com/2011/english/SolidWorks/cworks/LegacyHelp/Simulation/Dialog_Box_Help/IDH_HELP_FREE_BODY_FORCE.html?id=22.17.2.3"
+  ]
+}

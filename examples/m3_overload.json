@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "recipe": "guided_two_blocks_v1",
+  "scope": "benchmark",
+  "source": "M3 predeclared controlled two-part drawing; not customer data",
+  "reference": "requirements/m3_two_blocks.json",
+  "components": [
+    {
+      "id": "lower",
+      "instruction": "examples/m3_lower.json",
+      "translation_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "upper",
+      "instruction": "examples/m3_upper.json",
+      "translation_m": [
+        0,
+        0,
+        0.02
+      ]
+    }
+  ],
+  "material": {
+    "id": "M3_synthetic_E200GPa_nu0",
+    "source": "Controlled analytical calibration only",
+    "confirmed": true,
+    "model": "linear_elastic_isotropic",
+    "E_Pa": 200000000000.0,
+    "nu": 0.0,
+    "yield_Pa": 250000000.0,
+    "density_kg_m3": 7800.0
+  },
+  "cases": [
+    {
+      "id": "overload_compression",
+      "source": "M3 predeclared +/-2um guided axial comparison",
+      "confirmed": true,
+      "connection": "bonded",
+      "drive_m": -6e-06
+    }
+  ],
+  "mesh_sizes_mm": [
+    3.0,
+    2.0,
+    1.5
+  ],
+  "policy": {
+    "source": "M3 predeclared before solver",
+    "relative": 0.02,
+    "displacement_abs_m": 2e-08,
+    "zero_force_abs_N": 0.1,
+    "zero_stress_abs_Pa": 1000.0,
+    "moment_abs_Nm": 0.001,
+    "max_jacobian_ratio": 10.0
+  },
+  "limits": {
+    "source": "Controlled limit; not customer allowable",
+    "max_von_mises_Pa": 20000000.0,
+    "max_displacement_m": 0.0001,
+    "min_yield_factor": 2.0
+  },
+  "simulation_session_policy": "reload_when_no_documents"
+}

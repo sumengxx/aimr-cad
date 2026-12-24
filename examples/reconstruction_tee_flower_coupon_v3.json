@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "id": "tee_flower_coupon_20261027_v3",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "T01_flower_coupon",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/tee_flower_coupon_v3.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "三通阀体-花形孔独立验证件-非整件",
+        "features": [
+          {
+            "id": "COUPON",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 25
+            },
+            "depth": 23
+          },
+          {
+            "id": "FLOWER",
+            "op": "cut",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                15.489862566321278,
+                7.004581192082706
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    16.99018947110125,
+                    8.504908096862676
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    8.504908096862678,
+                    16.990189471101246
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    7.004581192082706,
+                    15.489862566321278
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -7.004581192082704,
+                    15.48986256632128
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -8.504908096862676,
+                    16.99018947110125
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -16.990189471101246,
+                    8.50490809686268
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -15.489862566321277,
+                    7.004581192082711
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -15.489862566321278,
+                    -7.004581192082707
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -16.99018947110125,
+                    -8.504908096862675
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -8.50490809686268,
+                    -16.990189471101246
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -7.004581192082712,
+                    -15.489862566321277
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    7.004581192082706,
+                    -15.489862566321278
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    8.504908096862675,
+                    -16.99018947110125
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    16.990189471101246,
+                    -8.504908096862682
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    15.489862566321275,
+                    -7.004581192082713
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    15.489862566321278,
+                    7.004581192082706
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "from_plane": true,
+            "start_offset": 23,
+            "depth": 23
+          }
+        ]
+      }
+    }
+  ]
+}

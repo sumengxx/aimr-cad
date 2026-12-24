@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "PhaseB-拔模2度",
+  "features": [
+    {
+      "id": "F1",
+      "op": "extrude",
+      "plane": "front",
+      "start_offset": 0,
+      "profile": {"type": "rect", "x": 0, "y": 0, "w": 100, "h": 60},
+      "depth": 20,
+      "draft_angle": 2,
+      "merge": false
+    }
+  ]
+}

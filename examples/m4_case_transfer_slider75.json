@@ -1,0 +1,6 @@
+{
+  "id": "slider75_geometry_transfer_plan",
+  "family": "m4_slider7_pitch_template_v1",
+  "parameters": {"pitch": 75},
+  "purpose": "geometry_case_transfer"
+}

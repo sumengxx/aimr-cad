@@ -1,0 +1,22 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "M2_Rect_Beam_B",
+  "requirements_id": "m2_rect_beam_b",
+  "features": [
+    {
+      "id": "BODY",
+      "op": "extrude",
+      "plane": "front",
+      "profile": {
+        "type": "rect",
+        "x": 0,
+        "y": -5,
+        "w": 80,
+        "h": 10
+      },
+      "depth": 12,
+      "merge": false
+    }
+  ]
+}

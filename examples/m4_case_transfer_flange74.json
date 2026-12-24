@@ -1,0 +1,6 @@
+{
+  "id": "flange74_geometry_transfer_plan",
+  "family": "stepped_flange_fixture_v1",
+  "parameters": {"outer_d": 74, "bore_d": 14, "bolt_pcd": 52, "bolt_d": 8, "tip_d": 32},
+  "purpose": "geometry_case_transfer"
+}

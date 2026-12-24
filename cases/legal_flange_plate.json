@@ -1,0 +1,13 @@
+{
+  "version": "1.0", "unit": "mm", "name": "连接板-100x70x10-M8x6",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 100, "h": 70 },
+    "holes": [
+      { "spec": "M8", "pos": [15, 15] }, { "spec": "M8", "pos": [50, 15] }, { "spec": "M8", "pos": [85, 15] },
+      { "spec": "M8", "pos": [15, 55] }, { "spec": "M8", "pos": [50, 55] }, { "spec": "M8", "pos": [85, 55] }
+    ],
+    "feature": "boss_extrude", "depth": 10
+  },
+  "fillets": [ { "edges": "vertical_corners", "radius": 5 } ]
+}

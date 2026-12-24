@@ -1,0 +1,3490 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机设 AI · 建模工作台</title>
+<link rel="icon" href="/workbench-static/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/workbench-static/icon.svg">
+<link rel="icon" type="image/png" href="/workbench-static/mark.png">
+<script>
+(() => {
+  let theme = 'anime_sky';
+  try { if (localStorage.getItem('aimr_theme') === 'classic') theme = 'classic'; } catch {}
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
+<link rel="stylesheet" href="/workbench-static/style.css">
+<link rel="stylesheet" href="/workbench-static/theme-anime.css">
+</head>
+<body><div class="app">
+<aside class="rail">
+  <div class="brand"><img src="/workbench-static/mark.png" alt=""><strong>机设 AI</strong></div>
+  <nav aria-label="控制台">
+    <div class="rail-group">
+      <span class="rail-group-label">常用工作流</span>
+      <button id="navHome" type="button" aria-pressed="true" onclick="openPanel('taskHome')">工作台首页</button>
+      <button id="navWorkbench" type="button" aria-pressed="false" onclick="workbenchTasks.newText()">
+        <img class="icon" src="/workbench-static/flange.png" alt="">文字建模
+      </button>
+      <button id="navDrawing" type="button" aria-pressed="false" onclick="workbenchTasks.newDrawing()">图纸转 3D</button>
+      <button id="navAdvanced" type="button" aria-pressed="false" onclick="openPanel('advanced')">
+        <img class="icon" src="/workbench-static/tools.png" alt="">3D 工坊与仿真
+      </button>
+      <button id="navWhole" type="button" aria-pressed="false" onclick="wholeAssembly.resume()">多件装配</button>
+    </div>
+    <div class="rail-group">
+      <span class="rail-group-label">专业工具</span>
+      <button id="navLanguageDesign" type="button" aria-pressed="false" onclick="openPanel('languageDesignWorkbench')">工况寻优设计</button>
+      <button id="navCaseDesign" type="button" aria-pressed="false" onclick="openPanel('caseDesignWorkbench')">工程案例库</button>
+      <button id="navAssembly" type="button" aria-pressed="false" onclick="assemblyWorkbench.open()">装配模板预检</button>
+    </div>
+  </nav>
+  <footer id="sidebarVersionFooter" data-engine="v3.5+">v4.8.0 · GPL-3.0</footer>
+</aside>
+<main>
+<div class="environment-bar" aria-label="全局环境状态">
+  <div class="environment-controls">
+    <span class="environment-badge" id="environmentSolidWorks" data-state="pending">开源 3D 就绪 · 检测 SolidWorks</span>
+    <button class="button" id="connectSolidWorks" type="button" hidden>一键启动 SolidWorks</button>
+    <button class="environment-badge" id="environmentAI" data-state="pending" type="button" data-open-ai aria-haspopup="dialog">AI 配置检测中</button>
+    <button class="text-link" id="refreshEnvironment" type="button">刷新状态</button>
+    <button class="text-link" id="openOnboardingBtn" type="button">新手引导</button>
+    <button class="text-link" id="openSystemCompatBtn" type="button">版本与兼容</button>
+    <button class="text-link" id="workbenchGuideToggle" type="button" aria-expanded="false" aria-controls="workbenchGuide">使用指南</button>
+    <button class="button theme-toggle" id="themeToggleBtn" type="button">🎨 晴空绘境</button>
+  </div>
+  <p class="environment-hint" id="environmentHint" role="status"></p>
+  <div class="workbench-guide" id="workbenchGuide" hidden>
+    <dl>
+      <div><dt>用一句话做常见零件</dt><dd><button class="text-link" type="button" onclick="workbenchTasks.newText()">文字建模</button><span>描述或选示例 → 补齐尺寸 → 确认并生成</span></dd></div>
+      <div><dt>按工程图或 DXF 重建</dt><dd><button class="text-link" type="button" onclick="workbenchTasks.newDrawing()">图纸转 3D</button><span>上传原图 → 矢量离线直出或选页读图 → 核对并生成</span></dd></div>
+      <div><dt>做自由零件、改 STEP 与仿真</dt><dd><button class="text-link" type="button" onclick="openPanel('advanced')">3D 工坊与仿真</button><span>积木/AI 建模 → 选面改孔 → 机构仿真与拓扑优化</span></dd></div>
+      <div><dt>从图册完成整机联装</dt><dd><button class="text-link" type="button" onclick="wholeAssembly.resume()">多件装配</button><span>识别 BOM → 准备零件 → 干涉核验 → 装配工程图</span></dd></div>
+      <div><dt>用一句话做工况寻优</dt><dd><button class="text-link" type="button" onclick="openPanel('languageDesignWorkbench')">工况寻优设计</button><span>功能与载荷解析 → 主动澄清缺失条件 → 多轮优化与报告</span></dd></div>
+      <div><dt>按工程案例库比选</dt><dd><button class="text-link" type="button" onclick="openPanel('caseDesignWorkbench')">工程案例库</button><span>选案例与载荷 → 适用性与解析初算 → 多候选对比</span></dd></div>
+      <div><dt>核对装配模板尺寸链</dt><dd><button class="text-link" type="button" onclick="assemblyWorkbench.open()">装配模板预检</button><span>选模板 → 调整参数 → 预检并导出规格</span></dd></div>
+    </dl>
+  </div>
+</div>
+<section id="taskHome" class="task-home" aria-labelledby="taskHomeTitle">
+  <header class="task-home-header">
+    <h1 id="taskHomeTitle" tabindex="-1">建模工作台</h1>
+    <p>新建一项建模任务，或继续上次的工作。</p>
+  </header>
+  <div class="home-readiness" id="homeReadiness" hidden>
+    <p id="homeSolidWorksHint" hidden></p>
+    <p id="homeAIHint" hidden>配置 AI 后可使用视觉读图和自由零件工坊的中文生成与修改。<button class="text-link" type="button" data-open-ai>配置 AI</button></p>
+    <p>你可以先做装配预检、填写尺寸或离线校验特征树。</p>
+  </div>
+  <section aria-labelledby="newTasksTitle">
+    <h2 id="newTasksTitle">新建任务</h2>
+    <div class="task-entry-grid">
+      <button class="task-entry" type="button" onclick="workbenchTasks.newText()">
+        <strong>文字描述建模</strong>
+        <span>描述一句话或填尺寸，零 SolidWorks 即可生成 3D STEP 与工程图。</span>
+        <small>① 描述或选示例 → ② 补齐尺寸 → ③ 确认并生成</small>
+      </button>
+      <button class="task-entry" type="button" onclick="workbenchTasks.newDrawing()">
+        <strong>图纸 / DXF 转 3D</strong>
+        <span>支持矢量 DXF/PDF 零额度离线直出，或拍照/扫描图 AI 读图重建，支持多页图册按件选页。</span>
+        <small>① 上传图纸 → ② 离线直出或读图 → ③ 核对并重建</small>
+      </button>
+      <button class="task-entry task-entry-free" type="button" onclick="openPanel('advanced')">
+        <strong>3D 工坊与仿真</strong>
+        <span>积木/AI 建自由零件、外部 STEP 选面改孔、参数方程、闭环机构与 3D 拓扑优化。</span>
+        <small>① 组装特征或导入 STEP → ② 仿真与体检 → ③ 导出交付</small>
+      </button>
+      <button class="task-entry" type="button" onclick="wholeAssembly.resume()">
+        <strong>多零件装配与整机</strong>
+        <span>图册 BOM 联装、3D 干涉红区定位、运动扫掠与 GB A3 装配工程图。</span>
+        <small>① 识别 BOM → ② 准备零件与配合 → ③ 干涉与出图</small>
+      </button>
+    </div>
+    <details class="home-fold" id="homeAdvancedEntriesFold">
+      <summary>更多专业工程入口（工况寻优 · 案例库比选 · 装配模板预检）</summary>
+      <div class="task-entry-grid task-entry-grid-compact">
+        <button class="task-entry" type="button" onclick="openPanel('languageDesignWorkbench')">
+          <strong>工况寻优设计</strong>
+          <span>输入自然语言功能、载荷与空间约束，自动追问缺失条件、多轮寻优并生成工程交付包。</span>
+          <small>① 需求解析 → ② 澄清追问 → ③ 多轮寻优 → ④ 报告交付</small>
+        </button>
+        <button class="task-entry" type="button" onclick="openPanel('caseDesignWorkbench')">
+          <strong>工程案例库比选</strong>
+          <span>按功能、空间、国标材料与载荷工况匹配案例库，自动解析初算并多候选对比交付。</span>
+          <small>① 选案例与载荷 → ② 多候选比选 → ③ 建模与 FEA 核验</small>
+        </button>
+        <button class="task-entry" type="button" onclick="assemblyWorkbench.open()">
+          <strong>装配模板预检</strong>
+          <span>用模板参数检查 CNC 进给轴或斯特林曲轴飞轮的尺寸链与装配条件。</span>
+          <small>① 选模板 → ② 调参预检 → ③ 下载规格 JSON</small>
+        </button>
+      </div>
+    </details>
+  </section>
+  <section class="asm-card" id="demoProjectsCard" aria-labelledby="demoProjectsTitle" style="margin-top:14px">
+    <div class="settings-heading">
+      <h2 id="demoProjectsTitle">开箱即用 · 内置开源工程示例（零 SolidWorks · 零 AI 密钥）</h2>
+      <span class="note">一键出 OpenCASCADE 3D 实体 + DFM 体检 + GB A3 生产工程图 PDF</span>
+    </div>
+    <p id="homeDemoStatus" role="status" class="note" style="margin:6px 0">点击下方任意工业级示例，无需安装 SolidWorks 或填写 API Key 即可体验完整建模与出图流程。</p>
+    <div id="homeDemoProjectsGrid"></div>
+    <div id="homeDemoReceiptBox" hidden style="margin-top:8px"></div>
+  </section>
+  <section class="asm-card" id="projectWorkspaceCard" aria-labelledby="projectWorkspaceTitle" style="margin-top:14px">
+    <div class="settings-heading">
+      <h2 id="projectWorkspaceTitle">本地项目空间与诊断工具</h2>
+      <div class="helper-actions">
+        <button class="button" type="button" id="projSyncArtifactsBtn">🔄 扫描同步产物</button>
+        <button class="button" type="button" id="projExportDiagBtn">🩺 一键导出脱敏诊断包</button>
+      </div>
+    </div>
+    <div id="projStorageInfoBox" class="note" style="margin-top:4px">正在读取本地存储布局…</div>
+    <div id="projDiagResultBox" hidden style="margin-top:6px"></div>
+    <details class="home-fold-inner" id="homeProjectsFold">
+      <summary>管理本地项目与检索产物</summary>
+      <div class="row proj-form-row">
+        <input id="projNameInput" type="text" maxlength="120" placeholder="新建工程项目名称（如：行星减速箱输入轴）">
+        <select id="projProcessSelect" aria-label="主工艺">
+          <option value="cnc_machining" selected>CNC 机加工</option>
+          <option value="sheet_metal">钣金下料折弯</option>
+          <option value="turning">车磨回转体</option>
+          <option value="injection_molding">注塑模具</option>
+          <option value="3d_printing">3D 打印增材</option>
+          <option value="assembly">整机装配</option>
+        </select>
+        <input id="projTagsInput" type="text" maxlength="120" placeholder="标签（逗号分隔，如：45钢,轴类）">
+        <input id="projDescInput" type="text" maxlength="300" placeholder="备注说明（可选）">
+        <button class="button primary" type="button" id="projCreateBtn">＋ 新建项目</button>
+      </div>
+      <div class="row proj-search-row">
+        <input id="projSearchInput" type="text" maxlength="100" placeholder="搜索项目名称 / 标签 / 工艺…">
+        <button class="button" type="button" id="projSearchBtn">搜索项目</button>
+        <span id="projWorkspaceStatus" role="status" class="note">正在读取本地项目库…</span>
+      </div>
+      <div id="projListBox" style="margin-top:6px"></div>
+    </details>
+  </section>
+  <section class="recent-tasks" aria-labelledby="recentTasksTitle">
+    <div class="task-list-heading">
+      <h2 id="recentTasksTitle">最近任务</h2>
+      <button class="text-link" type="button" id="refreshTaskList">刷新</button>
+    </div>
+    <p id="taskListStatus" role="status">正在读取任务…</p>
+    <ul id="recentTaskList"></ul>
+  </section>
+</section>
+<section id="workbench" aria-labelledby="workbenchTitle" hidden>
+  <header class="workbench-header">
+    <h1 id="workbenchTitle" tabindex="-1">文字建模</h1>
+    <div id="textTaskControls">
+    <ol class="flow-steps" id="flangeWorkflow" aria-label="文字建模进度">
+      <li aria-current="step">描述或选示例</li><li>补齐与核对尺寸</li><li>确认方案</li><li>生成与验收</li>
+    </ol>
+    <div class="composer">
+      <textarea id="flangeText" aria-label="描述零件或装配" rows="1" maxlength="500"
+        placeholder="做一个外径78、厚11、中心孔Ø15的法兰，在Ø55分度圆上均布4个Ø8.5通孔。"></textarea>
+      <button class="button" id="flangeParse" type="button" onclick="parseFlange()">开始建模对话</button>
+      <button class="button" id="flangeEdit" type="button" onclick="editFlange()" hidden>
+        <img class="icon" src="/workbench-static/edit.png" alt="">修改参数
+      </button>
+    </div>
+    <div class="input-examples" aria-label="零件描述示例">
+      <button class="text-link" type="button" data-example="round_flange">圆形法兰示例</button>
+      <button class="text-link" type="button" data-example="mounting_plate">矩形安装板示例</button>
+      <button class="text-link" type="button" data-example="sleeve_shaft">轴套与轴装配示例</button>
+      <button class="text-link" type="button" data-example="three_brackets">CSWA 三支架两销示例</button>
+      <button class="text-link" type="button" onclick="assemblyWorkbench.open({template_id: 'cnc_feed_axis', parameters: {}})">CNC 进给轴模板</button>
+      <button class="text-link" type="button" onclick="assemblyWorkbench.open({template_id: 'cycloidal_reducer', parameters: {}})">双摆线减速器模板</button>
+      <button class="text-link" type="button" onclick="assemblyWorkbench.open({template_id: 'stirling_crank_flywheel', parameters: {}})">斯特林 2-02 装配预检</button>
+      <button class="text-link" type="button" onclick="workbenchTasks.newDrawing()">上传图纸建模</button>
+      <button class="text-link" type="button" id="textToFeatureBuilder" onclick="openFeatureWorkshop($('flangeText').value, '已带入文字建模原句。可修改描述后全新生成，或在下方组装特征。')">转到自由零件工坊继续</button>
+      <button class="text-link" type="button" data-open-ai>配置 AI</button>
+      <button class="text-link" type="button" id="partImport">导入需求 JSON</button>
+      <input type="file" id="partImportFile" accept=".json,application/json" hidden>
+      <a class="text-link" href="/workbench-static/requirements-example.json" download>下载 JSON 模板</a>
+    </div>
+    </div>
+    <p id="taskEntryStatus" role="status"></p>
+  </header>
+  <section class="task-review" id="taskReview" hidden aria-label="图纸任务">
+    <ol class="task-steps" id="taskReviewSteps" aria-label="任务进度"></ol>
+    <p id="taskReviewStatus" role="status"></p>
+    <p id="taskGeometryLimitation" class="drawing-limitation" hidden></p>
+    <div class="task-review-grid" id="taskReviewGrid">
+      <div id="taskDrawingPreview"></div>
+      <section class="asm-card task-comparison" aria-labelledby="taskComparisonTitle">
+        <h2 id="taskComparisonTitle">图纸与原生模型对照</h2>
+        <div id="taskAcceptance" class="task-acceptance" hidden></div>
+        <div class="task-table-scroll">
+          <table class="task-table">
+            <thead><tr><th scope="col">尺寸</th><th scope="col">原图标注</th><th scope="col">确认值</th><th scope="col">重开实测</th></tr></thead>
+            <tbody id="taskMeasuredRows"></tbody>
+          </table>
+        </div>
+        <div id="taskDeliverables"></div>
+        <button class="button primary" id="taskGenerate" type="button" aria-describedby="taskGenerateHint" hidden>生成原生零件</button>
+        <p class="action-hint" id="taskGenerateHint" role="status" hidden></p>
+      </section>
+    </div>
+  </section>
+  <div class="workbench-grid" id="workbenchTaskGrid" hidden>
+    <section class="drawing" aria-label="SolidWorks 零件视图">
+      <div class="drawing-paper">
+        <figure class="view iso">
+          <figcaption>等轴测</figcaption>
+          <div class="view-image">
+            <img id="image-isometric" alt="同一原生零件的等轴测视图" hidden>
+            <p class="view-note" id="note-isometric">验收后显示 SolidWorks 原生取景</p>
+          </div>
+        </figure>
+        <div class="projections">
+          <figure class="view top">
+            <figcaption>俯视</figcaption>
+            <div class="view-measures" id="topDimensions" hidden>
+              <span class="measure-main" id="measureOuter"></span><span id="measurePcd"></span>
+            </div>
+            <div class="view-image">
+            <img id="image-top" alt="沿板厚方向观察的俯视图" hidden>
+              <p class="view-note" id="note-top">孔位与分度圆</p>
+            </div>
+            <div class="view-measures" id="holeDimensions" hidden>
+              <span id="measureBore"></span><span id="measureBolts"></span>
+            </div>
+          </figure>
+          <figure class="view side">
+            <figcaption>侧视</figcaption>
+            <div class="view-image">
+              <img id="image-side" alt="显示板厚及隐线的侧视图" hidden>
+              <p class="view-note" id="note-side">板厚与贯穿方向</p>
+            </div>
+            <div class="view-measures" id="sideDimensions" hidden><span id="measureThickness"></span></div>
+          </figure>
+        </div>
+      </div>
+      <ol class="feature-strip" id="standardFeatureStrip" aria-label="建模步骤">
+        <li id="step-BASE" data-part-only><img class="icon" src="/workbench-static/step-base.png" alt=""><span id="baseLabel">圆板拉伸</span></li>
+        <li id="step-BORE" data-family="round_flange"><img class="icon" src="/workbench-static/step-bore.png" alt="">中心通孔</li>
+        <li id="step-BOLT" data-family="round_flange"><img class="icon" src="/workbench-static/step-bolt.png" alt="">安装通孔</li>
+        <li id="step-BOLT_PATTERN" data-family="round_flange"><img class="icon" src="/workbench-static/step-pattern.png" alt="">圆周阵列</li>
+        <li id="step-MOUNT_HOLES" data-family="mounting_plate" hidden><img class="icon" src="/workbench-static/step-bolt.png" alt="">四个安装通孔</li>
+        <li id="step-COMPONENTS" data-family="sleeve_shaft" hidden>生成轴套和轴</li>
+        <li id="step-MATES" data-family="sleeve_shaft" hidden>添加同心和端面重合配合</li>
+        <li id="step-BRACKET_UPDATE" data-family="three_brackets" hidden>复用原生装配并更新配合</li>
+        <li id="step-BRACKET_DRAWING" data-family="three_brackets" hidden>核对原生明细和关联尺寸</li>
+      </ol>
+      <ol class="feature-strip" id="flywheelFeatureStrip" data-family="stepped_flywheel" aria-label="飞轮建模步骤" hidden></ol>
+    </section>
+    <aside class="inspector" aria-labelledby="partTitle">
+      <h2 id="partTitle">圆形安装法兰</h2>
+      <form id="partQuestion" class="part-question" hidden>
+        <label for="partAnswer" id="partQuestionLabel"></label>
+        <div>
+          <input id="partAnswer" type="text" maxlength="300" autocomplete="off" placeholder="例如 8 mm">
+          <button class="button" id="partAnswerSubmit" type="submit">提交回答</button>
+        </div>
+      </form>
+      <div class="parameter-list">
+        <label class="parameter" data-families="round_flange sleeve_shaft stepped_flywheel"><span id="outerLabel">外径</span> <span class="field"><input type="number" step="any" id="outer_d"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-family="mounting_plate" hidden>板长 <span class="field"><input type="number" step="any" id="length"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-family="mounting_plate" hidden>板宽 <span class="field"><input type="number" step="any" id="width"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-families="round_flange mounting_plate">板厚 <span class="field"><input type="number" step="any" id="thickness"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-families="round_flange sleeve_shaft stepped_flywheel"><span id="boreLabel">中心孔</span> <span class="field"><span class="prefix" aria-hidden="true">Ø</span><input type="number" step="any" id="bore_d"></span></label>
+        <div id="flywheelParameters" data-family="stepped_flywheel" hidden></div>
+        <label class="parameter" data-family="round_flange">分度圆 <span class="field"><span class="prefix" aria-hidden="true">Ø</span><input type="number" step="any" id="bolt_pcd"></span></label>
+        <label class="parameter" data-family="mounting_plate" hidden>长向孔距 <span class="field"><input type="number" step="any" id="pitch_x"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-family="mounting_plate" hidden>宽向孔距 <span class="field"><input type="number" step="any" id="pitch_y"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-families="round_flange mounting_plate">安装孔 <span class="field"><span class="prefix" aria-hidden="true">4 × Ø</span><input type="number" step="any" id="bolt_d"></span></label>
+        <label class="parameter" data-family="sleeve_shaft" hidden>轴套长度 <span class="field"><input type="number" step="any" id="sleeve_h"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-family="sleeve_shaft" hidden>轴径 <span class="field"><input type="number" step="any" id="shaft_d"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-family="sleeve_shaft" hidden>轴长 <span class="field"><input type="number" step="any" id="shaft_h"><span aria-hidden="true">mm</span></span></label>
+        <label class="parameter" data-family="three_brackets" hidden>支架间隙 <span class="field"><input type="number" step="0.5" min="1" max="1.5" id="bracket_gap"><span aria-hidden="true">mm</span></span></label>
+      </div>
+      <div class="form-actions" id="flangeActions">
+        <button class="button" id="flangeConfirm" type="button" onclick="confirmFlange()" aria-describedby="flangeActionHint" disabled>确认尺寸与方案</button>
+        <button class="button primary" id="flangeOccBuild" type="button" onclick="buildConfirmedStep()" aria-describedby="flangeActionHint" hidden disabled>生成 STEP 与 3D 预览</button>
+        <button class="button primary" id="flangeRun" type="button" onclick="startFlange()" aria-describedby="flangeActionHint" disabled>生成原生零件</button>
+        <p class="action-hint" id="flangeActionHint" role="status"></p>
+      </div>
+      <div class="inspection">
+        <div id="flangeStatus" role="status">输入一句话，开始确认零件需求。</div>
+        <div id="flangeDiagnosis" hidden>
+          <p id="flangeDiagnosisAction"></p>
+          <button class="button" id="flangeRecover" type="button" onclick="recoverFlange()" hidden>准备同参数新版本</button>
+        </div>
+        <details id="flangeEvidence" hidden><summary id="flangeEvidenceTitle">验收检查</summary><ul id="flangeChecks"></ul></details>
+        <details id="flangeTrace" hidden>
+          <summary>运行记录</summary>
+          <div id="flangeRunDetail"></div>
+          <div id="flangeTechnical" hidden></div>
+          <a id="flangeDiagnosticFile" download="" hidden></a>
+        </details>
+        <details id="flangeHistory" hidden>
+          <summary>运行版本对比</summary>
+          <div id="flangeHistoryRows" aria-live="polite"></div>
+        </details>
+        <div id="flangeFiles"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+<section class="asm-workbench" id="assemblyWorkbench" aria-labelledby="assemblyTitle" hidden>
+  <h1 id="assemblyTitle" tabindex="-1">装配规格</h1>
+  <ol class="flow-steps" id="assemblyWorkflow" aria-label="装配预检进度">
+    <li aria-current="step">选择装配模板</li><li>核对参数并预检</li><li>下载规格 JSON</li>
+  </ol>
+  <div class="asm-grid">
+    <form class="asm-card" id="assemblyForm">
+      <label class="asm-picker">装配模板 <select id="assemblyTemplate" disabled></select></label>
+      <p class="action-hint" id="assemblyParameterHint"></p>
+      <div id="assemblySource" hidden>
+        <h2>原始描述</h2>
+        <p id="assemblySourceText"></p>
+        <label id="assemblyReview" hidden>
+          <input id="assemblyReviewed" type="checkbox">
+          我已核对原文，并确认本次仅按表单参数生成规格。
+        </label>
+      </div>
+      <div class="asm-parameters" id="assemblyParameters"></div>
+      <div class="asm-actions">
+        <button class="button primary" id="assemblyPreview" aria-describedby="assemblyActionHint" disabled>预检并生成规格</button>
+        <button class="button" id="assemblyDownload" type="button" aria-describedby="assemblyActionHint" disabled>下载规格 JSON</button>
+      </div>
+      <p class="action-hint" id="assemblyActionHint" role="status">请先选择装配模板。</p>
+      <div id="assemblyNextActions" hidden>
+        <p class="action-hint">可在整机工坊自定义零件与配合，或用轴套与轴模板走原生生成流程。</p>
+        <div class="asm-actions">
+          <button class="button" id="assemblyOpenWorkshop" type="button">打开整机装配工坊</button>
+          <button class="button" id="assemblyOpenNativeTemplate" type="button">用内置原生装配模板直接生成</button>
+        </div>
+      </div>
+      <p id="assemblyStatus" role="status"></p>
+    </form>
+    <div class="asm-results" id="assemblyResults" hidden>
+      <section class="asm-card" aria-labelledby="assemblyChecksTitle">
+        <h2 id="assemblyChecksTitle">尺寸链与行程预检</h2>
+        <ul class="asm-checks" id="assemblyChecks"></ul>
+      </section>
+      <section class="asm-card" aria-labelledby="assemblyBomTitle">
+        <h2 id="assemblyBomTitle">装配清单</h2>
+        <p id="assemblyInventory"></p>
+        <table class="asm-bom">
+          <thead><tr><th scope="col">零件</th><th scope="col">数量</th><th scope="col">所属组</th></tr></thead>
+          <tbody id="assemblyBom"></tbody>
+        </table>
+      </section>
+      <section class="asm-card" id="assemblyVerification" aria-labelledby="assemblyVerificationTitle" hidden>
+        <h2 id="assemblyVerificationTitle">装配与运动验证任务</h2>
+        <p id="assemblyDerived"></p>
+        <details><summary>配合</summary><ul id="assemblyMates"></ul></details>
+        <ul id="assemblyTasks"></ul>
+      </section>
+    </div>
+  </div>
+</section>
+<section class="asm-workbench" id="drawingWorkbench" aria-labelledby="drawingTitle" hidden>
+  <h1 id="drawingTitle" tabindex="-1">按图重建</h1>
+  <ol class="task-steps" id="drawingIntakeSteps" aria-label="任务进度"></ol>
+  <div class="drawing-task-layout">
+    <div id="drawingIntakePreview" hidden></div>
+    <div class="drawing-task-controls">
+    <form class="asm-card drawing-form" id="drawingUploadForm">
+      <h2>上传原图</h2>
+      <label>单件工程图或多页图册
+        <input id="drawingFile" type="file" accept=".pdf,.dxf,.png,.jpg,.jpeg" required>
+        <small>支持原生 DXF 矢量图、PDF（最多 24 页）和 PNG / JPEG。最大 8 MB。</small>
+      </label>
+      <label>参考资料（可选）
+        <input id="drawingReference" type="file" accept=".pdf,.dxf,.png,.jpg,.jpeg,.txt,.md,.step,.stp,.sldprt,.sldasm">
+        <small>PDF 最多 2 页，也可上传 DXF、图片、TXT、MD 或 SolidWorks、STEP 模型。最大 12 MB。</small>
+      </label>
+      <p>识别所选零件的原始尺寸标注。四孔矩形板、四孔圆形法兰和阶梯飞轮试件可接续自动建模。</p>
+      <button id="drawingUpload" class="button primary">保存资料</button>
+    </form>
+    <form class="asm-card drawing-form" id="drawingReadForm" hidden>
+      <h2>必做步骤 · 识别尺寸</h2>
+      <p id="drawingSavedFiles"></p>
+      <p id="drawingVectorSummary" class="environment-badge" data-state="ready" role="status" hidden></p>
+      <button class="text-link" type="button" id="drawingCatalog">识别图册零件清单</button>
+      <div id="drawingScope" class="drawing-scope">
+        <h3>1. 选页与零件编号</h3>
+        <label>零件编号 <input id="drawingPartNumber" type="text" maxlength="48" placeholder="例如 2-02.7"></label>
+        <fieldset>
+          <legend>本次读图页码（最多 3 页）</legend>
+          <div class="drawing-page-choices" id="drawingPageChoices"></div>
+        </fieldset>
+      </div>
+      <div>
+        <button id="drawingConfigureAI" type="button" class="text-link" data-open-ai>配置读图 AI</button>
+        <span id="drawingProvider"></span>
+      </div>
+      <label class="drawing-checkbox">
+        <input id="drawingConsent" type="checkbox" required>
+        <span>2. 允许将所选原图页和可读参考资料发送给当前 AI 服务。CAD 参考模型仅保存在本机。</span>
+      </label>
+      <button id="drawingRead" class="button primary">开始读图</button>
+      <details class="drawing-tools" id="drawingTools">
+        <summary>可选辅助工具</summary>
+        <div class="drawing-read-options">
+          <label>超时上限
+            <select id="drawingTimeout">
+              <option value="60">60 秒</option>
+              <option value="120" selected>120 秒（推荐）</option>
+              <option value="180">180 秒</option>
+              <option value="240">240 秒</option>
+              <option value="300">300 秒</option>
+            </select>
+          </label>
+          <div class="drawing-crop-status" id="drawingCropBar">
+            <span id="drawingCropSummary">未框选（将发送整页；可在左图点「框选裁切」只发目标零件区域）</span>
+            <button type="button" class="text-link" id="drawingCropClear" hidden>清除框选</button>
+          </div>
+        </div>
+        <div class="helper-actions">
+        <button id="drawingLocalText" class="button" type="button">提取本机图纸文字</button>
+          <button id="drawingOpenManual" class="text-link" type="button">导入人工核图方案</button>
+        </div>
+      </details>
+    </form>
+    <p id="drawingReadStatus" role="status"></p>
+    <pre id="drawingLocalTextOutput" class="asm-card" hidden style="white-space:pre-wrap;max-height:18rem;overflow:auto"></pre>
+    <details id="drawingManual" class="asm-card" hidden>
+      <summary>可选 · 导入人工核图方案</summary>
+      <form id="drawingManualForm" class="drawing-form">
+        <p>导入含原图页码、原始标注、建模指令和实测检查的方案 JSON。</p>
+        <label>核图方案 <input id="drawingManualFile" type="file" accept=".json,application/json" required></label>
+        <p id="drawingManualSummary"></p>
+        <label class="drawing-checkbox">
+          <input id="drawingManualReviewed" type="checkbox" required>
+          <span>已对照原图核对建模特征、实测检查和待核范围。</span>
+        </label>
+        <button class="button primary" id="drawingManualSubmit" disabled>校验并创建零件任务</button>
+      </form>
+      <p id="drawingManualStatus" role="status"></p>
+    </details>
+    <form class="asm-card drawing-form" id="drawingReviewForm" hidden>
+      <h2 id="drawingResultTitle">核对读图结果</h2>
+      <p id="drawingSources"></p>
+      <section class="drawing-annotations" aria-labelledby="drawingAnnotationsTitle">
+        <h3 id="drawingAnnotationsTitle">原始尺寸标注</h3>
+        <p id="drawingAnnotationSummary"></p>
+        <div class="task-table-scroll" id="drawingAnnotationTable" hidden>
+          <table class="task-table">
+            <thead><tr><th scope="col">对象</th><th scope="col">原标注</th><th scope="col">来源</th></tr></thead>
+            <tbody id="drawingAnnotationRows"></tbody>
+          </table>
+        </div>
+      </section>
+      <ul class="asm-fail" id="drawingBlockers" hidden></ul>
+      <div class="drawing-next">
+        <p class="action-hint" id="drawingNextHint" role="status"></p>
+        <div class="helper-actions" id="drawingFreeActions" hidden>
+          <button class="button primary" id="drawingToFeatureBuilderAI" type="button" hidden>带原图对照 · 一键生成特征树草稿</button>
+          <button class="text-link" id="drawingToFeatureBuilder" type="button">带原图进入自由零件工坊</button>
+          <button class="text-link" type="button" id="drawingReviewManual">导入人工核图方案</button>
+        </div>
+      </div>
+      <label class="drawing-checkbox drawing-limitation" id="drawingTrialCheck" hidden>
+        <input id="drawingTrial" type="checkbox">
+        <span id="drawingTrialLimit"></span>
+      </label>
+      <div class="asm-parameters" id="drawingDimensions"></div>
+      <label class="drawing-checkbox" id="drawingReviewCheck">
+        <input id="drawingReviewed" type="checkbox">
+        <span>我已按原图核对每个尺寸、毫米单位和通孔布置，确认属于所选零件类型。</span>
+      </label>
+      <button id="drawingConfirm" class="button primary" disabled>确认图纸尺寸与建模方案</button>
+      <p id="drawingReviewStatus" role="status"></p>
+    </form>
+    </div>
+  </div>
+</section>
+<section class="asm-workbench" id="wholeWorkbench" aria-labelledby="wholeTitle" hidden>
+  <h1 id="wholeTitle" tabindex="-1">整机任务</h1>
+  <ol class="flow-steps" id="wholeWorkflow" aria-label="整机任务进度">
+    <li aria-current="step">上传或选图册识别 BOM</li><li>按编号读图或准备原生件</li>
+    <li>编辑并核对装配方案</li><li>执行总装与运动核验</li>
+  </ol>
+  <p id="wholeMessage" role="status"></p>
+  <div class="whole-toolbar">
+    <button class="button primary" id="wholeNewCustom" type="button">新建空白自由装配</button>
+    <button class="button" id="wholeUpload" type="button">上传图册</button>
+    <button class="button" id="wholeToggleList" type="button" hidden>已保存图册</button>
+  </div>
+  <section class="asm-card" id="wholeCatalogPicker" aria-labelledby="wholePickerTitle" hidden>
+    <h2 id="wholePickerTitle">已保存的图册与零件清单</h2>
+    <p id="wholePickerStatus" role="status"></p>
+    <ul id="wholeCatalogList" class="whole-catalog-list"></ul>
+  </section>
+  <div class="asm-grid" id="wholeContent" hidden>
+    <section class="asm-card" id="wholeCatalogCard" aria-labelledby="wholeCatalogTitle">
+      <h2 id="wholeCatalogTitle">图册零件清单</h2>
+      <p id="wholeSource"></p>
+      <p id="wholeCatalogNotes" role="status"></p>
+      <div class="task-table-scroll">
+        <table class="task-table">
+          <thead><tr><th>零件</th><th>数量</th><th>原图页</th><th>读图</th></tr></thead>
+          <tbody id="wholeCatalogRows"></tbody>
+        </table>
+      </div>
+      <form id="wholeVisionForm" class="whole-form">
+        <label>视觉补录页码 <input id="wholeVisionPages" type="text" placeholder="例如 1, 4, 5" required></label>
+        <label class="whole-choice"><input id="wholeVisionConsent" type="checkbox" required> 允许向已选 AI 发送这些页</label>
+        <button type="submit" class="button" id="wholeVision">识别选定页</button>
+        <button type="button" class="text-link" id="wholeConfigureAI" data-open-ai>配置视觉 AI</button>
+      </form>
+    </section>
+    <section class="asm-card" aria-labelledby="wholePlanTitle">
+      <h2 id="wholePlanTitle">可视化装配工坊</h2>
+      <p>从当前图册载入 BOM 草稿，绑定零件，再设置实例位姿和配合。</p>
+      <form id="wholePlanForm" class="whole-form">
+        <div class="asm-actions">
+          <button type="button" class="button primary" id="wholeLoadDraft">载入当前图册草稿到编辑器</button>
+          <button type="button" class="button" id="wholeTemplate">下载方案草稿</button>
+          <button type="button" class="button" id="wholeExportPlan" disabled>导出方案 JSON</button>
+        </div>
+        <div class="asm-actions" id="wholeSpatialBar" style="margin-top:6px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="button primary" id="wholeAutoLayoutGeom">智能孔轴同心装配（自动对齐跨轴）</button>
+          <button type="button" class="button" id="wholeAutoLayoutVision" hidden>按总装图 AI 空间装配</button>
+          <label style="font-size:13px"><input type="checkbox" id="wholeAutoLayoutMotion"> 自动生成旋转/滑动运动采样</label>
+        </div>
+        <label>导入方案 JSON <input type="file" id="wholePlanFile" accept=".json,application/json"></label>
+        <div id="wholeAssemblyEditor" class="assembly-builder" hidden>
+          <div id="wholeEditorFields"></div>
+          <div class="assembly-builder-checks">
+            <h3>离线预检</h3>
+            <ul id="wholeEditorChecks" aria-live="polite"></ul>
+          </div>
+          <details class="feature-json">
+            <summary>高级 JSON（与装配编辑器实时双向同步）</summary>
+            <textarea id="wholeEditorJson" spellcheck="false" aria-label="高级装配方案 JSON" rows="12"></textarea>
+          </details>
+        </div>
+        <p id="wholeEditorStatus" class="action-hint" role="status"></p>
+        <label class="whole-choice"><input id="wholeDrawAssembly" type="checkbox"> 同步生成 GB A3 总装工程图（SLDDRW + PDF + 明细栏）</label>
+        <label class="whole-choice"><input id="wholeReviewed" type="checkbox" required> 已按原图核对 BOM、尺寸来源、配合和运动预期</label>
+        <button type="submit" class="button" id="wholePrepare">校验并确认方案</button>
+      </form>
+      <div id="wholeResult" hidden>
+        <p id="wholeJobSummary"></p>
+        <button type="button" class="button primary" id="wholeRun" aria-describedby="wholeRunHint" hidden>生成总装并核验运动</button>
+        <p class="action-hint" id="wholeRunHint" role="status" hidden></p>
+        <div class="feature-preview-card" id="wholeViewsCard" style="margin:10px 0" hidden>
+          <div class="settings-heading" style="margin-bottom:6px">
+            <strong id="wholeViewsTitle">总装 Z-buffer 四视图预览</strong>
+            <a class="text-link" id="wholeViewsLink" href="#" target="_blank" rel="noopener">新标签放大查看</a>
+          </div>
+          <img id="wholeViewsImg" alt="SolidWorks 总装四视图阴影渲染" style="width:100%;border-radius:8px;border:1px solid #2b3a4f;display:block;cursor:zoom-in">
+        </div>
+        <div class="feature-preview-card" id="wholeMotionCard" style="margin:10px 0" hidden>
+          <div class="settings-heading" style="margin-bottom:6px">
+            <strong id="wholeMotionTitle">逐姿态单驱动运动与干涉核验明细</strong>
+            <span id="wholeMotionSummary" class="action-hint"></span>
+          </div>
+          <div class="task-table-scroll">
+            <table class="task-table">
+              <thead><tr><th>姿态</th><th>驱动件</th><th>位置误差</th><th>旋转误差</th><th>配合错误</th><th>干涉审计</th></tr></thead>
+              <tbody id="wholeMotionRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="asm-actions" id="wholeDownloads"></div>
+      </div>
+    </section>
+  </div>
+</section>
+<template id="drawingPreviewTemplate">
+  <section class="asm-card source-preview" aria-label="图纸原件">
+    <div class="source-header">
+      <h2 data-source="name">原图</h2>
+      <button type="button" class="text-link" data-source="download">下载原图</button>
+    </div>
+    <button type="button" class="text-link" data-source="fork" hidden>用同一图册重建另一件</button>
+    <div class="source-pages">
+      <button type="button" class="button" data-source="prev" aria-label="上一页">‹</button>
+      <span data-source="page" aria-live="polite"></span>
+      <button type="button" class="button" data-source="next" aria-label="下一页">›</button>
+      <select data-source="jump" aria-label="跳到原图页" hidden></select>
+      <button type="button" class="button" data-source="cropToggle" aria-pressed="false" hidden>框选裁切</button>
+      <a class="text-link" data-source="zoom" target="_blank" rel="noopener" hidden>放大查看</a>
+    </div>
+    <p data-source="status" role="status"></p>
+    <div class="drawing-stage" data-source="stage">
+      <img data-source="image" alt="上传原图的预览" hidden draggable="false">
+      <div class="drawing-crop-box" data-source="cropBox" hidden></div>
+    </div>
+  </section>
+</template>
+<section class="advanced" id="advanced" aria-labelledby="advancedTitle" hidden>
+<h1 id="advancedTitle" tabindex="-1">自由零件工坊</h1>
+<ol class="flow-steps" id="advancedWorkflow" aria-label="自由零件流程">
+  <li aria-current="step">组装特征或用 AI 生成</li><li>离线校验特征树</li><li>生成原生零件与预览</li>
+</ol>
+<div class="advanced-grid">
+<section>
+  <h2>特征树</h2>
+  <div id="occConfirmedNotice" class="feature-card" role="status" hidden>
+    <p class="feature-card-summary">下方保留着工坊草稿。3D 视窗和下载文件来自文字建模的确认方案。</p>
+    <button id="occLoadConfirmedBtn" type="button" class="button">在工坊编辑已确认的特征</button>
+  </div>
+  <div class="feature-meta" id="featureMeta">
+    <label for="featurePartName">零件名称 <input type="text" id="featurePartName" placeholder="自由零件"></label>
+    <span id="featureSchema">Schema v2 · 单位 mm</span>
+  </div>
+  <div class="template-actions" aria-label="Schema v2 模板">
+    <button class="button" type="button" data-feature-template="round_flange">圆形法兰</button>
+    <button class="button" type="button" data-feature-template="boss_plate">带凸台底板</button>
+    <button class="button" type="button" data-feature-template="l_bracket">L 型安装支架</button>
+    <button class="button" type="button" data-feature-template="stepped_shaft">三段阶梯轴</button>
+    <button class="button" type="button" data-feature-template="connector_block">多孔连接块</button>
+  </div>
+  <details class="feature-json" id="standardPartWizard">
+    <summary>国标标准件 / 常用件参数向导（深沟球轴承查表 · 阶梯轴 · 法兰轴套 · 键槽轮毂 · L 型支座）</summary>
+    <div class="row" style="margin-top:8px">
+      <label>零件向导
+        <select id="wizardKind" aria-label="选择标准件或常用件向导">
+          <option value="bearing">深沟球轴承包络 (GB/T 276 查表)</option>
+          <option value="stepped_shaft">三段阶梯轴</option>
+          <option value="flanged_bushing">带法兰轴套 / 导套</option>
+          <option value="keyed_hub">带键槽轮毂 / 联轴器套</option>
+          <option value="ribbed_bracket">L 型带安装孔支座</option>
+        </select>
+      </label>
+      <button class="button primary" type="button" id="wizardGenerate">生成特征树并预览</button>
+    </div>
+    <p class="action-hint" id="wizardNote"></p>
+    <div id="wizardFields" class="assembly-builder-fields"></div>
+    <div id="wizardSuggestions" class="helper-actions" hidden></div>
+    <p class="action-hint" id="wizardStatus" role="status"></p>
+  </details>
+  <style>
+    #designVersions { padding: 10px 14px; border: 1px solid #8197b755; border-radius: 10px; scroll-margin-top: 144px; }
+    #designVersions summary { cursor: pointer; font-weight: 600; }
+    #designVersions .row { display: flex; align-items: center; }
+    #designVersions select { padding: 7px 9px; border: 1px solid #8399b980; border-radius: 6px; background: var(--panel,white); color: inherit; }
+    #designVersions .text-link { white-space: nowrap; }
+    #designVersions #versionNote { width: auto; min-width: 120px; }
+    #versionHistory { border-top: 1px solid #8399b944; padding-top: 10px; }
+    #versionDiff table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    #versionDiff td, #versionDiff th { padding: 7px 10px; border-bottom: 1px solid #8399b940; }
+    #versionDiff th { background: #7198c419; }
+    #versionDiff td:last-child { font-weight: 600; background: #219f8110; }
+  </style>
+  <details id="designVersions" class="feature-json" style="margin:10px 0">
+    <summary>项目版本 · 保存、对比与恢复 <span class="note" id="versionBadge"></span></summary>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+      <select id="versionProject" aria-label="版本所属项目" style="max-width:100%"><option value="">不记录项目版本</option></select>
+      <button type="button" class="button" id="versionNew">新建项目</button>
+      <button type="button" class="text-link" id="versionRefresh">刷新</button>
+    </div>
+    <div id="versionCreateBox" hidden style="margin-top:8px">
+      <input id="versionName" type="text" maxlength="120" placeholder="项目名称" aria-label="项目名称">
+      <button class="button primary" type="button" id="versionCreate">创建并选中</button>
+    </div>
+    <p class="note">选择项目后，开源建模会保存特征树、需求和 STEP。只想保留当前参数时，可单独保存草稿。</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <input id="versionNote" type="text" maxlength="160" placeholder="版本说明，例如 加厚底板至 12 mm" aria-label="版本说明" style="flex:1 1 210px">
+      <button type="button" class="button primary" id="versionSave">保存草稿</button>
+      <button type="button" class="button" id="versionActivate" hidden>恢复归档项目</button>
+    </div>
+    <p class="action-hint" id="versionStatus" role="status"></p>
+    <div id="versionHistory" hidden>
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <label>基准 <select id="versionFrom" style="max-width:220px"></select></label>
+        <label>目标 <select id="versionTo" style="max-width:220px"></select></label>
+        <button type="button" class="button" id="versionCompare">对比参数</button>
+        <button type="button" class="button" id="versionRestore">载入目标版</button>
+        <button type="button" class="button primary" id="versionDeliver" hidden>📦 工程交付闭环</button>
+        <a class="text-link" id="versionStep" hidden download>下载目标 STEP</a>
+        <button type="button" class="text-link" id="versionOlder" hidden>加载更早版本</button>
+      </div>
+      <p id="versionMeta" class="note" style="overflow-wrap:anywhere"></p>
+      <div id="versionDeliveryBox" hidden style="margin:8px 0"></div>
+      <div id="versionDiff" style="overflow:auto;max-height:310px"></div>
+    </div>
+  </details>
+  <div class="feature-tiles" id="featureTiles" aria-label="添加特征积木">
+    <button class="button" type="button" data-feature-op="extrude">＋ 拉伸</button>
+    <button class="button" type="button" data-feature-op="cut">＋ 切除</button>
+    <button class="button" type="button" data-feature-op="hole">＋ 打孔</button>
+    <button class="button" type="button" data-feature-op="pattern">＋ 阵列</button>
+    <button class="button" type="button" data-feature-op="fillet">＋ 圆角</button>
+    <button class="button" type="button" data-feature-op="chamfer">＋ 倒角</button>
+    <button class="button" type="button" data-feature-op="revolve">＋ 旋转体</button>
+    <button class="button" type="button" data-feature-op="shell">＋ 抽壳</button>
+    <button class="button" type="button" data-feature-op="mirror">＋ 镜像</button>
+    <button class="button" type="button" data-feature-op="loft">＋ 放样</button>
+    <button class="button" type="button" data-feature-op="sweep">＋ 扫描</button>
+    <button class="button" type="button" data-feature-op="rib">＋ 加强筋</button>
+    <button class="button" type="button" data-feature-op="helix">＋ 螺旋</button>
+    <button class="button" type="button" data-feature-op="angled">＋ 斜面特征</button>
+  </div>
+  <p class="action-hint" id="featureEditorHint" role="status"></p>
+  <ol class="feature-tree" id="featureTree" aria-label="按执行顺序排列的特征"></ol>
+  <div class="row feature-json-actions">
+    <button class="button" type="button" id="featureImport">导入 JSON</button>
+    <button class="button" type="button" id="featureExport">导出 JSON</button>
+    <input type="file" id="featureImportFile" aria-label="导入特征树 JSON 文件" accept=".json,application/json" hidden>
+  </div>
+  <details class="feature-json" id="featureJsonDetails">
+    <summary>高级 JSON（与积木同步）</summary>
+    <div class="row"><textarea id="instr" aria-label="建模指令 JSON" spellcheck="false"></textarea></div>
+    <p class="note">Schema v1 与高级特征可在此编辑。可视化表单保留原指令的额外字段。</p>
+  </details>
+  <div class="row">
+    <button class="button" type="button" id="advancedCheck" onclick="doCheck()">国标校验（离线）</button>
+    <button class="button primary" type="button" id="occBuildBtn">⚡ 无 SolidWorks 开源建 3D (.STEP/.STL)</button>
+    <button class="button primary" type="button" id="advancedBuild" onclick="doBuild()" aria-describedby="advancedBuildHint">SolidWorks 建模 + 3D 预览</button>
+    <label><input type="checkbox" id="draw"> 附带工程图(PDF)</label>
+    <button class="button" onclick="loadExample()">载入示例</button>
+  </div>
+  <div class="row occ-verify-options" aria-label="建后独立 STEP 几何验收设置">
+    <label title="建模后用 OpenCASCADE 重开导出的 .STEP，按下方需求描述实测坐标轴向、外包络、孔位、盲深与剩余壁厚（零 AI 消耗）">
+      <input type="checkbox" id="occAutoVerifyCheck" checked> 建后自动 STEP 几何验收（核验轴向/孔位/盲深/壁厚）
+    </label>
+    <label title="若独立 STEP 验收未通过，将实测偏差自动回传给已配置的 AI 定点修模并重测（最多 2 轮，保留初版与修模记录）">
+      <input type="checkbox" id="occAutoRepairCheck"> 偏差自动 AI 修模（≤2 轮）
+    </label>
+  </div>
+  <p class="action-hint" id="advancedBuildHint" hidden></p>
+</section>
+<div class="workshop-side">
+<section class="feature-preview-card" id="featureDrawingRefCard" aria-labelledby="featureDrawingRefTitle" hidden>
+  <div class="settings-heading">
+    <h2 id="featureDrawingRefTitle">对照原图</h2>
+    <div class="helper-actions">
+      <button class="button" type="button" id="featureDrawingCropBtn" style="padding:4px 10px;font-size:13px">框选裁剪单件</button>
+      <button class="button primary" type="button" id="featureDrawingBatchBtn" style="padding:4px 10px;font-size:13px">批量拆分多件</button>
+      <button class="text-link" type="button" id="featureDrawingRestoreBtn" hidden>切回整图再裁下一件</button>
+      <button class="text-link" type="button" id="featureDrawingRefBack">返回按图重建</button>
+      <button class="text-link" type="button" id="featureDrawingRefClose">关闭对照</button>
+    </div>
+  </div>
+  <p class="action-hint preview-warn" id="featureDrawingMultiHint" role="status" hidden></p>
+  <div id="featureDrawingRef"></div>
+</section>
+<section class="feature-preview-card" id="workshopBatchQueueCard" aria-labelledby="workshopBatchQueueTitle" hidden>
+  <div class="settings-heading" style="margin-bottom:6px">
+    <h2 id="workshopBatchQueueTitle">多零件批量建模队列</h2>
+    <div class="helper-actions">
+      <span class="note" id="workshopBatchQueueSummary" role="status"></span>
+      <button class="text-link" type="button" id="workshopBatchReopenBtn">重新框选拆分</button>
+      <button class="text-link" type="button" id="workshopBatchClearBtn">清空队列</button>
+    </div>
+  </div>
+  <div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
+    <button class="button primary" type="button" id="workshopBatchRunBtn">▶ 一键批量全自动建模</button>
+    <button class="button" type="button" id="workshopBatchStopBtn" hidden>■ 停止队列</button>
+    <button class="button primary" type="button" id="workshopBatchAssembleBtn" hidden>前往装配工坊一键联装 ›</button>
+  </div>
+  <p class="action-hint" id="workshopBatchQueueStatus" role="status"></p>
+  <div id="workshopBatchQueueList" style="display:flex;flex-direction:column;gap:8px"></div>
+</section>
+<section class="feature-preview-card" id="occViewerCard" aria-labelledby="occViewerTitle">
+  <div class="settings-heading" style="margin-bottom:6px">
+    <h2 id="occViewerTitle">3D 工程视窗</h2>
+    <button type="button" class="button" id="occFullscreenBtn" hidden>全屏查看</button>
+  </div>
+  <p class="note">左键旋转 · 右键或 Shift 平移 · 滚轮缩放</p>
+  <div class="occ-toolbar-primary">
+    <div class="occ-view-pills" role="group" aria-label="预设视角">
+      <button type="button" class="button" id="occViewIsoBtn">ISO</button>
+      <button type="button" class="button" id="occViewFrontBtn">前视</button>
+      <button type="button" class="button" id="occViewTopBtn">俯视</button>
+      <button type="button" class="button" id="occViewLeftBtn">左视</button>
+    </div>
+    <select id="occModeSelect" aria-label="显示模式">
+      <option value="shaded_edges" selected>实体 + 棱边</option>
+      <option value="shaded">纯实体着色</option>
+      <option value="wireframe">纯线框</option>
+      <option value="xray">透视 X-Ray</option>
+    </select>
+    <div class="occ-tool-group" role="group" aria-label="视窗工具">
+      <button type="button" class="button" id="occMeasureToggleBtn" data-active="0">📏 点选测距</button>
+      <button type="button" class="button" id="occMeasureClearBtn">清除</button>
+      <button type="button" class="button" id="occPickFaceBtn" data-active="0" title="点击 3D 实体平面/内孔面直接打孔、拉伸或改孔径">🎯 选面</button>
+      <button type="button" class="button" id="occPickEdgeBtn" data-active="0" title="点击 3D 棱边直接加圆角或倒角（Shift 可多选）">✏️ 选边</button>
+      <button type="button" class="button" id="occUndoDirectEditBtn" hidden>↩ 撤销直接编辑</button>
+      <button type="button" class="button occ-clash-btn" id="occClashToggleBtn" data-active="1" hidden>🔴 干涉高亮</button>
+      <button type="button" class="button" id="occScreenshotBtn">📸 截图 PNG</button>
+    </div>
+  </div>
+  <div class="occ-toolbar-slice">
+    <label for="occSectionAxis">
+      剖切平面
+      <select id="occSectionAxis">
+        <option value="none" selected>关闭</option>
+        <option value="x">X 轴剖切</option>
+        <option value="y">Y 轴剖切</option>
+        <option value="z">Z 轴剖切</option>
+      </select>
+    </label>
+    <input id="occSectionSlider" type="range" min="5" max="95" value="50" disabled aria-label="剖切位置">
+    <span id="occSectionLabel" class="note">关闭</span>
+    <span id="occMotionWrap" hidden>
+      <span class="occ-inline-control">
+        <label id="occMotionTitle" for="occMotionSlider">行程</label>
+        <input id="occMotionSlider" type="range" min="0" max="100" value="0" aria-label="装配运动行程预览">
+        <button type="button" class="button" id="occMotionPlayBtn" hidden>▶ 播放</button>
+        <span id="occMotionLabel" class="note">0%</span>
+      </span>
+    </span>
+    <span id="occExplodeWrap" hidden>
+      <span class="occ-inline-control">
+        <label for="occExplodeSlider">爆炸图</label>
+        <input id="occExplodeSlider" type="range" min="0" max="150" value="0" aria-label="装配爆炸系数">
+        <span id="occExplodeLabel" class="note">0%</span>
+      </span>
+    </span>
+  </div>
+  <details class="occ-sim-drawer" id="occSimDrawer">
+    <summary>⚡ 一键体验：装配演示 · 闭环机构仿真 · 3D 拓扑优化</summary>
+    <div class="occ-sim-rows">
+      <div class="occ-sim-row">
+        <span class="occ-sim-label">装配</span>
+        <div class="occ-sim-controls">
+          <button type="button" class="button occ-sim-btn" id="occLoadDemoAsmBtn">🧩 3件套装配演示</button>
+          <button type="button" class="button occ-sim-btn" id="occLoadValveAsmBtn">🔥 24件截止止回阀装配</button>
+        </div>
+      </div>
+      <div class="occ-sim-row">
+        <span class="occ-sim-label">机构</span>
+        <div class="occ-sim-controls">
+          <select id="occMechanismPresetSelect" aria-label="选择闭环机构仿真示例">
+            <option value="slider_crank" selected>曲柄滑块闭环机构</option>
+            <option value="four_bar">Grashof 四连杆机构</option>
+            <option value="gear_train">双级齿轮啮合 (-2/3)</option>
+          </select>
+          <button type="button" class="button occ-sim-btn" id="occLoadMechanismBtn">⚙️ 闭环机构仿真</button>
+        </div>
+      </div>
+      <div class="occ-sim-row">
+        <span class="occ-sim-label">拓扑</span>
+        <div class="occ-sim-controls">
+          <select id="occTopoPresetSelect" aria-label="选择 3D SIMP 轻量拓扑优化示例">
+            <option value="cantilever_beam" selected>悬臂梁斜腹杆桁架 (6061-T6)</option>
+            <option value="mbb_bridge">MBB 对称拱桥桁架 (45#)</option>
+            <option value="l_bracket">航空 L 型安装支座 (7075-T6)</option>
+          </select>
+          <label for="occTopoVfracInput" class="occ-topo-vfrac" title="目标保留体积比例（0.20–0.80）">
+            留重:
+            <input id="occTopoVfracInput" type="number" min="0.20" max="0.80" step="0.05" value="0.45" aria-label="拓扑优化保留体积比">
+          </label>
+          <button type="button" class="button occ-sim-btn" id="occRunTopoBtn">🦴 3D 拓扑优化</button>
+        </div>
+      </div>
+    </div>
+  </details>
+  <div class="occ-canvas-wrap">
+    <canvas id="occViewerCanvas" width="520" height="340" style="width:100%;height:100%;border:1px solid var(--rule);border-radius:8px;background:var(--occ-viewer-background,#eef2f7);display:block;cursor:grab"></canvas>
+    <canvas id="occViewerOverlay" width="520" height="340" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:8px"></canvas>
+  </div>
+  <p id="occMeasureReadout" class="note" style="margin:4px 0 0;color:#047857;font-weight:600"></p>
+  <div id="occDirectEditBar" hidden style="margin:6px 0;padding:8px 10px;border:1px solid #bae6fd;border-radius:8px;background:rgba(14,165,233,0.06)"></div>
+  <details id="occParamsPanel" style="margin:6px 0;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:rgba(15,118,110,0.03)">
+    <summary style="cursor:pointer;font-size:12px;font-weight:600;color:#0f766e">📐 全局参数联动方程（改主尺寸全特征自动再生 · 零 AI 额度）</summary>
+    <div class="row" style="gap:6px;margin:6px 0;flex-wrap:wrap">
+      <button type="button" class="button" id="occParamsInsertPresetBtn" style="padding:3px 9px;font-size:12px">＋ 载入参数法兰示例</button>
+      <button type="button" class="button" id="occParamsRefreshBtn" style="padding:3px 8px;font-size:12px">🔄 从指令刷新</button>
+      <button type="button" class="button primary" id="occParamsApplyBtn" style="padding:3px 10px;font-size:12px">⚡ 参数联动重建 3D</button>
+    </div>
+    <div id="occParamsBody"></div>
+    <p id="occParamsStatus" class="note" style="margin:4px 0 0;font-size:11px"></p>
+  </details>
+  <p class="action-hint" id="occBuildStatus" role="status"></p>
+  <section id="occAcceptanceCard" class="occ-acceptance-card" aria-label="建后独立 STEP 几何验收报告" aria-live="polite" hidden>
+    <div class="occ-acceptance-head">
+      <strong>建后独立 STEP 几何验收</strong>
+      <div class="helper-actions">
+        <button type="button" class="button primary" id="occRepairByDeviationBtn" hidden>🔧 一键按实测偏差 AI 修模</button>
+        <button type="button" class="button" id="occReverifyBtn" hidden>🔍 按当前描述复验 STEP</button>
+      </div>
+    </div>
+    <div id="occAcceptanceBody"></div>
+  </section>
+  <p id="occViewerHud" class="note" style="margin:6px 0 4px">点击「⚡ 无 SolidWorks 开源建 3D」（支持全 18 类特征）、「🧩 3件套开源装配演示」或加载任意 .STEP 文件实时交互查看。</p>
+  <div id="occDownloadLinks" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"></div>
+  <div id="occQuickResultBox" hidden style="margin:6px 0;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:rgba(15,106,82,0.04)"></div>
+  <div id="occAssemblyPartsBar" style="margin:6px 0" hidden></div>
+  <div class="row" style="gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+    <input type="file" id="occImportStepFile" accept=".step,.stp" hidden>
+    <button type="button" class="button primary" id="occImportStepBtn" style="padding:4px 10px;font-size:12px">📂 导入外部 .STEP 体检/出图</button>
+    <button type="button" class="button" id="occQuickDfmBtn" style="padding:4px 9px;font-size:12px" hidden>🔍 离线 B-rep DFM 体检</button>
+    <button type="button" class="button" id="occQuickDrawingBtn" style="padding:4px 9px;font-size:12px" hidden>📐 一键出 A3 工程图 (PDF+DXF)</button>
+    <span class="note" style="font-size:11px">支持直接拖拽 .STEP/.STP 至本视窗（零 AI 额度）</span>
+  </div>
+  <div class="row" style="gap:6px;align-items:center;margin-bottom:6px">
+    <select id="occPreviewStepSelect" aria-label="从本地产物库选择 STEP 文件" style="flex:1;font-size:12px;max-width:100%">
+      <option value="">-- 快速选择本地 STEP 模型 --</option>
+    </select>
+  </div>
+  <div class="row" style="gap:6px;align-items:center">
+    <input id="occPreviewStepInput" type="text" placeholder="或手动输入 output/ 内 .step 路径（如 v37_mfg_live/...）" style="flex:1;font-size:12px">
+    <button type="button" class="button" id="occPreviewStepBtn" style="padding:4px 10px;font-size:12px">3D 加载 STEP</button>
+  </div>
+</section>
+<section class="feature-preview-card" aria-labelledby="featurePreviewTitle">
+  <h2 id="featurePreviewTitle">实时 2D 轮廓与孔位预览</h2>
+  <p class="action-hint" id="featurePreviewMeta" role="status">选用模板、添加积木或用 AI 生成后，这里会实时画出轮廓与孔位。</p>
+  <p class="action-hint preview-warn" id="featurePreviewWarn" role="status" hidden></p>
+  <div id="featurePreviewStage" class="feature-preview-stage"></div>
+</section>
+<section aria-labelledby="featureAITitle">
+  <h2 id="featureAITitle">上传图纸或中文描述</h2>
+  <p class="action-hint" id="featureHandoffHint" role="status" hidden></p>
+  <div class="row" id="workshopImageBar" style="margin:6px 0 8px;gap:8px;align-items:center;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:rgba(15,106,82,0.04)">
+    <input type="file" id="workshopImageInput" accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.dxf,image/*,application/pdf" hidden>
+    <button class="button" type="button" id="workshopUploadBtn">上传工程图 / 图片</button>
+    <button class="button" type="button" id="workshopVectorPlanBtn" disabled>📐 离线矢量读图（零额度）</button>
+    <span class="note" id="workshopImageStatus" role="status">点击上传或拖放 DXF、PDF、PNG、JPEG，也可粘贴截图。</span>
+    <span id="workshopVectorSummary" class="environment-badge" data-state="ready" role="status" hidden></span>
+    <button class="button" type="button" id="workshopCropBtn" style="padding:4px 10px;font-size:13px" hidden>框选裁剪单件</button>
+    <button class="button primary" type="button" id="workshopBatchSplitBtn" style="padding:4px 10px;font-size:13px" hidden>批量拆分多件</button>
+    <button class="text-link" type="button" id="workshopClearImage" hidden>清除图片</button>
+  </div>
+  <div class="row"><textarea id="nl" rows="4" aria-label="自然语言建模描述" placeholder="可直接上传上方工程图后点击一键全自动；也可补充说明，或写下要对当前特征树做的修改"></textarea></div>
+  <div class="helper-actions">
+    <button class="text-link" type="button" data-refine-example>在底板四角加 M6 通孔</button>
+    <button class="text-link" type="button" data-refine-example>把主特征厚度改为 15 mm 并加 R2 圆角</button>
+    <button class="text-link" type="button" data-refine-example>把四孔阵列改为六孔，保留分度圆</button>
+  </div>
+  <div class="row workshop-ai-actions">
+    <button class="button primary" type="button" id="advancedAutoLoop" onclick="doAutoClosedLoop()">一键全自动：建模 + 视觉自检自修</button>
+    <button class="button" type="button" id="advancedStopLoop" onclick="stopAutoClosedLoop()" hidden>停止闭环</button>
+    <button class="button" type="button" id="advancedParse" onclick="doLlm()">仅生成特征树</button>
+    <button class="button" type="button" id="advancedRefine" onclick="doLlm(true)" aria-describedby="advancedRefineHint" disabled>增量修改</button>
+    <button class="text-link" type="button" id="advancedUndoAI" disabled>撤销上次 AI 改动</button>
+    <button class="text-link" type="button" data-open-ai>配置 AI</button>
+  </div>
+  <div class="row" id="advancedAutoOptions" style="margin-top:6px;gap:12px;font-size:13px">
+    <label title="先用 1 次多模态直出（约省 50%+ 额度），若未过 L1/国标则自动回退两阶段蓝图与自检"><input type="checkbox" id="advancedFastMode" checked> 省额模式（1 次直出优先）</label>
+    <label>视觉自修上限
+      <select id="advancedMaxLoopRounds" aria-label="视觉自修最大轮数">
+        <option value="1">1 轮</option>
+        <option value="2" selected>2 轮</option>
+      </select>
+    </label>
+  </div>
+  <p class="action-hint" id="advancedRefineHint" role="status"></p>
+</section>
+<section>
+  <h2>结果</h2>
+  <div id="advancedSummary" class="advanced-summary" role="status">组装特征、选用模板或用中文生成，再做离线校验。</div>
+  <div id="advancedDeliverables" class="asm-actions" aria-label="建模产物下载" hidden></div>
+  <div class="row" id="advancedAssemblyBar" style="margin:6px 0;gap:8px;align-items:center" hidden>
+    <button class="button" type="button" id="advancedSendToAssembly">＋ 加入自由装配</button>
+    <button class="button primary" type="button" id="advancedGoAssembly" hidden>前往装配工坊 ›</button>
+    <button class="button" type="button" id="advancedSaveCaseBtn">★ 沉淀为等级 2 案例</button>
+    <span class="note" id="advancedAssemblyHint" role="status"></span>
+  </div>
+  <div class="row" id="advancedAuditRow" hidden>
+    <button class="button" type="button" id="advancedVisualAudit" onclick="doVisualAudit()">视觉 AI 对照原图自检</button>
+    <span class="note" id="advancedAuditHint">自动渲染四视图并与原图核对槽道、孔位与外形。</span>
+  </div>
+  <div class="row" id="advancedRepairRow" hidden>
+    <button class="button primary" type="button" id="advancedRepairAI" onclick="doRepairAI()">一键让 AI 按报错修复</button>
+    <span class="note" id="advancedRepairHint"></span>
+  </div>
+  <div class="feature-preview-card" id="advancedViewsCard" style="margin:10px 0" hidden>
+    <div class="settings-heading" style="margin-bottom:6px">
+      <strong id="advancedViewsTitle">SolidWorks 四视图渲染对照</strong>
+      <div class="helper-actions">
+        <span class="note" id="advancedViewsBadge"></span>
+        <a class="text-link" id="advancedViewsLink" href="#" target="_blank" rel="noopener">新标签放大查看</a>
+      </div>
+    </div>
+    <img id="advancedViewsImg" alt="SolidWorks 四视图阴影渲染" style="width:100%;border-radius:8px;border:1px solid #2b3a4f;display:block;cursor:zoom-in">
+  </div>
+  <ol id="advancedLoopLog" class="action-hint" style="margin:8px 0 10px 18px;padding:0;line-height:1.6" hidden></ol>
+  <div id="out">就绪。</div>
+  <h2 style="margin-top:12px">已有 3D 预览</h2>
+  <div class="row"><button class="button" onclick="loadPreviews()">刷新清单</button></div>
+  <ul id="plist"></ul>
+  <details class="feature-json" id="partHistorySection" style="margin-top:12px">
+    <summary>历史版本快照（按零件回溯与改参续建）</summary>
+    <div class="row" style="margin-top:8px">
+      <input type="search" id="partHistoryFilter" placeholder="筛选历史零件名" aria-label="筛选历史零件名" style="flex:1 1 160px">
+      <button class="button" type="button" id="partHistoryRefresh">刷新历史</button>
+    </div>
+    <p class="action-hint" id="partHistoryStatus" role="status"></p>
+    <div id="partHistoryList"></div>
+  </details>
+  <div class="note">交互文档: <a href="/docs" target="_blank">/docs</a> ·
+    产物下载: <a href="/output/" target="_blank">/output/</a></div>
+</section>
+</div>
+</div>
+</section>
+<section class="case-workbench" id="caseDesignWorkbench" aria-labelledby="caseDesignTitle" hidden>
+  <header class="workbench-header">
+    <h1 id="caseDesignTitle" tabindex="-1">工程案例库设计</h1>
+    <ol class="flow-steps" id="caseDesignSteps" aria-label="案例驱动设计步骤">
+      <li aria-current="step">选案例与工程边界</li><li>适用性审查与多候选比选</li><li>真机实测与外部 FEA 核验</li><li>对比报告交付</li>
+    </ol>
+    <p id="caseDesignStatus" role="status" class="note">正在准备工程案例库…</p>
+  </header>
+
+  <section class="asm-card" aria-label="选择工程案例族">
+    <h2>1. 选择工程案例族（单件与装配体）</h2>
+    <div id="casePresetCards" class="case-preset-grid"></div>
+    <p id="caseSummaryNote" class="note" style="margin:4px 0 0"></p>
+  </section>
+
+  <section class="asm-card" style="margin-top:12px" aria-label="工程需求与约束边界">
+    <h2>2. 设定功能接口、材料载荷、空间包络与排序原则</h2>
+    <div class="case-form-grid">
+      <div class="case-fieldset">
+        <h3>任务与材料牌号（GB/T 真源）</h3>
+        <label class="case-field"><span>任务名称</span><input id="caseTaskName" type="text" maxlength="80"></label>
+        <label class="case-field"><span>工程材料牌号</span><select id="caseMaterialSelect"></select></label>
+        <p id="caseMaterialHint" class="note" style="margin:0 0 8px"></p>
+        <label class="case-field"><span>预声明排序原则（看结果前冻结）</span>
+          <select id="caseRankingMode">
+            <option value="min_mass" selected>最轻量化优先（最小质量，其次最大安全系数）</option>
+            <option value="max_safety_factor">最大安全裕度优先（最大安全系数，其次最小质量）</option>
+            <option value="balanced">轻量化与安全裕度均衡（55% / 45%）</option>
+          </select>
+        </label>
+      </div>
+      <div class="case-fieldset">
+        <h3>固定配合接口（不可变条件）</h3>
+        <div id="caseInterfaceFields"></div>
+      </div>
+      <div class="case-fieldset">
+        <h3>候选设计变量扫参（逗号分隔）</h3>
+        <div id="caseVariantFields"></div>
+        <h3 style="margin-top:10px">空间包络上限 (mm)</h3>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+          <label class="case-field"><span>X 上限</span><input id="caseEnvMaxX" type="number" step="any"></label>
+          <label class="case-field"><span>Y 上限</span><input id="caseEnvMaxY" type="number" step="any"></label>
+          <label class="case-field"><span>Z 上限</span><input id="caseEnvMaxZ" type="number" step="any"></label>
+        </div>
+      </div>
+      <div class="case-fieldset">
+        <h3>载荷工况与性能门槛</h3>
+        <div id="caseLoadFields"></div>
+        <div id="caseLimitFields"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px;gap:12px;align-items:center;flex-wrap:wrap">
+      <button type="button" class="button primary" id="caseRunPlanBtn">运行适用性审查 + 解析初算与多候选比选</button>
+      <label id="caseDrawPartWrap" style="font-size:13px"><input type="checkbox" id="caseDrawPart"> 单件真机建模同步生成 GB A4 工程图</label>
+      <label id="caseDrawAssemblyWrap" hidden style="font-size:13px"><input type="checkbox" id="caseDrawAssembly" checked> 装配候选真机建模同步生成 GB A3 总装工程图 + BOM</label>
+    </div>
+  </section>
+
+  <section id="caseResultSection" hidden style="margin-top:14px" aria-label="案例设计比选结果">
+    <div class="asm-card">
+      <div class="settings-heading">
+        <h2>3. 案例适用性审查与多候选方案对比矩阵</h2>
+        <div class="helper-actions">
+          <button type="button" class="button primary" id="caseBatchBuildBtn">⚡ 一键真机对比建模 Top-2 候选</button>
+          <a class="button" id="caseDeliveryZipLink" href="#" download>打包整套对比交付 ZIP</a>
+          <a class="button" id="caseReportMdLink" href="#" download>工程报告 (.md)</a>
+          <a class="button" id="caseReportJsonLink" href="#" download>完整证据 (.json)</a>
+        </div>
+      </div>
+      <div id="caseResultHeader" style="margin-top:8px"></div>
+
+      <h3 style="margin:14px 0 6px">可行候选比选表（含 Pareto 前沿与真机实测对照）</h3>
+      <div class="case-table-wrap">
+        <table class="case-table">
+          <thead>
+            <tr>
+              <th>排名 / Pareto</th><th>候选</th><th>变更变量</th><th>估算质量 / 体积</th>
+              <th>解析应力 / 安全系数</th><th>刚度 / 比压 / GB 配合</th><th>三态验收</th><th>真机实测与下载</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="caseCandidatesBody"></tbody>
+        </table>
+      </div>
+
+      <div id="caseViewsGalleryWrap" hidden style="margin-top:12px">
+        <h3 style="margin:0 0 6px">已建候选 SolidWorks 四视图并排对照</h3>
+        <div id="caseViewsGallery" class="case-views-gallery"></div>
+      </div>
+
+      <details open style="margin-top:12px">
+        <summary><strong>被拒绝的对照候选（拒绝对照证据 · 不得进入通过交付）</strong></summary>
+        <div class="case-table-wrap">
+          <table class="case-table">
+            <thead><tr><th>候选</th><th>变更变量</th><th>拦截码</th><th>拒绝理由</th></tr></thead>
+            <tbody id="caseRejectedBody"></tbody>
+          </table>
+        </div>
+      </details>
+
+      <details style="margin-top:10px">
+        <summary><strong>案例库适用性审查矩阵（先判功能与边界，再迁移参数）</strong></summary>
+        <div class="case-table-wrap">
+          <table class="case-table">
+            <thead><tr><th>案例 ID</th><th>名称</th><th>类型</th><th>审查结论</th><th>适用/排除理由</th></tr></thead>
+            <tbody id="caseApplicabilityBody"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <div class="asm-card" style="margin-top:12px">
+      <h2>4. 独立 3D 静力+模态有限元闭环（Gmsh + C3D10）与自动改模寻优</h2>
+      <p class="note" style="margin:0 0 8px">内置轻量独立 3D 二次四面体有限元引擎（Gmsh OpenCASCADE + SciPy 稀疏静力与一致质量模态求解 <code>C3D10</code>，全内存运算零草稿盘，单次占盘 &lt;0.3 MB，<strong>严禁调用 SolidWorks Simulation</strong>，<code>sw_solver_calls = 0</code>）。支持 3 级 ≤2.0% 网格收敛门控、一阶~三阶固有频率（Hz）与避振校核，以及超标时按物理刚度/强度系数自动升规重建闭环。</p>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <label style="font-size:13px">目标候选 <select id="caseFeaCandidateSelect"></select></label>
+        <button type="button" class="button primary" id="caseRunFeaBtn" disabled>🔬 运行独立 3D 有限元 (静力+模态)</button>
+        <label style="font-size:13px">自动改模上限
+          <select id="caseFeaRedesignMaxIter">
+            <option value="2">2 轮</option>
+            <option value="3" selected>3 轮</option>
+            <option value="4">4 轮</option>
+          </select>
+        </label>
+        <button type="button" class="button primary" id="caseFeaRedesignBtn" disabled>🔁 3D FEA 闭环自动优化</button>
+        <button type="button" class="button" id="caseFeaSampleMatch">填入同版本外部 FEA 示例</button>
+        <button type="button" class="button" id="caseFeaSampleStale">填入旧版本防呆示例 (触发 stale)</button>
+        <button type="button" class="button" id="caseFeaAuditBtn">核验外部 FEA JSON</button>
+        <span id="caseDiskBudgetHint" class="note"></span>
+      </div>
+      <p id="caseFeaAuditResult" role="status" class="note" style="margin:6px 0 8px"></p>
+      <div id="caseFeaRedesignBox" hidden style="margin-bottom:10px"></div>
+      <div id="caseFeaVisualBox" hidden style="margin-bottom:10px"></div>
+      <details>
+        <summary class="note" style="cursor:pointer">手工粘贴第三方外部 FEA 回执 JSON（可选）</summary>
+        <textarea id="caseFeaJsonInput" rows="6" style="width:100%;font-family:monospace;font-size:12px;margin-top:6px" placeholder="粘贴外部 FEA 回执 JSON（需含 native_sha256 / material_id / load_signature / solver_error / mesh_converged / safety_factor / scope）"></textarea>
+      </details>
+    </div>
+
+    <div class="asm-card" style="margin-top:12px" aria-label="工业级多工艺 DFM 可制造性体检">
+      <div class="settings-heading">
+        <h3>5. 工业级 DFM 可制造性体检（CNC / SKF 轴类 / 钣金 / 铸造注塑 / 3D 打印）</h3>
+        <span class="note">指令预审 + OpenCASCADE STEP B-rep 实测 · 零 COM · 零临时文件</span>
+      </div>
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:13px">目标工艺
+          <select id="caseDfmProcess">
+            <option value="cnc_machining" selected>CNC 机加工（车/铣 + RMS）</option>
+            <option value="shaft_bearing">轴类与轴承安装（SKF / GB）</option>
+            <option value="sheet_metal">钣金冲折与激光下料</option>
+            <option value="casting_molding">铸造 / 注塑成型</option>
+            <option value="fdm_3d_print">3D 打印原型（FDM / SLA）</option>
+          </select>
+        </label>
+        <label style="font-size:13px">开模/主加工轴
+          <select id="caseDfmPullAxis">
+            <option value="Z" selected>Z 轴</option>
+            <option value="Y">Y 轴</option>
+            <option value="X">X 轴</option>
+          </select>
+        </label>
+        <label style="font-size:13px">SKF 轴承（轴类可选）
+          <select id="caseDfmBearing">
+            <option value="">不指定</option>
+            <option value="30207">30207 (Ø35)</option>
+            <option value="30209">30209 (Ø45)</option>
+            <option value="30211">30211 (Ø55)</option>
+            <option value="6207">6207 (Ø35)</option>
+            <option value="6314">6314 (Ø70)</option>
+          </select>
+        </label>
+        <select id="caseDfmStepSelect" aria-label="从本地库选择 STEP 扫描" style="max-width:260px;font-size:12px">
+          <option value="">-- 从本地库选 STEP 扫描 --</option>
+        </select>
+        <input id="caseDfmStepPath" type="text" placeholder="可选：直接输入 output/ 内 .step 路径进行 B-rep 扫描" style="flex:1 1 200px">
+        <button type="button" class="button" id="caseDfmScanStepBtn">扫描指定 STEP</button>
+      </div>
+      <p id="caseDfmStatus" role="status" class="note" style="margin:6px 0">点击上方候选件的「🏭 DFM 体检」或输入 STEP 路径即可生成工艺评分与整改清单。</p>
+      <div id="caseDfmResultBox" hidden style="margin-top:6px"></div>
+    </div>
+
+    <div class="asm-card" style="margin-top:12px" aria-label="COTS 国标标准件库与工厂下发 6 件套打包">
+      <div class="settings-heading">
+        <h3>6. COTS 国标标准件库 &amp; 一键工厂下发 6 件套打包（v3.8.0）</h3>
+        <span class="note">GB/T 70.1 / 5782 / 6170 / 97.1 / 1096 / 276 / 297 / 894 · Native + STEP + DXF + PDF + EBOM/MBOM + DFM</span>
+      </div>
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:13px">标准件族
+          <select id="cotsFamilySelect">
+            <option value="socket_head_cap_screw" selected>GB/T 70.1 内六角螺钉</option>
+            <option value="hex_bolt">GB/T 5782 六角螺栓</option>
+            <option value="hex_nut">GB/T 6170 I型六角螺母</option>
+            <option value="flat_washer">GB/T 97.1 平垫圈</option>
+            <option value="parallel_key">GB/T 1096 普通平键</option>
+            <option value="rolling_bearing">GB/T 276/297 滚动轴承</option>
+            <option value="shaft_circlip">GB/T 894 轴用挡圈</option>
+          </select>
+        </label>
+        <label style="font-size:13px">规格
+          <input id="cotsSpecInput" type="text" value="M8" style="width:88px" placeholder="如 M8 / 30211 / 8x7">
+        </label>
+        <label style="font-size:13px">长度(可选mm)
+          <input id="cotsLengthInput" type="number" step="1" value="25" style="width:76px">
+        </label>
+        <label style="font-size:13px">BOM数量
+          <input id="cotsQtyInput" type="number" min="1" step="1" value="4" style="width:64px">
+        </label>
+        <button type="button" class="button" id="cotsGenerateBtn">查表生成标准件</button>
+        <button type="button" class="button" id="cotsAddBomBtn">加入发布 BOM</button>
+        <button type="button" class="button" id="cotsLoadWorkshopBtn">载入建模车间</button>
+      </div>
+      <p id="cotsStatus" role="status" class="note" style="margin:6px 0">选择国标标准件规格可立即查表算重、生成 Schema v2 三维指令或加入工厂下发 BOM。</p>
+      <div id="cotsPreviewBox" hidden></div>
+      <div id="relCotsQueue" class="note" style="margin:8px 0"></div>
+
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:10px">
+        <label style="font-size:13px">项目名称
+          <input id="relProjectName" type="text" value="AIMR_Factory_Release" style="width:180px">
+        </label>
+        <label style="font-size:13px">版本
+          <input id="relRevision" type="text" value="Rev.A" style="width:72px">
+        </label>
+        <select id="relScanDirSelect" aria-label="选择要打包的项目目录" style="max-width:250px;font-size:12px">
+          <option value="">-- 选项目/模型目录打包 --</option>
+        </select>
+        <input id="relScanDir" type="text" placeholder="扫描 output/ 子目录（如 v37_mfg_live）" style="flex:1 1 180px">
+        <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px">
+          <input id="relAutoDrawings" type="checkbox" checked> 自动补齐车间级生产 PDF（GB/T 1800 &amp; GD&amp;T）
+        </label>
+        <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px">
+          <input id="relIncludeDxf" type="checkbox" checked> 同步导出可编辑 CAD .DXF
+        </label>
+        <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px">
+          <input id="relIncludeAsmDrw" type="checkbox" checked> 多件附带装配总图 + BOM
+        </label>
+        <button type="button" class="button primary" id="relBuildZipBtn">📦 一键打包工厂 6 件套 ZIP</button>
+      </div>
+      <p id="relStatus" role="status" class="note" style="margin:6px 0">自动按 01_Native_CAD ~ 06_DFM_Receipt 标准结构打包并生成 Excel 无乱码 EBOM/MBOM。</p>
+      <div id="relResultBox" hidden style="margin-top:6px"></div>
+    </div>
+
+    <div class="asm-card" style="margin-top:12px" aria-label="车间级生产工程图与 GD&T 公差配合引擎">
+      <div class="settings-heading">
+        <h3>7. 车间级生产工程图与 GB/T 1800.2 GD&amp;T 引擎（v3.9.0）</h3>
+        <span class="note">ISO 286-2 公差配合 · 3-2-1 基准 · 矢量 ISO 1101 形位公差框格 · GB A3 矢量 PDF</span>
+      </div>
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:13px">公称直径 Ø(mm)
+          <input id="gdtNominalInput" type="number" step="0.5" value="55" style="width:76px">
+        </label>
+        <label style="font-size:13px">孔公差带
+          <select id="gdtHoleFitSelect">
+            <option value="H6">H6</option>
+            <option value="H7" selected>H7</option>
+            <option value="H8">H8</option>
+            <option value="JS7">JS7</option>
+            <option value="J7">J7</option>
+            <option value="K7">K7</option>
+            <option value="N7">N7</option>
+          </select>
+        </label>
+        <label style="font-size:13px">轴公差带
+          <select id="gdtShaftFitSelect">
+            <option value="g6">g6</option>
+            <option value="h6">h6</option>
+            <option value="js6">js6</option>
+            <option value="k6">k6</option>
+            <option value="m6" selected>m6</option>
+            <option value="n6">n6</option>
+            <option value="p6">p6</option>
+          </select>
+        </label>
+        <button type="button" class="button" id="gdtCalcFitBtn">查表 GB/T 1800.2 配合</button>
+      </div>
+      <p id="gdtFitStatus" role="status" class="note" style="margin:6px 0">输入公称直径与孔/轴代号即可精确计算极限偏差、最小/最大间隙或过盈量。</p>
+      <div id="gdtFitResultBox" hidden></div>
+
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:10px">
+        <input id="gdtPartNameInput" type="text" value="Stepped_Shaft_45" placeholder="零件名称" style="width:150px">
+        <input id="gdtDrawingNoInput" type="text" value="AIMR-P01" placeholder="图号" style="width:110px">
+        <select id="gdtPartTypeSelect">
+          <option value="auto" selected>自动识别工艺</option>
+          <option value="shaft">车磨阶梯轴</option>
+          <option value="sheet_metal">钣金折弯件</option>
+          <option value="housing_plate">CNC 板/箱体</option>
+          <option value="gear_hub">齿轮/轮毂</option>
+        </select>
+        <input id="gdtMaterialInput" type="text" value="45 钢 (GB/T 699)" placeholder="材料" style="width:140px">
+        <select id="gdtStepSelect" aria-label="选择 STEP 模型投影三视图" style="max-width:220px;font-size:12px">
+          <option value="">-- 选 STEP 投影三视图 --</option>
+        </select>
+        <input id="gdtStepPathInput" type="text" placeholder="可选：output/ 内 .step 路径" style="flex:1 1 150px">
+        <select id="gdtDxfSelect" aria-label="选择钣金展开 DXF" style="max-width:190px;font-size:12px">
+          <option value="">-- 选钣金 1:1 DXF --</option>
+        </select>
+        <input id="gdtDxfPathInput" type="text" placeholder="可选：钣金 _flat.dxf 路径" style="width:140px">
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px">
+          <input id="gdtIncludeSectionCheck" type="checkbox" checked> 自动 A-A 剖视图
+        </label>
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px">
+          <input id="gdtExportDxfCheck" type="checkbox" checked> 同步导出可编辑 DXF
+        </label>
+        <button type="button" class="button primary" id="gdtGenDrwBtn">📐 生成 GB A3 生产工程图 (PDF+DXF)</button>
+      </div>
+      <p id="gdtDrwStatus" role="status" class="note" style="margin:6px 0">自动完成三视图投影、防重叠排布、3-2-1 基准、矢量形位公差框格与车间技术要求。</p>
+      <div id="gdtDrwResultBox" hidden style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <div class="case-form-grid" style="margin-top:12px">
+    <section class="asm-card">
+      <div class="settings-heading">
+        <h3>历史等级 2 设计方案</h3>
+        <button type="button" class="text-link" id="caseHistoryRefresh">刷新</button>
+      </div>
+      <ul id="caseHistoryList" style="margin:8px 0 0;padding-left:18px;font-size:13px"></ul>
+    </section>
+    <section class="asm-card">
+      <h3>已归档 M4 基准与用户沉淀案例库</h3>
+      <div id="caseLibraryInventory" style="font-size:13px"></div>
+    </section>
+  </div>
+</section>
+<section class="case-workbench" id="languageDesignWorkbench" aria-labelledby="languageDesignTitle" hidden>
+  <header class="workbench-header">
+    <h1 id="languageDesignTitle" tabindex="-1">智能工况寻优设计</h1>
+    <ol class="flow-steps" id="l1Steps" aria-label="语言驱动设计进度">
+      <li aria-current="step">自然语言功能解析</li><li>需求台账与主动澄清</li><li>受控空间多轮寻优</li><li>真机建模验收与 M5 交付</li>
+    </ol>
+    <p id="l1Status" role="status" class="note">正在准备等级 1 语言设计引擎…</p>
+  </header>
+
+  <section class="asm-card" aria-label="输入自然语言工程需求">
+    <h2>1. 输入自由功能与工况需求（支持 6 类工程案例库 + 开放域任意新结构从零设计）</h2>
+    <div id="l1ExampleChips" class="l1-example-grid"></div>
+    <textarea id="l1PromptInput" class="l1-prompt-box" rows="3" maxlength="2000"
+      placeholder="例如：设计一个U型气缸双耳铰接支座，底板 100×60 mm、四角 M8 固定孔，立耳中心高 55 mm 各开 Ø16 销轴孔，承受 3000 N 拉力，45钢调质，优先轻量化。"></textarea>
+    <div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap">
+      <button type="button" class="button primary" id="l1ParseBtn">解析工程需求并校验完整性</button>
+      <label style="font-size:13px">设计路线
+        <select id="l1RouteMode">
+          <option value="auto" selected>智能双路由（优先案例库，新结构自动启开放域）</option>
+          <option value="open_domain">强制开放域从零设计（不套用固定模板）</option>
+          <option value="case_library">仅用 6 类标准工程案例库</option>
+        </select>
+      </label>
+      <label style="font-size:13px">开放域引擎
+        <select id="l1SynthMode">
+          <option value="auto" selected>双引擎护航（AI 省额直出 + 本地零额度兜底）</option>
+          <option value="local">仅本地零额度参数化合成（0 消耗）</option>
+          <option value="ai">强制使用已配置 AI 自由合成</option>
+        </select>
+      </label>
+      <span class="note">缺失关键载荷、材料或接口时，系统将主动追问，绝不静默瞎猜。</span>
+    </div>
+  </section>
+
+  <div id="l1SessionArea" hidden style="margin-top:14px">
+    <section class="asm-card" aria-label="方案选型与可追溯需求台账">
+      <div class="settings-heading">
+        <h2>2. 方案选型依据与可追溯需求台账</h2>
+        <div class="helper-actions">
+          <a class="button" id="l1DeliveryZipLink" href="#" download>📦 打包 M5 完整交付 ZIP</a>
+          <a class="button" id="l1ReportMdLink" href="#" download>设计报告 (.md)</a>
+          <a class="button" id="l1ReportJsonLink" href="#" download>完整证据 (.json)</a>
+        </div>
+      </div>
+      <div id="l1SchemeSummary" style="margin-top:8px"></div>
+      <div class="case-table-wrap">
+        <table class="case-table">
+          <thead>
+            <tr><th>轮次</th><th>参数键</th><th>确认值</th><th>原句摘录</th><th>换算 / 说明</th><th>来源类型</th></tr>
+          </thead>
+          <tbody id="l1LedgerBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="asm-card l1-clarify-card" id="l1ClarifyCard" hidden style="margin-top:12px" aria-label="主动澄清缺失工况">
+      <h2>⚠️ 缺失关键工况 · 请补充澄清后再启动优化</h2>
+      <div id="l1MissingQuestions"></div>
+      <textarea id="l1ClarifyText" class="l1-prompt-box" rows="2" maxlength="1000" style="margin-top:8px"
+        placeholder="也可以直接用一句话补充回复，例如：承重 180 kg 伺服电机，悬臂伸出 85 mm，用 6061 铝合金，安全系数至少 2.0"></textarea>
+      <div class="row" style="margin-top:8px;gap:12px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="button primary" id="l1ClarifySubmitBtn">提交澄清并更新台账</button>
+        <label style="font-size:13px"><input type="checkbox" id="l1ConfirmDefaults"> 显式同意对其余未填项采纳案例手册默认基准值（将在台账与报告中标明）</label>
+      </div>
+    </section>
+
+    <section class="asm-card" style="margin-top:12px" aria-label="受控设计空间多轮迭代优化">
+      <div class="settings-heading">
+        <h2>3. 受控设计空间多轮迭代优化</h2>
+        <div class="row" style="gap:8px;align-items:center">
+          <label style="font-size:13px">最大迭代轮次
+            <select id="l1MaxRounds">
+              <option value="2">2 轮（粗扫 + 局部精扫）</option>
+              <option value="3" selected>3 轮（含瓶颈自动扩窗）</option>
+              <option value="4">4 轮（深度探索）</option>
+            </select>
+          </label>
+          <button type="button" class="button primary" id="l1OptimizeBtn" disabled>🚀 启动多轮迭代优化</button>
+        </div>
+      </div>
+
+      <div id="l1OpenBlueprintBox" hidden style="margin-top:10px"></div>
+
+      <div id="l1OptResultWrap" hidden style="margin-top:10px">
+        <div class="case-table-wrap">
+          <table class="case-table">
+            <thead>
+              <tr><th>轮次</th><th>优化策略</th><th>评估/可行/拒绝</th><th>本轮最优候选与参数</th><th>质量 (kg)</th><th>较首轮变化</th><th>安全系数</th><th>主要物理瓶颈</th></tr>
+            </thead>
+            <tbody id="l1OptHistoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="l1InfeasibleCard" class="l1-infeasible-card" hidden></div>
+
+      <div id="l1WinnerCard" hidden style="margin-top:12px">
+        <h3 style="margin:0 0 8px">4. 最终推荐方案 · SolidWorks 2024 真机建模与独立 3D FEA 验收</h3>
+        <div id="l1WinnerSummary"></div>
+        <div class="row" style="margin-top:10px;gap:12px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="button primary" id="l1BuildBtn">⚡ 执行 SolidWorks 真机建模验收</button>
+          <button type="button" class="button primary" id="l1RunFeaBtn" hidden>🔬 运行独立 3D 有限元 (静力+模态)</button>
+          <button type="button" class="button primary" id="l1FeaRedesignBtn" hidden>🔁 3D FEA 闭环自动优化（超标自动升规重算）</button>
+          <label id="l1DrawPartWrap" style="font-size:13px"><input type="checkbox" id="l1DrawPart" checked> 同步生成 GB A4 零件工程图 (.SLDDRW)</label>
+          <label id="l1DrawAsmWrap" hidden style="font-size:13px"><input type="checkbox" id="l1DrawAssembly" checked> 同步生成 GB A3 总装工程图 + BOM (.SLDDRW)</label>
+          <button type="button" class="button" id="l1PromoteCaseBtn" hidden>★ 沉淀为等级 2 可复用案例</button>
+          <button type="button" class="button" id="l1OpenInL2Btn" hidden>在「案例设计 L2」查看完整比选 / 外部 FEA 审验</button>
+        </div>
+        <div id="l1PromoteStatus" class="note" style="margin-top:6px" hidden></div>
+        <div id="l1NativeVerifyBox" hidden style="margin-top:12px"></div>
+        <div id="l1FeaVerifyBox" hidden style="margin-top:12px"></div>
+        <div id="l1FeaRedesignBox" hidden style="margin-top:12px"></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="asm-card" style="margin-top:12px" aria-label="历史等级1语言设计会话">
+    <div class="settings-heading">
+      <h3>历史等级 1 语言设计会话</h3>
+      <button type="button" class="text-link" id="l1HistoryRefresh">刷新</button>
+    </div>
+    <ul id="l1HistoryList" style="margin:8px 0 0;padding-left:18px;font-size:13px"></ul>
+  </section>
+</section>
+<dialog id="workbenchAIDialog" aria-labelledby="workbenchAIDialogTitle">
+  <div class="settings-heading">
+    <h2 id="workbenchAIDialogTitle">全站 AI 设置</h2>
+    <button class="text-link" id="closeWorkbenchAI" type="button">关闭</button>
+  </div>
+  <details class="model-settings" id="modelSettings" open>
+    <summary>接入自己的 AI</summary>
+    <form id="workbenchAIForm">
+      <div class="model-fields">
+        <label>AI 服务
+          <select id="partProvider">
+            <option value="">本地解析</option>
+            <option value="discovery">Discovery 中转站（多模态主力）</option>
+            <option value="deepseek">DeepSeek 官方</option>
+            <option value="qwen">通义千问（阿里云百炼）</option>
+            <option value="moonshot">月之暗面 Kimi 官方</option>
+            <option value="zhipu">智谱清言 GLM（BigModel）</option>
+            <option value="siliconflow">硅基流动 SiliconFlow</option>
+            <option value="openai">OpenAI 官方</option>
+            <option value="gemini">Google Gemini（OpenAI 兼容接口）</option>
+            <option value="openrouter">OpenRouter 聚合网关</option>
+            <option value="ollama">本地 Ollama（免 Key 离线模型）</option>
+            <option value="lmstudio">本地 LM Studio（免 Key 离线模型）</option>
+            <option value="custom">自定义 OpenAI 兼容中转站</option>
+          </select>
+        </label>
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="button" id="discoverLocalModelsBtn" type="button" style="padding:4px 10px;font-size:12px">🔍 探测本机 Ollama / LM Studio</button>
+          <span class="note" style="font-size:12px">无云端额度时可自动发现本机免费离线模型</span>
+        </div>
+        <div class="helper-actions" id="localModelsFoundBox" aria-label="已发现的本机离线模型" hidden></div>
+        <label id="partBaseUrlRow" hidden>接口地址 Base URL
+          <input id="partBaseUrl" type="url" maxlength="512" autocomplete="off" placeholder="https://api.example.com/v1 或 http://127.0.0.1:11434/v1">
+        </label>
+        <label>模型名称 <input id="partModel" type="text" maxlength="128" autocomplete="off"></label>
+        <div class="helper-actions" id="modelPresets" aria-label="推荐模型快选" hidden></div>
+        <p class="note" id="modelCapabilityHint" hidden style="margin:2px 0 4px"></p>
+        <label>备用模型链（可选，遇 429/超时自动切换，逗号分隔）
+          <input id="partFallbacks" type="text" maxlength="320" autocomplete="off" placeholder="例如：qwen3.8-27b, intern-s2">
+        </label>
+        <label>API Key <input id="partKey" type="password" maxlength="512" autocomplete="off"></label>
+      </div>
+      <div class="ai-settings-actions">
+        <button class="button primary" id="saveWorkbenchAI" type="submit" disabled>保存并应用</button>
+        <button class="button" id="testWorkbenchAI" type="button" disabled>测试连通与测速</button>
+        <span role="status" id="workbenchAIStatus"></span>
+      </div>
+      <p>加密保存在本机，供文字建模、视觉读图和自由零件工坊使用。保存为「本地解析」会清除已保存的密钥。</p>
+    </form>
+  </details>
+  <button class="text-link" id="drawingSettingsReturn" type="button" hidden>返回图纸任务</button>
+</dialog>
+<dialog class="ai-dialog" id="onboardingWizardDialog" aria-labelledby="onboardingWizardTitle" style="width:min(94vw,860px);max-width:94vw">
+  <div id="onboardingModal">
+    <div class="onboarding-hero">
+      <div>
+        <h2 id="onboardingWizardTitle" style="margin:0">欢迎使用机设 AI · 开源机械工程建模工作台</h2>
+        <p>晴空下的开源机械工坊 · 零商业授权门槛</p>
+      </div>
+      <button class="button" id="onboardingSkipBtn" type="button">跳过向导</button>
+    </div>
+    <div class="visually-hidden" id="onboardingStepIndicator" role="status">1 / 3 · 本地环境自检</div>
+    <ol class="onboarding-progress" aria-label="引导进度">
+      <li id="onboardingProgress0" aria-current="step"><span aria-hidden="true">1</span>环境自检</li>
+      <li id="onboardingProgress1"><span aria-hidden="true">2</span>使用模式</li>
+      <li id="onboardingProgress2"><span aria-hidden="true">3</span>运行示例</li>
+    </ol>
+    <div id="onboardingStep0">
+      <p class="note" style="margin:0 0 8px">已为您自动检测本地运行环境。即使未安装 SolidWorks、未配置 AI 密钥，也可以立即使用纯开源 OpenCASCADE 3D 内核建模与出图。</p>
+      <div id="onboardingReadinessBox">正在检测本地环境…</div>
+    </div>
+    <div id="onboardingStep1" hidden>
+      <p class="onboarding-offline-tip">无中转站 AI 额度也能全离线畅玩：内置纯开源 OpenCASCADE 3D 建模、24 件截止止回阀装配与国标 A3 工程图</p>
+      <p class="note" style="margin:0 0 8px">选择您最常用的工作方式（随时可在顶部自由切换或补充配置）：</p>
+      <div id="onboardingModesBox"></div>
+      <div style="margin-top:8px">
+        <button type="button" class="text-link" id="onboardingOpenAIBtn">可选：现在去配置 DeepSeek / 通义千问 / OpenAI 密钥 →</button>
+      </div>
+    </div>
+    <div id="onboardingStep2" hidden>
+      <p class="onboarding-offline-tip">无中转站 AI 额度也能全离线畅玩：内置纯开源 OpenCASCADE 3D 建模、24 件截止止回阀装配与国标 A3 工程图</p>
+      <button class="button primary onboarding-valve" type="button" id="onboardingLaunchValveBtn">🔥 一键体验 24 件截止止回阀 3D 装配</button>
+      <p class="note" style="margin:0 0 6px">点选下方任意内置工业示例，立即生成真实 3D 模型（.STEP）、DFM 体检与 GB A3 生产工程图 PDF：</p>
+      <div id="onboardingDemoGrid"></div>
+    </div>
+    <p id="onboardingStatus" role="status" class="note" style="margin:10px 0 6px"></p>
+    <div class="row" style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:10px;gap:8px">
+      <button class="button" type="button" id="onboardingPrevBtn" hidden>← 上一步</button>
+      <div style="margin-left:auto;display:flex;flex-direction:row;align-items:center;gap:8px">
+        <button class="button primary" type="button" id="onboardingNextBtn">下一步 →</button>
+        <button class="button primary" type="button" id="onboardingFinishBtn" hidden>完成并进入工作台</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog class="ai-dialog" id="systemCompatDialog" aria-labelledby="systemCompatTitle" style="width:min(92vw,760px);max-width:92vw">
+  <div class="settings-heading" style="margin-bottom:8px">
+    <h2 id="systemCompatTitle" style="margin:0">版本更新与 SolidWorks 2020–2025 兼容矩阵</h2>
+    <button class="text-link" id="closeSystemCompatBtn" type="button">关闭</button>
+  </div>
+  <div id="sysCompatSwBox">正在检测兼容矩阵…</div>
+  <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
+    <div class="settings-heading">
+      <h3 style="margin:0;font-size:15px">GitHub Releases 版本检查（隐私安全 · 按需触发）</h3>
+      <button class="button primary" id="checkUpdatesBtn" type="button">检查 GitHub 新版本</button>
+    </div>
+    <p id="sysCompatStatus" role="status" class="note" style="margin:6px 0">默认不后台联网；支持设置 AIMR_OFFLINE=1 永久禁用外部更新检查。</p>
+    <div id="sysCompatUpdateBox"></div>
+  </div>
+</dialog>
+<dialog class="ai-dialog" id="workshopCropDialog" aria-labelledby="workshopCropTitle" style="width:min(94vw,1180px);max-width:94vw">
+  <div class="settings-heading" style="margin-bottom:8px">
+    <h2 id="workshopCropTitle">框选裁剪单个零件</h2>
+    <button class="text-link" id="workshopCropClose" type="button">关闭</button>
+  </div>
+  <p class="note" style="margin:0 0 8px">按住鼠标左键在图上拖出矩形框，只框住要建模的那 <strong>1 个零件的全部视图与尺寸标注</strong>（不含旁边其他零件和 BOM），然后点击「确认裁剪并用于建模」。</p>
+  <div style="max-height:66vh;overflow:auto;text-align:center;background:#141920;padding:10px;border-radius:8px">
+    <div id="workshopCropStage" style="position:relative;display:inline-block;user-select:none;touch-action:none;cursor:crosshair;overflow:hidden">
+      <img id="workshopCropImg" alt="待裁剪原图" draggable="false" style="display:block;max-width:100%;max-height:62vh;object-fit:contain">
+      <div id="workshopCropRect" hidden style="position:absolute;border:2px solid #22c55e;background:rgba(34,197,94,0.16);pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,0.45)"></div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px;justify-content:space-between;align-items:center;gap:10px">
+    <span class="note" id="workshopCropReadout" role="status">在图上按住左键拖拽框选单个零件区域…</span>
+    <div style="display:flex;gap:8px">
+      <button class="button" type="button" id="workshopCropCancel">取消</button>
+      <button class="button primary" type="button" id="workshopCropConfirm" disabled>确认裁剪并用于建模</button>
+    </div>
+  </div>
+</dialog>
+<dialog class="ai-dialog" id="workshopBatchDialog" aria-labelledby="workshopBatchTitle" style="width:min(96vw,1280px);max-width:96vw">
+  <div class="settings-heading" style="margin-bottom:8px">
+    <h2 id="workshopBatchTitle">多零件合图批量拆分（多框同件合组 · 2× 高清切片 · 国标直出）</h2>
+    <button class="text-link" id="workshopBatchClose" type="button">关闭</button>
+  </div>
+  <div class="row" style="margin:0 0 8px;gap:8px;align-items:center;flex-wrap:wrap">
+    <button class="button primary" type="button" id="workshopBatchDetectBtn">AI 自动识别合图零件框</button>
+    <button class="button" type="button" id="workshopBatchClearBoxesBtn" disabled>清空所有框</button>
+    <span class="note" id="workshopBatchReadout" role="status">提示：分散 L 形多视图（如阀体 3 视图）框选后设为相同件号即可自动拼成 2× 高清多视图，标准螺母/螺栓自动标示国标库直出。</span>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,1.55fr) minmax(260px,1fr);gap:12px;align-items:start">
+    <div style="max-height:64vh;overflow:auto;text-align:center;background:#141920;padding:10px;border-radius:8px">
+      <div id="workshopBatchStage" style="position:relative;display:inline-block;user-select:none;touch-action:none;cursor:crosshair;overflow:hidden">
+        <img id="workshopBatchImg" alt="待批量拆分原图" draggable="false" style="display:block;max-width:100%;max-height:60vh;object-fit:contain">
+        <div id="workshopBatchOverlay" style="position:absolute;inset:0;pointer-events:none"></div>
+        <div id="workshopBatchDraftRect" hidden style="position:absolute;border:2px dashed #22c55e;background:rgba(34,197,94,0.16);pointer-events:none"></div>
+      </div>
+    </div>
+    <div style="max-height:64vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px" id="workshopBatchRegionList"></div>
+  </div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end;gap:8px">
+    <button class="button" type="button" id="workshopBatchCancel">取消</button>
+    <button class="button primary" type="button" id="workshopBatchConfirm" disabled>确认拆分并载入批量队列</button>
+  </div>
+</dialog>
+</main></div>
+<script>
+const $ = id => document.getElementById(id);
+function setWorkflowStep(id, current, complete = false) {
+  const steps = $(id);
+  if (!steps) return;
+  [...steps.children].forEach((step, index) => {
+    step.dataset.step = complete || index < current ? 'done' : index === current ? 'current' : 'pending';
+    if (!complete && index === current) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  });
+}
+function workflowHint(id, text) {
+  const hint = $(id);
+  if (hint && hint.textContent !== text) hint.textContent = text;
+}
+const flywheelLabels = {recess_d:'凹台直径',recess_depth:'每侧凹台深度',web_t:'腹板厚度',
+  large_d:'减重孔直径',large_pcd:'减重孔分度圆',outer_hole_d:'外圈孔直径',outer_hole_pcd:'外圈孔分度圆',
+  hub_d:'轮毂孔直径',hub_pcd:'轮毂孔分度圆'};
+const familyKeys = {round_flange:['outer_d','thickness','bore_d','bolt_pcd','bolt_d'],
+  mounting_plate:['length','width','thickness','pitch_x','pitch_y','bolt_d'],
+  sleeve_shaft:['outer_d','bore_d','sleeve_h','shaft_d','shaft_h'],three_brackets:['bracket_gap'],
+  stepped_flywheel:['outer_d','bore_d',...Object.keys(flywheelLabels)],reviewed_drawing:[]};
+const parameterLabels = {outer_d:'外径',thickness:'板厚',bore_d:'中心通孔直径',bolt_pcd:'分度圆直径',
+  bolt_d:'安装通孔直径',length:'板长',width:'板宽',pitch_x:'长向孔距',pitch_y:'宽向孔距',
+  sleeve_h:'轴套长度',shaft_d:'轴径',shaft_h:'轴长',bracket_gap:'支架间隙',...flywheelLabels};
+const parameterHints = {
+  outer_d:'须大于分度圆直径与安装孔径之和。', bore_d:'须小于分度圆直径减安装孔径。',
+  bolt_pcd:'须大于中心孔径与安装孔径之和，并留出外缘。',
+  bolt_d:'四孔等径。孔之间、孔与中心孔及外缘均须留边。',
+  length:'须大于长向孔距与孔径之和。', width:'须大于宽向孔距与孔径之和。',
+  thickness:'输入毫米值。安装孔贯穿整块板。', pitch_x:'须大于孔径，并小于板长减孔径。',
+  pitch_y:'须大于孔径，并小于板宽减孔径。', sleeve_h:'填写轴套两端面间的长度。',
+  shaft_d:'须小于轴套孔径，形成径向间隙。', shaft_h:'填写轴两端面间的长度。',
+  bracket_gap:'该原生模板仅支持 1 或 1.5 mm。', recess_d:'须介于中心孔径与轮缘外径之间。',
+  recess_depth:'上下凹台各去除一次该深度。', web_t:'总厚度为腹板厚度加两侧凹台深度。',
+  large_d:'孔须留在凹台内，并与其他孔留边。', large_pcd:'须介于轮毂与外圈孔分度圆之间。',
+  outer_hole_d:'孔外缘须留在凹台内。', outer_hole_pcd:'须大于减重孔分度圆。',
+  hub_d:'须与中心孔及相邻孔留边。', hub_pcd:'须小于减重孔分度圆。',
+};
+const familyParameterHints = {
+  mounting_plate: {bolt_d:'孔径须小于两个方向的孔距，四孔均须留在板内。'},
+  sleeve_shaft: {outer_d:'须大于轴套孔径。', bore_d:'须大于轴径并小于轴套外径。'},
+  stepped_flywheel: {outer_d:'须大于凹台直径。', bore_d:'须小于凹台直径并与轮毂孔留边。'},
+};
+for(const [id, text] of Object.entries(flywheelLabels)) {
+  const label = document.createElement('label');
+  label.className = 'parameter';
+  label.textContent = text;
+  const field = document.createElement('span');
+  field.className = 'field';
+  const input = document.createElement('input');
+  input.id = id;
+  input.type = 'number';
+  input.step = 'any';
+  field.append(input, 'mm');
+  label.append(field);
+  $('flywheelParameters').append(label);
+}
+for (const [id, text] of Object.entries(parameterHints)) {
+  const input = $(id);
+  const hint = document.createElement('small');
+  hint.id = id + '-constraint';
+  hint.className = 'parameter-hint';
+  hint.textContent = text;
+  input.closest('label').append(hint);
+  input.setAttribute('aria-describedby', hint.id);
+}
+const examples = {
+  round_flange:'做一个外径78、厚11、中心孔Ø15的法兰，在Ø55分度圆上均布4个Ø8.5通孔。',
+  mounting_plate:'制作矩形安装板，长120mm，宽70mm，厚8mm，横向孔距96mm，纵向孔距48mm，四角四个Ø8通孔。',
+  sleeve_shaft:'做一个轴套与轴装配，轴套外径26 mm，轴套孔径14 mm，轴套长度18 mm，轴径13.8 mm，轴长22 mm。',
+  three_brackets:'做一个 CSWA 三支架两销装配，支架间隙 1.5 mm。'};
+const flangeStates = {draft:'待确认',confirmed:'方案已确认',queued:'排队中',running:'运行中',
+  accepted:'几何已验收',trial_ready:'试件可下载',failed:'运行失败',needs_review:'待复核',interrupted:'运行已中断'};
+const verifiedOutput = task => ['accepted','trial_ready'].includes(task?.status);
+const flangeStages = {verifying_plan:'核对输入与方案',guarding:'检查会话与守卫',connected:'会话已绑定',building:'原生建模',
+  validating:'测量与特征核对',reopening:'关闭后重开复测',capturing_views:'导出原生视图',
+  validation_complete:'验收结束'};
+const stepLabels = {BORE:'中心通孔',BOLT:'安装通孔',BOLT_PATTERN:'圆周阵列',MOUNT_HOLES:'四个安装通孔',
+  COMPONENTS:'生成轴套和轴',MATES:'同心及端面重合',BRACKET_UPDATE:'更新装配与配合',BRACKET_DRAWING:'核对工程图'};
+const flywheelSteps = {BASE:'轮缘毛坯',UPPER_RECESS:'上侧凹台',LOWER_RECESS:'下侧凹台',CENTRE_BORE:'中心孔',
+  LIGHTENING:'减重孔',LIGHTENING_PATTERN:'减重孔阵列',OUTER:'外圈孔',OUTER_PATTERN:'外圈孔阵列',
+  HUB:'轮毂孔',HUB_PATTERN:'轮毂孔阵列'};
+const viewRoles = ['isometric','top','side'];
+const emptyViewText = {isometric:'验收后显示 SolidWorks 原生取景',top:'孔位与分度圆',side:'板厚与贯穿方向'};
+let flangeTask = null;
+let flangePolling = false;
+let flangeNeedsRefresh = false;
+let flangeEditing = false;
+let flangePending = false;
+let shownViews = null;
+let historyKey = null;
+function taskFamily(task) {
+  return Object.hasOwn(familyKeys,task?.family) ? task.family : 'round_flange';
+}
+async function loadFlangeHistory() {
+  const task = flangeTask;
+  if(!$('flangeHistory').open || !task || task.plan_version < 2) return;
+  const key = [task.task_id,task.plan_version,task.status].join('/');
+  if(historyKey === key) return;
+  historyKey = key;
+  const target = $('flangeHistoryRows');
+  target.textContent = '读取版本记录…';
+  try {
+    const endpoint = '/api/part-tasks/'+task.task_id+'/versions';
+    const response = await fetch(endpoint);
+    if(!response.ok) throw new Error('history unavailable');
+    const rows = await response.json();
+    if(historyKey !== key) return;
+    const family = taskFamily(task);
+    const assembly = family === 'sleeve_shaft' || family === 'three_brackets';
+    const labels = family === 'sleeve_shaft' ? {...parameterLabels,outer_d:'轴套外径',bore_d:'轴套孔径'} : parameterLabels;
+    const list = document.createElement('ul');
+    for(const row of rows) {
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = 'v'+row.version+(row.version === task.plan_version ? '（当前）' : '');
+      const status = document.createElement('span');
+      status.textContent = (flangeStates[row.status] || row.status)+
+        (row.total_checks ? ' · '+row.passed_checks+'/'+row.total_checks+' 项通过' : '');
+      item.append(title,' · ',status);
+      const params = document.createElement('div');
+      params.textContent = familyKeys[family].map(k => {
+        const previous = row.parameters[k];
+        const current = task.parameters[k];
+        return labels[k]+' '+previous+(previous !== current ? ' → '+current : '')+' mm';
+      }).join('，');
+      item.append(params);
+      if(verifiedOutput(row)) {
+        for(const [role,label] of [[assembly ? 'assembly_zip' : 'sldprt',assembly ? '下载装配包' : '下载零件'],
+                                  ['evidence','验收报告']]) {
+          const link = document.createElement('a');
+          link.href = endpoint+'/'+row.version+'/files/'+role;
+          link.textContent = label;
+          link.setAttribute('aria-label',label+' v'+row.version);
+          item.append(link);
+        }
+      }
+      list.append(item);
+    }
+    target.replaceChildren(list);
+  } catch(e) {
+    if(historyKey === key) {
+      historyKey = null;
+      target.textContent = '暂时无法读取版本记录，关闭后重新展开即可重试。';
+    }
+  }
+}
+function openPanel(panel) {
+  for(const [id, nav] of [['taskHome', 'navHome'], ['workbench', 'navWorkbench'], ['assemblyWorkbench', 'navAssembly'],
+                          ['drawingWorkbench', 'navDrawing'], ['wholeWorkbench','navWhole'], ['caseDesignWorkbench', 'navCaseDesign'],
+                          ['languageDesignWorkbench', 'navLanguageDesign'], ['advanced', 'navAdvanced']]) {
+    $(id).hidden = id !== panel;
+    $(nav).setAttribute('aria-pressed', String(id === panel));
+  }
+  if(panel === 'advanced') {
+    $('advancedTitle').focus();
+    loadPreviews();
+  }
+  if(panel === 'caseDesignWorkbench') {
+    $('caseDesignTitle')?.focus();
+    window.caseDesignCtrl?.open?.();
+  }
+  if(panel === 'languageDesignWorkbench') {
+    $('languageDesignTitle')?.focus();
+    window.languageDesignCtrl?.open?.();
+  }
+  try { window.scrollTo(0, 0); } catch {}
+  if(panel === 'drawingWorkbench') drawingIntake.open();
+  window.workbenchTasks?.onPanel(panel);
+}
+function editFlange() {
+  flangeEditing = true;
+  syncFlangeButtons();
+  $(familyKeys[taskFamily(flangeTask)][0]).focus();
+}
+function syncFlangeButtons() {
+  const busy = flangePending || (flangeTask && ['queued','running'].includes(flangeTask.status));
+  const clean = flangeTask && $('flangeText').value === flangeTask.text;
+  const accepted = verifiedOutput(flangeTask);
+  const family = taskFamily(flangeTask);
+  const keys = familyKeys[family];
+  const values = keys.map(k => $(k).value);
+  const missing = keys.filter((k, i) => values[i] === '');
+  const outOfRange = keys.filter((k, i) => values[i] !== '' && (k === 'bracket_gap'
+    ? ![1, 1.5].includes(Number(values[i])) : Number(values[i]) < 0.01 || Number(values[i]) > 10000));
+  const confirmed = clean && flangeTask.parameters &&
+    keys.every((k, i) => values[i] !== '' && Number(values[i]) === flangeTask.parameters[k]);
+  const nativeBlocked = window.workbenchEnvironment?.nativeBlock;
+  const issues = clean && flangeTask.issues.length > 0;
+  $('flangeText').readOnly = Boolean(busy);
+  for(const k of keys) $(k).readOnly = Boolean(busy || (accepted && !flangeEditing));
+  for(const button of document.querySelectorAll('[data-example]')) button.disabled = Boolean(busy);
+  $('flangeEdit').hidden = !accepted || !clean || flangeEditing || taskFamily(flangeTask) === 'reviewed_drawing';
+  $('flangeConfirm').hidden = taskFamily(flangeTask) === 'reviewed_drawing';
+  $('flangeParse').hidden = Boolean(clean && (accepted || flangeTask.import_source || flangeTask.drawing_sources));
+  $('flangeActions').hidden = accepted && !flangeEditing;
+  $('flangeConfirm').disabled = !clean || busy || issues || missing.length > 0 || outOfRange.length > 0 ||
+    Boolean(flangeTask.diagnosis && confirmed);
+  $('flangeRun').disabled = Boolean(busy || !confirmed || flangeTask.status !== 'confirmed' || nativeBlocked);
+  const canPreview = ['mounting_plate', 'round_flange'].includes(family);
+  $('flangeOccBuild').hidden = !canPreview;
+  $('flangeOccBuild').disabled = Boolean(!canPreview || busy || !confirmed || flangeTask.status !== 'confirmed');
+  $('taskGenerate').disabled = $('flangeRun').disabled;
+  $('flangeRecover').disabled = busy || !confirmed;
+  $('flangeParse').disabled = busy;
+  $('partImport').disabled = Boolean(busy);
+  $('partQuestion').hidden = !clean || !flangeTask?.question || values.every(value => value !== '');
+  $('partAnswer').readOnly = Boolean(busy);
+  $('partAnswerSubmit').disabled = Boolean(busy || !$('partAnswer').value.trim());
+  const step = !clean || issues ? 0 : confirmed ? 3 : missing.length || outOfRange.length ? 1 : 2;
+  setWorkflowStep('flangeWorkflow', step, Boolean(accepted && confirmed));
+  const label = key => family === 'sleeve_shaft' && key === 'bore_d' ? '轴套孔径' : parameterLabels[key];
+  let hint;
+  if (busy) hint = '当前操作正在执行，完成后可继续。';
+  else if (!clean) hint = '先重新提交描述，再确认本次尺寸与方案。';
+  else if (issues) hint = '可按下方提示修正描述，或点「转到自由零件工坊继续」带入原句。';
+  else if (missing.length) hint = '请补齐尺寸后再确认方案。待填写 ' + missing.map(label).join('、') + '。';
+  else if (outOfRange.includes('bracket_gap')) hint = '请将支架间隙改为 1 或 1.5 mm 后再确认。';
+  else if (outOfRange.length) hint = '请把这些尺寸改到 0.01 至 10000 mm 后再确认。' + outOfRange.map(label).join('、') + '。';
+  else if (!confirmed) hint = '请核对所填尺寸，点击「确认尺寸与方案」后才能生成。';
+  else if (flangeTask.status === 'confirmed' && canPreview) {
+    hint = '可直接生成 STEP 和 STL。原生特征树与验收需要 SolidWorks。' + (nativeBlocked || '');
+  }
+  else if (flangeTask.status === 'confirmed') hint = nativeBlocked || '方案已确认，可生成并查看验收结果。';
+  else if (accepted) hint = '验收结果已就绪。修改参数并确认可生成新版本。';
+  else hint = '当前版本需要复核。请查看下方诊断或准备新版本。';
+  workflowHint('flangeActionHint', hint);
+  $('taskGenerateHint').hidden = $('taskGenerate').hidden || !nativeBlocked;
+  workflowHint('taskGenerateHint', nativeBlocked || '');
+}
+function taskVersionUrl(task) {
+  return '/api/part-tasks/'+task.task_id+'/versions/'+task.plan_version;
+}
+function renderViews(task, plate, assembly) {
+  const accepted = verifiedOutput(task);
+  const flywheel = task.family === 'stepped_flywheel';
+  const manual = task.family === 'reviewed_drawing';
+  const key = accepted ? taskVersionUrl(task) : taskFamily(task);
+  if(key === shownViews) return;
+  shownViews = key;
+  const params = task.parameters || {};
+  $('measureOuter').textContent = plate ? params.length+' × '+params.width+' mm' : 'Ø'+params.outer_d;
+  $('measurePcd').textContent = plate ? '长向孔距 '+params.pitch_x+' mm' : '分度圆 Ø'+params.bolt_pcd;
+  $('measureBore').textContent = plate ? '宽向孔距 '+params.pitch_y+' mm' : '中心孔 Ø'+params.bore_d;
+  $('measureBolts').textContent = '4 × Ø'+params.bolt_d;
+  $('measureThickness').textContent = '板厚 '+params.thickness+' mm';
+  for(const role of viewRoles) {
+    const img = $('image-'+role);
+    const note = $('note-'+role);
+    const measures = role === 'top' ? ['topDimensions','holeDimensions'] :
+      role === 'side' ? ['sideDimensions'] : [];
+    img.onload = null;
+    img.onerror = null;
+    img.hidden = true;
+    img.removeAttribute('src');
+    note.hidden = false;
+    const emptyText = plate && role === 'top' ? '四角孔位与长宽向孔距' : emptyViewText[role];
+    note.textContent = accepted ? '正在读取原生视图…' : manual ? '验收后显示原生视图' : assembly ? '验收后显示原生装配视图' : emptyText;
+    for(const id of measures) $(id).hidden = true;
+    if(!accepted) continue;
+    img.onload = () => {
+      if(shownViews !== key) return;
+      note.hidden = true;
+      img.hidden = false;
+      if(!assembly && !flywheel && !manual) for(const id of measures) $(id).hidden = false;
+    };
+    img.onerror = () => {
+      if(shownViews === key) note.textContent = task.preview_error || '此版本暂无原生视图';
+    };
+    img.src = key+'/views/'+role;
+  }
+}
+function renderFlange(task, restore) {
+  if(task.task_id !== flangeTask?.task_id) {
+    historyKey = null;
+    $('flangeHistory').open = false;
+    $('flangeHistoryRows').replaceChildren();
+  }
+  flangeTask = task;
+  $('workbenchTaskGrid').hidden = false;
+  $('taskEntryStatus').textContent = '';
+  const family = taskFamily(task);
+  const plate = family === 'mounting_plate';
+  const brackets = family === 'three_brackets';
+  const sleeve = family === 'sleeve_shaft';
+  const flywheel = family === 'stepped_flywheel';
+  const manual = family === 'reviewed_drawing';
+  const assembly = brackets || sleeve;
+  const keys = familyKeys[family];
+  const labels = {BASE:plate ? '矩形板拉伸' : '圆板拉伸',...stepLabels};
+  const unsupportedTemplate = isUnsupportedTemplateTask(task);
+  $('partTitle').textContent = unsupportedTemplate ? '非固定模板零件（请转自由零件工坊）' : manual ? task.text : flywheel ? '阶梯飞轮试件' : brackets ? 'CSWA 三支架两销' : sleeve ? '轴套与轴装配' : plate ? '矩形安装板' : '圆形安装法兰';
+  $('outerLabel').textContent = sleeve ? '轴套外径' : '外径';
+  $('boreLabel').textContent = sleeve ? '轴套孔径' : '中心孔';
+  for (const key of keys) {
+    workflowHint(key + '-constraint', familyParameterHints[family]?.[key] || parameterHints[key]);
+  }
+  $('flangeRun').textContent = flywheel || task.geometry_limitation ? '生成原生试件' : assembly ? '生成原生装配' : '生成原生零件';
+  $('baseLabel').textContent = labels.BASE;
+  for(const item of document.querySelectorAll('[data-family]')) item.hidden = item.dataset.family !== family;
+  for(const item of document.querySelectorAll('[data-families]')) item.hidden = !item.dataset.families.split(' ').includes(family);
+  for(const item of document.querySelectorAll('[data-part-only]')) item.hidden = assembly;
+  $('standardFeatureStrip').hidden = flywheel || manual;
+  if(restore) {
+    flangeEditing = false;
+    $('flangeText').value = task.text;
+    for(const k of keys) $(k).value = (task.parameters || task.parsed)[k] ?? '';
+  }
+  const missing = keys.flatMap(k => $(k).value === '' ? [assembly && k === 'outer_d' ? '轴套外径' :
+    assembly && k === 'bore_d' ? '轴套孔径' : parameterLabels[k]] : []);
+  $('partQuestionLabel').textContent = task.question?.prompt || '';
+  const checks = task.validation?.checks || [];
+  const accepted = verifiedOutput(task);
+  const passed = checks.filter(check => check.status === 'passed').length;
+  const route = task.family_source === 'ai_recommendation' && !task.issues.length && task.status === 'draft'
+    ? 'AI 建议：'+$('partTitle').textContent+(sleeve ? '' : plate
+      ? '（四角四个等径通孔）' : '（中心通孔及分度圆上四个等径通孔）')
+    : '';
+  const imported = task.drawing_sources ? '尺寸来源：已核对的图纸' :
+    task.import_source ? '尺寸来源：已保存的需求 JSON' : '';
+  let assemblyPlan = '';
+  if(!task.issues.length && brackets) {
+    assemblyPlan = task.parameters ? '两处角度各 45°，销长 '+(4+task.parameters.bracket_gap)+' mm。'
+      : '两处配合角度各 45°。可选间隙 1 或 1.5 mm，销长随间隙更新。';
+  } else if(!task.issues.length && sleeve) {
+    assemblyPlan = '固定轴套，轴与套孔同心，底端面齐平，轴可绕自身轴线旋转。';
+    if(task.parameters) {
+      const clearance = (task.parameters.bore_d-task.parameters.shaft_d)/2;
+      assemblyPlan += ' 确认版本的名义径向间隙 '+Number(clearance.toPrecision(10))+' mm。';
+    }
+  }
+  const diagnosis = task.diagnosis;
+  $('flangeStatus').dataset.state = task.status;
+  const currentStep = diagnosis?.step || task.current_step;
+  const detail = [flangeStates[task.status], accepted ? passed+' 项通过' : flangeStages[diagnosis?.stage || task.stage],
+    currentStep ? labels[currentStep] || currentStep : ''].filter(Boolean).join(' · ');
+  $('flangeStatus').textContent = [detail, route, imported, assemblyPlan, missing.length && !task.question ? '请补充 '+missing.join('、') : '',
+    ...task.issues, diagnosis?.summary || task.error].filter(Boolean).join("\n");
+  $('flangeDiagnosis').hidden = !diagnosis;
+  $('flangeDiagnosisAction').textContent = diagnosis?.action || '';
+  $('flangeRecover').hidden = !diagnosis?.can_retry;
+  const diagnosticVersion = diagnosis ? task.plan_version : task.previous_diagnostic_version;
+  $('flangeTrace').hidden = !task.run_id && !diagnosticVersion;
+  $('flangeRunDetail').textContent = ['方案 v'+task.plan_version,'任务 '+task.task_id,
+    task.run_id ? '运行 '+task.run_id : ''].filter(Boolean).join(' · ');
+  $('flangeTechnical').hidden = !task.error;
+  $('flangeTechnical').textContent = task.error || '';
+  const diagnosticFile = $('flangeDiagnosticFile');
+  diagnosticFile.hidden = !diagnosticVersion;
+  if(diagnosticVersion) {
+    diagnosticFile.href = '/api/part-tasks/'+task.task_id+'/versions/'+diagnosticVersion+'/diagnostic';
+    diagnosticFile.download = '诊断记录-v'+diagnosticVersion+'.json';
+    diagnosticFile.textContent = '下载 v'+diagnosticVersion+' 诊断记录';
+  }
+  $('flangeEvidence').hidden = !checks.length;
+  $('flangeEvidenceTitle').textContent = accepted ? '保存重开 · 验收检查' : '验收检查';
+  $('flangeChecks').replaceChildren();
+  for(const check of checks) {
+    const li = document.createElement('li');
+    li.textContent = check.label+' · '+({passed:'通过',failed:'失败',unverified:'待复核'}[check.status] || check.status);
+    $('flangeChecks').append(li);
+  }
+  const currentState = {failed:'failed',interrupted:'interrupted'}[task.status] || 'active';
+  if(flywheel && !$('flywheelFeatureStrip').children.length) {
+    $('flywheelFeatureStrip').replaceChildren(...Object.entries(flywheelSteps).map(([id,label]) => {
+      const item = document.createElement('li');
+      item.id = 'trial-step-'+id;
+      item.textContent = label;
+      return item;
+    }));
+  }
+  for(const [id, label] of Object.entries(flywheel ? flywheelSteps : labels)) {
+    const observed = task.execution?.features?.find(item => item.id === id);
+    const state = observed?.ok === false || observed?.no_effect ? 'failed' :
+      observed?.ok === true ? 'done' : currentStep === id ? currentState : 'pending';
+    const item = $(flywheel ? 'trial-step-'+id : 'step-'+id);
+    item.dataset.state = state;
+    item.setAttribute('aria-label',label+' '+({done:'完成',active:'执行中',failed:'失败',interrupted:'中断',pending:'待执行'}[state]));
+  }
+  $('flangeFiles').replaceChildren();
+  if(accepted) {
+    const downloads = assembly ? [['assembly_zip','下载原生装配包'],['bom','零件明细 CSV'],['evidence','验收报告']] :
+      [['sldprt',flywheel ? '下载试件 SLDPRT' : '下载 SLDPRT'],['evidence',flywheel ? '试件核验报告' : '验收报告']];
+    if(brackets) downloads.splice(1,0,['slddrw','原生工程图']);
+    for(const [role, label] of downloads) {
+      const a = document.createElement('a');
+      a.href = taskVersionUrl(task)+'/files/'+role;
+      const primary = role === 'sldprt' || role === 'assembly_zip';
+      a.className = primary ? 'button primary' : 'text-link';
+      if(primary) {
+        const icon = document.createElement('img');
+        icon.src = '/workbench-static/download.png';
+        icon.className = 'icon';
+        icon.alt = '';
+        a.append(icon);
+        a.setAttribute('aria-label',flywheel ? '下载试件 SLDPRT' : assembly ? '下载原生装配包' : '下载原生 SLDPRT');
+      } else if(role === 'evidence') a.setAttribute('aria-label',flywheel ? '下载试件核验报告' : '下载验收报告');
+      a.append(label);
+      $('flangeFiles').append(a);
+    }
+  }
+  renderViews(task, plate, assembly);
+  syncFlangeButtons();
+  $('flangeHistory').hidden = task.plan_version < 2;
+  loadFlangeHistory();
+  window.workbenchTasks?.onTask(task);
+}
+function isUnsupportedTemplateTask(task) {
+  return Boolean(task && task.status === 'draft' && Array.isArray(task.issues) &&
+    task.issues.some(msg => typeof msg === 'string' && msg.includes('请明确指定一种建模类型')));
+}
+async function flangeCommand(url, payload, {headers, answerField} = {}) {
+  if(flangePending) return;
+  flangePending = true;
+  $('taskEntryStatus').textContent = '';
+  if(payload.provider) {
+    const output = flangeTask ? $('flangeStatus') : $('taskEntryStatus');
+    output.textContent = 'AI 正在解析文字，最多等待 120 秒…';
+  }
+  syncFlangeButtons();
+  let handoffText = null;
+  let handoffAutoGenerate = false;
+  try {
+    const r = await post(url, payload, headers);
+    if(r.status !== 200) {
+      if(answerField && r.status === 409) flangeNeedsRefresh = true;
+      const output = flangeTask ? $('flangeStatus') : $('taskEntryStatus');
+      output.textContent = typeof r.data.detail === 'string' ? r.data.detail : '请求失败 ('+r.status+')';
+      return;
+    }
+    if(r.data.kind === 'assembly_template_draft') {
+      if(flangeTask) $('flangeText').value = flangeTask.text;
+      await assemblyWorkbench.open(r.data);
+      return;
+    }
+    if(url === '/api/workbench/intake' && isUnsupportedTemplateTask(r.data)) {
+      handoffText = payload.text || r.data.text || '';
+      handoffAutoGenerate = Boolean(payload.provider);
+      return;
+    }
+    if(answerField) {
+      $(answerField).value = r.data.parsed[answerField];
+      $('partAnswer').value = '';
+    } else if(r.data.task_id !== flangeTask?.task_id) {
+      $('partAnswer').value = '';
+    }
+    adoptWorkbenchTask(r.data,!answerField);
+  } catch (e) {
+    flangeNeedsRefresh = true;
+    const output = flangeTask ? $('flangeStatus') : $('taskEntryStatus');
+    output.textContent = '本地服务连接中断，重连后会恢复已有任务。';
+  } finally {
+    flangePending = false;
+    syncFlangeButtons();
+  }
+  if(handoffText !== null) {
+    const hint = handoffAutoGenerate
+      ? '该描述属于自由零件（非内置 4 种固定模板），已自动转入自由零件工坊并开始由 AI 生成特征树…'
+      : '该描述属于自由零件（非内置 4 种固定模板），已自动转入自由零件工坊。请先配置 AI 生成，或用下方特征积木组装。';
+    openFeatureWorkshop(handoffText, hint, {autoGenerate: handoffAutoGenerate});
+  }
+}
+function adoptWorkbenchTask(task, restore = true) {
+  localStorage.setItem('aimr-flange-task',task.task_id);
+  renderFlange(task,restore);
+}
+async function parseFlange() {
+  $('flangeParse').disabled = true;
+  const payload = {text:$('flangeText').value};
+  const headers = await workbenchAI.headers(payload);
+  await flangeCommand('/api/workbench/intake',payload,{headers});
+}
+$('partQuestion').addEventListener('submit', async event => {
+  event.preventDefault();
+  const field = flangeTask?.question?.field;
+  if(!field || $('partQuestion').hidden) return;
+  const payload = {field,answer:$('partAnswer').value};
+  const headers = await workbenchAI.headers(payload);
+  await flangeCommand('/api/part-tasks/'+flangeTask.task_id+'/answer',payload,{answerField:field,headers});
+  if(!$('partQuestion').hidden) $('partAnswer').focus();
+});
+$('partAnswer').addEventListener('input',syncFlangeButtons);
+async function confirmFlange() {
+  const keys = familyKeys[taskFamily(flangeTask)];
+  const parameters = Object.fromEntries(keys.map(k => [k, $(k).value === '' ? null : Number($(k).value)]));
+  $('flangeConfirm').disabled = true;
+  await flangeCommand('/api/part-tasks/'+flangeTask.task_id+'/confirm',{parameters});
+}
+function focusOccViewer() {
+  const card = $('occViewerCard');
+  const top = document.querySelector('.environment-bar')?.offsetHeight || 0;
+  card.style.scrollMarginTop = (top + 8) + 'px';
+  card.scrollIntoView({block:'start', inline:'nearest'});
+}
+async function buildConfirmedStep() {
+  if ($('flangeOccBuild').disabled || !flangeTask) return;
+  const task = flangeTask;
+  flangePending = true;
+  syncFlangeButtons();
+  $('flangeStatus').textContent = '正在根据已确认的尺寸生成 STEP…';
+  try {
+    const result = await post('/api/part-tasks/' + task.task_id + '/occ-build', {version: task.plan_version});
+    if (result.status !== 200) throw new Error(result.data.detail || '建模失败，请核对方案。');
+    if (flangeTask?.task_id !== task.task_id || flangeTask.plan_version !== task.plan_version) return;
+    const build = result.data;
+    $('flangeStatus').textContent = '方案 v' + task.plan_version + ' 已生成 STEP（' + build.build_id + '），原生验收状态未改变。';
+    openPanel('advanced');
+    await window.occViewerCtrl.showBuild(build);
+    focusOccViewer();
+    window.projectWorkspaceCtrl?.refreshArtifactPickers?.();
+  } catch (err) {
+    $('flangeStatus').textContent = 'STEP 生成或显示遇到问题。' + (err.message || err);
+  } finally {
+    flangePending = false;
+    syncFlangeButtons();
+  }
+}
+async function startFlange() {
+  $('flangeRun').disabled = true;
+  await flangeCommand('/api/part-tasks/'+flangeTask.task_id+'/run',{version:flangeTask.plan_version});
+}
+async function recoverFlange() {
+  await flangeCommand('/api/part-tasks/'+flangeTask.task_id+'/recover',{version:flangeTask.plan_version});
+}
+async function refreshFlange() {
+  const previous = flangeTask;
+  const id = previous?.task_id || localStorage.getItem('aimr-flange-task');
+  if(!id || flangePending || flangePolling || (!flangeNeedsRefresh && flangeTask &&
+      !['queued','running'].includes(flangeTask.status))) return;
+  flangePolling = true;
+  try {
+    const r = await fetch('/api/part-tasks/'+id);
+    if(r.ok) {
+      const task = await r.json();
+      if(!flangePending && flangeTask === previous) {
+        renderFlange(task,previous?.plan_version !== task.plan_version ||
+          previous?.question?.field !== task.question?.field);
+        flangeNeedsRefresh = false;
+      }
+    } else if(r.status === 404 && !flangeTask) {
+      localStorage.removeItem('aimr-flange-task');
+    }
+  } catch (e) {
+    $('flangeStatus').textContent = '本地服务连接中断，正在等待重连。';
+  } finally {
+    flangePolling = false;
+  }
+}
+for(const k of ['flangeText',...Object.keys(parameterLabels)]) $(k).addEventListener('input',syncFlangeButtons);
+$('flangeHistory').addEventListener('toggle',loadFlangeHistory);
+$('partImport').addEventListener('click',() => $('partImportFile').click());
+$('partImportFile').addEventListener('change',event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if(file) flangeCommand('/api/part-tasks/import',file);
+});
+for(const button of document.querySelectorAll('[data-example]')) button.addEventListener('click',() => {
+  $('flangeText').value = examples[button.dataset.example];
+  $('flangeText').focus();
+  syncFlangeButtons();
+});
+$('flangeText').addEventListener('keydown',event => {
+  if(event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !$('flangeParse').disabled && !$('flangeParse').hidden) {
+    event.preventDefault();
+    parseFlange();
+  }
+});
+refreshFlange();
+setInterval(refreshFlange,1500);
+async function post(url, body, headers){
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json',...headers},
+                              body: body instanceof Blob ? body : JSON.stringify(body)});
+  let data = {}; try{ data = await r.json(); }catch(e){}
+  return {status: r.status, data};
+}
+function show(head, body){
+  workflowHint('advancedSummary', head);
+  $('out').textContent = body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body, null, 2);
+  $('out').scrollTop = 0;
+}
+let advancedBusy = false;
+let pendingSpecification = '';
+function needsClarification(response) {
+  const {data, status} = response;
+  if (!data) return false;
+  const missing = data.clarify_blockers || [];
+  const blocked = status === 422 && typeof data.detail === 'string' && data.detail.startsWith('请先确认建模要求。');
+  if (data.protocol_status !== 'clarify_required' && !data.out_of_scope &&
+      !missing.length && !blocked) return false;
+  const details = missing.map(item => item.message).filter(Boolean).join('；');
+  pendingSpecification = details || data.out_of_scope_reason ||
+    (typeof data.detail === 'string' ? data.detail : '请核对尺寸和单位。');
+  setRepairContext(null);
+  const hint = '本次建模已暂停。' + pendingSpecification + ' 请补充描述后重新生成，原草稿已保留。';
+  show(hint);
+  if (autoLoopRunning) appendLoopLog(hint);
+  $('nl').focus();
+  return true;
+}
+let lastAIInstruction = null;
+let lastRepairContext = null;
+let refineHint = '请先添加特征或载入 Schema v2 模板。';
+let refineValidationTimer;
+let refineRevision = 0;
+function renderDeliverables(items) {
+  const box = $('advancedDeliverables');
+  if (!box) return;
+  const rows = Array.isArray(items) ? items : [];
+  box.hidden = !rows.length;
+  box.replaceChildren(...rows.map(item => {
+    const link = document.createElement('a');
+    link.href = item.url;
+    link.className = item.primary ? 'button primary' : 'button';
+    link.textContent = item.label;
+    if (item.external) {
+      link.target = '_blank';
+      link.rel = 'noopener';
+    } else if (item.filename) {
+      link.download = item.filename;
+    }
+    return link;
+  }));
+}
+function setRepairContext(ctx) {
+  lastRepairContext = ctx || null;
+  const row = $('advancedRepairRow');
+  const hint = $('advancedRepairHint');
+  if (row) row.hidden = !lastRepairContext;
+  if (hint) hint.textContent = lastRepairContext ? '将把当前指令与报错发给 AI 局部修复（支持一键撤销）。' : '';
+  syncAdvancedButtons();
+}
+function syncAdvancedButtons() {
+  const block = window.workbenchEnvironment?.nativeBlock;
+  $('advancedBuild').disabled = advancedBusy || Boolean(block || pendingSpecification);
+  window.occViewerCtrl?.setBuildBlocked?.(advancedBusy || Boolean(pendingSpecification));
+  $('occLoadConfirmedBtn').disabled = advancedBusy;
+  $('advancedCheck').disabled = $('advancedParse').disabled = advancedBusy;
+  $('instr').readOnly = advancedBusy;
+  $('advancedRefine').disabled = advancedBusy || Boolean(refineHint);
+  $('advancedUndoAI').disabled = advancedBusy || lastAIInstruction === null;
+  if ($('advancedRepairAI')) $('advancedRepairAI').disabled = advancedBusy || !lastRepairContext;
+  if ($('advancedVisualAudit')) $('advancedVisualAudit').disabled = advancedBusy || !lastBuiltStlUrl;
+  if ($('advancedSendToAssembly')) $('advancedSendToAssembly').disabled = advancedBusy || !lastBuiltBinding;
+  if ($('advancedGoAssembly')) $('advancedGoAssembly').disabled = advancedBusy;
+  if ($('advancedAutoLoop')) $('advancedAutoLoop').disabled = advancedBusy || Boolean(block);
+  if ($('workshopUploadBtn')) $('workshopUploadBtn').disabled = advancedBusy;
+  if ($('workshopVectorPlanBtn')) $('workshopVectorPlanBtn').disabled = advancedBusy || !workshopSupportsVectorPlan();
+  if ($('workshopClearImage')) $('workshopClearImage').disabled = advancedBusy;
+  if ($('workshopCropBtn')) $('workshopCropBtn').disabled = advancedBusy;
+  if ($('workshopBatchSplitBtn')) $('workshopBatchSplitBtn').disabled = advancedBusy;
+  if ($('featureDrawingCropBtn')) $('featureDrawingCropBtn').disabled = advancedBusy;
+  if ($('featureDrawingBatchBtn')) $('featureDrawingBatchBtn').disabled = advancedBusy;
+  if ($('featureDrawingRestoreBtn')) $('featureDrawingRestoreBtn').disabled = advancedBusy;
+  window.workshopBatchCtrl?.renderQueue?.();
+  if ($('advancedStopLoop')) {
+    $('advancedStopLoop').hidden = !autoLoopRunning;
+    $('advancedStopLoop').disabled = !autoLoopRunning || autoLoopCancelled;
+  }
+  workflowHint('advancedRefineHint', advancedBusy ? '请等待当前操作完成。' : refineHint);
+  window.featureBuilder?.setBusy?.(advancedBusy);
+  $('advancedBuildHint').hidden = !(pendingSpecification || block);
+  workflowHint('advancedBuildHint', pendingSpecification || block || '');
+  for (const button of document.querySelectorAll('[data-feature-template]')) button.disabled = advancedBusy;
+}
+function syncRefineValidation() {
+  const revision = ++refineRevision;
+  clearTimeout(refineValidationTimer);
+  const state = window.featureBuilder?.read?.();
+  if (!state || state.kind !== 'v2' || !state.instruction.features.length) {
+    refineHint = state?.hint || '请先添加特征或载入 Schema v2 模板。';
+  } else {
+    refineHint = '正在离线检查当前特征树…';
+    refineValidationTimer = setTimeout(async () => {
+      let result;
+      try {
+        result = await post('/api/workbench/feature-tree/validate', {instruction: state.instruction});
+      } catch {
+        result = {};
+      }
+      if (revision !== refineRevision) return;
+      refineHint = result.status === 200 && result.data.ok ? ''
+        : typeof result.data?.detail === 'string' ? result.data.detail : '暂时无法校验特征树，请检查本机 Web 服务。';
+      syncAdvancedButtons();
+    }, 250);
+  }
+  syncAdvancedButtons();
+}
+
+function updateInstructionText(text) {
+  $('instr').value = text;
+  $('instr').dispatchEvent(new Event('input', {bubbles: true}));
+}
+
+$('occLoadConfirmedBtn').addEventListener('click', () => {
+  const built = window.occViewerCtrl?.getLastBuild?.();
+  if (advancedBusy || !built?.source_task || !built.instruction) return;
+  const current = $('instr').value.trim();
+  if (current && !window.confirm('载入确认方案会替换工坊当前的特征草稿。继续载入吗？')) return;
+  updateInstructionText(JSON.stringify(built.instruction, null, 2));
+  $('occConfirmedNotice').hidden = true;
+  show('已载入方案 v' + built.source_task.plan_version + '。工坊内的修改不会覆盖原任务。');
+});
+
+let lastBuiltStlUrl = null;
+let lastBuiltBinding = null;
+let lastWorkshopReadId = null;
+let autoLoopRunning = false;
+let autoLoopCancelled = false;
+function syncAssemblyStagedUI(noteText = '') {
+  const bar = $('advancedAssemblyBar');
+  const addBtn = $('advancedSendToAssembly');
+  const goBtn = $('advancedGoAssembly');
+  const hint = $('advancedAssemblyHint');
+  if (!bar) return;
+  const staged = window.wholeAssembly?.stagedParts?.() || [];
+  const count = staged.length;
+  bar.hidden = !lastBuiltBinding && !count;
+  if (addBtn) {
+    addBtn.hidden = !lastBuiltBinding;
+    addBtn.disabled = advancedBusy || !lastBuiltBinding;
+    const already = lastBuiltBinding && staged.some(item => item.path === lastBuiltBinding.path);
+    addBtn.textContent = already ? '✓ 已在自由装配清单' : '＋ 加入自由装配';
+  }
+  if (goBtn) {
+    goBtn.hidden = !count;
+    goBtn.disabled = advancedBusy;
+    goBtn.textContent = `前往装配工坊（已选 ${count} 件）›`;
+  }
+  if (hint) {
+    hint.textContent = noteText || (count
+      ? `装配清单已有 ${count} 件：可继续建下一件，或点右侧直达装配工坊自动堆叠排位。`
+      : (lastBuiltBinding ? '可将当前建好的原生零件一键加入自由装配清单。' : ''));
+  }
+}
+function setBuiltBinding(binding) {
+  lastBuiltBinding = (binding && binding.path && binding.sha256) ? binding : null;
+  syncAssemblyStagedUI();
+}
+$('advancedSendToAssembly')?.addEventListener('click', () => {
+  if (!lastBuiltBinding || !window.wholeAssembly?.addBuiltPart) return;
+  const res = window.wholeAssembly.addBuiltPart(lastBuiltBinding);
+  syncAssemblyStagedUI(res.added
+    ? `已将「${lastBuiltBinding.name || lastBuiltBinding.file}」加入装配清单（共 ${res.count} 件）。`
+    : `已更新清单中的「${lastBuiltBinding.name || lastBuiltBinding.file}」（共 ${res.count} 件）。`);
+});
+$('advancedGoAssembly')?.addEventListener('click', () => {
+  if (!window.wholeAssembly?.openWithStagedParts) return;
+  const staged = window.wholeAssembly.stagedParts?.() || [];
+  if (!staged.length && lastBuiltBinding) window.wholeAssembly.addBuiltPart(lastBuiltBinding);
+  window.wholeAssembly.openWithStagedParts();
+});
+document.addEventListener('workbench-assembly-staged', () => syncAssemblyStagedUI());
+function setBuiltStlUrl(url) {
+  lastBuiltStlUrl = url || null;
+  const row = $('advancedAuditRow');
+  if (row) row.hidden = !lastBuiltStlUrl;
+  if ($('advancedVisualAudit')) $('advancedVisualAudit').disabled = advancedBusy || !lastBuiltStlUrl;
+}
+function setRenderedViews(url, badgeText = '') {
+  const card = $('advancedViewsCard');
+  const img = $('advancedViewsImg');
+  const link = $('advancedViewsLink');
+  const badge = $('advancedViewsBadge');
+  if (!card || !img) return;
+  if (!url) {
+    card.hidden = true;
+    img.removeAttribute('src');
+    if (badge) badge.textContent = '';
+    return;
+  }
+  const busted = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+  img.src = busted;
+  img.onclick = () => window.open(url, '_blank');
+  if (link) link.href = url;
+  if (badge) badge.textContent = badgeText || '📐 已渲染四视图';
+  card.hidden = false;
+}
+function resetLoopLog() {
+  const list = $('advancedLoopLog');
+  if (!list) return;
+  list.replaceChildren();
+  list.hidden = true;
+}
+function appendLoopLog(text) {
+  const list = $('advancedLoopLog');
+  if (!list) return;
+  const li = document.createElement('li');
+  li.textContent = text;
+  list.appendChild(li);
+  list.hidden = false;
+}
+function stopAutoClosedLoop() {
+  if (!autoLoopRunning) return;
+  autoLoopCancelled = true;
+  appendLoopLog('已请求停止，将在当前步骤完成后安全退出闭环…');
+  syncAdvancedButtons();
+}
+let lastWorkshopDrawingRecord = null;
+let lastUncroppedDrawingRecord = null;
+let lastDrawingGeometryReqs = null;
+function vectorSummaryLabel(summary) {
+  if (!summary?.is_vector_drawing) return '';
+  const holeLabel = summary.hole_count == null
+    ? `${Number(summary.circle_count) || 0} 个圆形轮廓` : `${Number(summary.hole_count) || 0} 个圆孔`;
+  return `矢量图 · 第 ${Number(summary.page) || 1} 页 · ${Number(summary.view_count) || 0} 个视图 · ` +
+    `${holeLabel} · ${Number(summary.annotation_count) || 0} 条标注 · ` +
+    (summary.can_reconstruct_offline ? '可离线直出' : '需核对几何或标注');
+}
+function workshopSupportsVectorPlan() {
+  const record = lastWorkshopDrawingRecord;
+  const name = typeof record?.drawing === 'string' ? record.drawing : record?.drawing?.name;
+  return Boolean(record?.read_id && (['pdf', 'dxf'].includes(record.vector_summary?.source_kind) || /\.(dxf|pdf)$/i.test(name || '')));
+}
+function workshopDrawingPage() {
+  const jump = $('featureDrawingRef')?.querySelector('[data-source="jump"]');
+  const page = Number(jump?.value);
+  return Number.isInteger(page) && page > 0 ? Math.min(page, lastWorkshopDrawingRecord?.pages || 1) : 1;
+}
+function showWorkshopVectorSummary(summary) {
+  const label = vectorSummaryLabel(summary);
+  const badge = $('workshopVectorSummary');
+  if (badge) {
+    badge.textContent = label;
+    badge.hidden = !label;
+  }
+  const button = $('workshopVectorPlanBtn');
+  if (button) {
+    button.classList.toggle('primary', Boolean(label));
+    button.disabled = advancedBusy || !workshopSupportsVectorPlan();
+  }
+}
+function setWorkshopDrawingRef(sourceRecord, {isCropped = false} = {}) {
+  const card = $('featureDrawingRefCard');
+  const stage = $('featureDrawingRef');
+  const statusEl = $('workshopImageStatus');
+  const clearBtn = $('workshopClearImage');
+  const barCropBtn = $('workshopCropBtn');
+  const barBatchBtn = $('workshopBatchSplitBtn');
+  const restoreBtn = $('featureDrawingRestoreBtn');
+  const multiHint = $('featureDrawingMultiHint');
+  const prevReadId = lastWorkshopReadId;
+  lastWorkshopDrawingRecord = sourceRecord?.read_id ? sourceRecord : null;
+  lastWorkshopReadId = sourceRecord?.read_id || null;
+  if (lastWorkshopReadId !== prevReadId) {
+    lastDrawingGeometryReqs = null;
+  }
+  if (!isCropped) {
+    lastUncroppedDrawingRecord = lastWorkshopDrawingRecord;
+  }
+  showWorkshopVectorSummary(sourceRecord?.vector_summary);
+  if (statusEl) {
+    if (lastWorkshopReadId) {
+      const name = (typeof sourceRecord?.drawing === 'string' && sourceRecord.drawing)
+        || sourceRecord?.drawing?.name || sourceRecord?.title || lastWorkshopReadId;
+      statusEl.textContent = isCropped
+        ? `已高清裁剪单件：${name}（可直接点下方「一键全自动：建模 + 视觉自检自修」）`
+        : `已载入原图：${name}（多件合图可点「批量拆分多件」一键批建并自动联装，或点「框选裁剪单件」）`;
+    } else {
+      statusEl.textContent = '点击上传或拖放 DXF、PDF、PNG、JPEG，也可粘贴截图。';
+    }
+  }
+  if (clearBtn) clearBtn.hidden = !lastWorkshopReadId;
+  if (barCropBtn) barCropBtn.hidden = !lastWorkshopReadId;
+  if (barBatchBtn) barBatchBtn.hidden = !lastWorkshopReadId;
+  if (restoreBtn) restoreBtn.hidden = !(isCropped && lastUncroppedDrawingRecord && lastUncroppedDrawingRecord.read_id !== lastWorkshopReadId);
+  if (multiHint) { multiHint.hidden = true; multiHint.textContent = ''; }
+  if (!card || !stage) return;
+  if (sourceRecord && sourceRecord.read_id && window.workbenchTasks?.sourcePreview) {
+    card.hidden = false;
+    window.workbenchTasks.sourcePreview(stage, sourceRecord);
+    if (!isCropped && multiHint) {
+      const checkWide = () => {
+        const img = stage.querySelector('[data-source="image"]');
+        if (!img || !img.naturalWidth || !img.naturalHeight) return;
+        if (img.naturalWidth >= 1400 && (img.naturalWidth / img.naturalHeight) >= 1.45) {
+          multiHint.textContent = `💡 检测到宽幅工程图（${img.naturalWidth}×${img.naturalHeight} px）：如果图中包含多个零件或 BOM 合图，建议点右上角「批量拆分多件」一键拆出多个零件自动批建并联动装配！`;
+          multiHint.hidden = false;
+        }
+      };
+      const img = stage.querySelector('[data-source="image"]');
+      if (img) {
+        if (img.complete && img.naturalWidth) checkWide();
+        else img.addEventListener('load', checkWide, {once: true});
+      }
+    }
+  } else {
+    card.hidden = true;
+    stage.replaceChildren();
+    delete stage.dataset.readId;
+  }
+}
+let workshopCropSelection = null;
+let workshopCropDragStart = null;
+let workshopCropPage = 1;
+let workshopCropObjectUrl = null;
+function _syncWorkshopCropBox(box) {
+  const rectEl = $('workshopCropRect');
+  const img = $('workshopCropImg');
+  const readout = $('workshopCropReadout');
+  const confirmBtn = $('workshopCropConfirm');
+  if (!rectEl) return;
+  if (!box || box.w < 0.01 || box.h < 0.01) {
+    rectEl.hidden = true;
+    if (confirmBtn) confirmBtn.disabled = true;
+    if (readout) readout.textContent = '在图上按住左键拖拽框选单个零件区域…';
+    return;
+  }
+  rectEl.hidden = false;
+  rectEl.style.left = (box.x * 100).toFixed(2) + '%';
+  rectEl.style.top = (box.y * 100).toFixed(2) + '%';
+  rectEl.style.width = (box.w * 100).toFixed(2) + '%';
+  rectEl.style.height = (box.h * 100).toFixed(2) + '%';
+  const valid = box.w >= 0.03 && box.h >= 0.03;
+  if (confirmBtn) confirmBtn.disabled = !valid;
+  if (readout && img && img.naturalWidth) {
+    const pxW = Math.round(box.w * img.naturalWidth);
+    const pxH = Math.round(box.h * img.naturalHeight);
+    readout.textContent = valid
+      ? `已选单件区域：约 ${pxW} × ${pxH} px（原图比例 ${(box.w * 100).toFixed(0)}% × ${(box.h * 100).toFixed(0)}%）`
+      : '框选区域过小，请继续拖动拉大选区…';
+  }
+}
+async function openWorkshopCropDialog() {
+  if (!lastWorkshopReadId || advancedBusy) return;
+  const dialog = $('workshopCropDialog');
+  const img = $('workshopCropImg');
+  const readout = $('workshopCropReadout');
+  if (!dialog || !img) return;
+  const jump = $('featureDrawingRef')?.querySelector('[data-source="jump"]');
+  workshopCropPage = Math.max(1, Number(jump?.value || 1));
+  workshopCropSelection = null;
+  workshopCropDragStart = null;
+  _syncWorkshopCropBox(null);
+  if (readout) readout.textContent = '正在加载高清原图…';
+  try {
+    const resp = await fetch(`/api/workbench/drawing-reads/${encodeURIComponent(lastWorkshopReadId)}/preview/${workshopCropPage}`, {
+      headers: {'X-AIMR-Drawing': '1'},
+    });
+    if (!resp.ok) throw new Error('无法加载原图预览。');
+    const blob = await resp.blob();
+    if (workshopCropObjectUrl) URL.revokeObjectURL(workshopCropObjectUrl);
+    workshopCropObjectUrl = URL.createObjectURL(blob);
+    img.src = workshopCropObjectUrl;
+    if (readout) readout.textContent = '在图上按住左键拖拽框选单个零件区域…';
+    dialog.showModal();
+  } catch (err) {
+    show(err?.message || '打开裁剪窗口失败。');
+  }
+}
+function closeWorkshopCropDialog() {
+  const dialog = $('workshopCropDialog');
+  if (dialog?.open) dialog.close();
+  workshopCropDragStart = null;
+}
+const workshopCropStage = $('workshopCropStage');
+if (workshopCropStage) {
+  const _relPt = (ev) => {
+    const img = $('workshopCropImg');
+    const r = img?.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return null;
+    return {
+      x: Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)),
+      y: Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)),
+    };
+  };
+  workshopCropStage.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const pt = _relPt(ev);
+    if (!pt) return;
+    ev.preventDefault();
+    workshopCropDragStart = pt;
+    workshopCropSelection = null;
+    workshopCropStage.setPointerCapture?.(ev.pointerId);
+    _syncWorkshopCropBox({x: pt.x, y: pt.y, w: 0, h: 0});
+  });
+  workshopCropStage.addEventListener('pointermove', (ev) => {
+    if (!workshopCropDragStart) return;
+    const pt = _relPt(ev);
+    if (!pt) return;
+    const box = {
+      x: Math.min(workshopCropDragStart.x, pt.x),
+      y: Math.min(workshopCropDragStart.y, pt.y),
+      w: Math.abs(pt.x - workshopCropDragStart.x),
+      h: Math.abs(pt.y - workshopCropDragStart.y),
+    };
+    workshopCropSelection = box;
+    _syncWorkshopCropBox(box);
+  });
+  const _finishCropDrag = (ev) => {
+    if (!workshopCropDragStart) return;
+    const pt = _relPt(ev) || workshopCropDragStart;
+    const box = {
+      x: Math.min(workshopCropDragStart.x, pt.x),
+      y: Math.min(workshopCropDragStart.y, pt.y),
+      w: Math.abs(pt.x - workshopCropDragStart.x),
+      h: Math.abs(pt.y - workshopCropDragStart.y),
+    };
+    workshopCropDragStart = null;
+    if (box.w >= 0.03 && box.h >= 0.03) {
+      workshopCropSelection = box;
+      _syncWorkshopCropBox(box);
+    } else {
+      workshopCropSelection = null;
+      _syncWorkshopCropBox(null);
+    }
+  };
+  workshopCropStage.addEventListener('pointerup', _finishCropDrag);
+  workshopCropStage.addEventListener('pointercancel', () => { workshopCropDragStart = null; });
+}
+$('workshopCropConfirm')?.addEventListener('click', async () => {
+  if (!lastWorkshopReadId || !workshopCropSelection) return;
+  const btn = $('workshopCropConfirm');
+  const readout = $('workshopCropReadout');
+  btn.disabled = true;
+  if (readout) readout.textContent = '正在按原图原始分辨率无损裁剪…';
+  try {
+    const r = await post(`/api/workbench/drawing-reads/${encodeURIComponent(lastWorkshopReadId)}/crop`, {
+      page: workshopCropPage,
+      x: Number(workshopCropSelection.x.toFixed(4)),
+      y: Number(workshopCropSelection.y.toFixed(4)),
+      w: Number(workshopCropSelection.w.toFixed(4)),
+      h: Number(workshopCropSelection.h.toFixed(4)),
+    }, {'X-AIMR-Drawing': '1'});
+    if (r.status !== 200 || !r.data?.read_id) {
+      const msg = typeof r.data?.detail === 'string' ? r.data.detail : '原图裁剪失败，请重试。';
+      if (readout) readout.textContent = msg;
+      btn.disabled = false;
+      return;
+    }
+    closeWorkshopCropDialog();
+    setWorkshopDrawingRef(r.data, {isCropped: true});
+    show('✂️ 已高清裁剪单件原图！现在直接点「一键全自动：建模 + 视觉自检自修」即可精准看图建模（建模后还可点「切回整图再裁下一件」）。');
+  } catch (err) {
+    if (readout) readout.textContent = err?.message || '原图裁剪失败。';
+    btn.disabled = false;
+  }
+});
+$('workshopCropCancel')?.addEventListener('click', closeWorkshopCropDialog);
+$('workshopCropClose')?.addEventListener('click', closeWorkshopCropDialog);
+$('featureDrawingCropBtn')?.addEventListener('click', openWorkshopCropDialog);
+$('workshopCropBtn')?.addEventListener('click', openWorkshopCropDialog);
+$('featureDrawingRestoreBtn')?.addEventListener('click', () => {
+  if (lastUncroppedDrawingRecord) {
+    setWorkshopDrawingRef(lastUncroppedDrawingRecord, {isCropped: false});
+    show('已切回完整原图，可继续点「框选裁剪单件」裁出下一个零件。');
+  }
+});
+function workshopFileToPayload(file) {
+  const rawName = (file && file.name) ? file.name : 'pasted_drawing.png';
+  const ext = rawName.includes('.') ? rawName.slice(rawName.lastIndexOf('.')).toLowerCase() : '';
+  const direct = ['.png', '.jpg', '.jpeg', '.pdf', '.dxf'].includes(ext);
+  if (direct) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('无法读取所选文件。'));
+      reader.onload = () => resolve({name: rawName, content: String(reader.result || '').split(',', 2)[1] || ''});
+      reader.readAsDataURL(file);
+    });
+  }
+  if ((file.type || '').startsWith('image/')) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          canvas.getContext('2d').drawImage(img, 0, 0);
+          const dataUrl = canvas.toDataURL('image/png');
+          const stem = rawName.replace(/\.[^.]+$/, '') || 'pasted_drawing';
+          resolve({name: stem + '.png', content: dataUrl.split(',', 2)[1] || ''});
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('无法解析该图片格式，请上传 DXF、PDF、PNG 或 JPEG。')); };
+      img.src = url;
+    });
+  }
+  return Promise.reject(new Error('请上传 DXF、PDF、PNG、JPEG 或常见截图图片。'));
+}
+async function uploadWorkshopDrawing(file) {
+  if (!file || advancedBusy) return;
+  const statusEl = $('workshopImageStatus');
+  if (statusEl) statusEl.textContent = `正在上传「${file.name || '截图'}」…`;
+  try {
+    const drawing = await workshopFileToPayload(file);
+    const r = await post('/api/workbench/drawing-reads/prepare', {drawing}, {'X-AIMR-Drawing': '1'});
+    if (r.status !== 200 || !r.data?.read_id) {
+      const msg = typeof r.data?.detail === 'string' ? r.data.detail : '图纸上传失败，请检查文件格式与大小。';
+      if (statusEl) statusEl.textContent = msg;
+      show(msg, r.data);
+      return;
+    }
+    let record = r.data;
+    if (window.workbenchTasks?.load) {
+      try { record = await window.workbenchTasks.load('/api/workbench/drawing-reads/' + r.data.read_id); } catch {}
+    }
+    setWorkshopDrawingRef(record);
+    show(record.vector_summary?.is_vector_drawing
+      ? `已载入矢量工程图「${drawing.name}」，可点击「离线矢量读图（零额度）」。`
+      : `已上传工程图「${drawing.name}」，可使用视觉 AI 读图。`);
+  } catch (err) {
+    const msg = err?.message || '图纸上传失败。';
+    if (statusEl) statusEl.textContent = msg;
+    show(msg);
+  }
+}
+$('workshopUploadBtn')?.addEventListener('click', () => $('workshopImageInput')?.click());
+$('workshopClearImage')?.addEventListener('click', () => {
+  setWorkshopDrawingRef(null);
+  show('已清除已上传的原图。');
+});
+$('workshopImageInput')?.addEventListener('change', (ev) => {
+  const file = ev.target.files?.[0];
+  ev.target.value = '';
+  if (file) uploadWorkshopDrawing(file);
+});
+const workshopImageBar = $('workshopImageBar');
+if (workshopImageBar) {
+  workshopImageBar.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    workshopImageBar.style.borderColor = 'var(--accent)';
+  });
+  workshopImageBar.addEventListener('dragleave', () => {
+    workshopImageBar.style.borderColor = 'var(--line)';
+  });
+  workshopImageBar.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    workshopImageBar.style.borderColor = 'var(--line)';
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) uploadWorkshopDrawing(file);
+  });
+}
+const handleWorkshopPaste = (ev) => {
+  const items = ev.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type && item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) {
+        ev.preventDefault();
+        uploadWorkshopDrawing(file);
+        return;
+      }
+    }
+  }
+};
+$('nl')?.addEventListener('paste', handleWorkshopPaste);
+workshopImageBar?.addEventListener('paste', handleWorkshopPaste);
+$('featureDrawingRefClose')?.addEventListener('click', () => setWorkshopDrawingRef(null));
+$('featureDrawingRefBack')?.addEventListener('click', () => openPanel('drawing'));
+
+function openFeatureWorkshop(text, hint, {autoGenerate = false, sourceRecord = null} = {}) {
+  openPanel('advanced');
+  setWorkshopDrawingRef(sourceRecord);
+  $('nl').value = text;
+  $('nl').focus();
+  $('featureHandoffHint').hidden = false;
+  workflowHint('featureHandoffHint', hint);
+  const handledByWizard = window.partWizard?.tryHandleHandoff?.(text, {autoGenerate});
+  if (autoGenerate && text.trim() && !handledByWizard) {
+    doLlm(false);
+  }
+}
+async function advancedAction(action) {
+  if (advancedBusy) return;
+  advancedBusy = true;
+  syncAdvancedButtons();
+  try { await action(); }
+  catch (error) { show('操作失败。请查看详情后重试。', error.message); }
+  finally { advancedBusy = false; syncAdvancedButtons(); }
+}
+async function runWorkshopVectorPlan() {
+  if (advancedBusy || !workshopSupportsVectorPlan()) return;
+  const readId = lastWorkshopReadId;
+  const page = workshopDrawingPage();
+  await advancedAction(async () => {
+    show('正在离线核对矢量几何与标注…');
+    const r = await post(`/api/workbench/drawing-reads/${encodeURIComponent(readId)}/vector-plan`,
+      {page, user_text: $('nl').value.trim()}, {'X-AIMR-Drawing': '1'});
+    if (readId !== lastWorkshopReadId || page !== workshopDrawingPage()) return;
+    const plan = r.data;
+    if (plan.vector_summary) showWorkshopVectorSummary(plan.vector_summary);
+    if (r.status !== 200 || !plan.vector_offline_used || !plan.instruction) {
+      const reason = plan.reason || (typeof plan.detail === 'string' ? plan.detail : '本次离线读图未能生成特征树。');
+      const missing = (plan.missing_dimensions || []).map(note => `缺失尺寸 ${note}`);
+      const conflicts = (plan.conflicts || []).map(note => `待核对 ${note}`);
+      show(reason, [...missing, ...conflicts, '可补全图纸标注，或使用视觉 AI 矢量增强规划。'].join('\n'));
+      return;
+    }
+    lastAIInstruction = $('instr').value;
+    lastDrawingGeometryReqs = plan.geometry_requirements || null;
+    window.occViewerCtrl?.resetForDraft?.();
+    setBuiltBinding(null);
+    setBuiltStlUrl(null);
+    setRenderedViews(null);
+    renderDeliverables([]);
+    setRepairContext(null);
+    updateInstructionText(JSON.stringify(plan.instruction, null, 2));
+    setWorkflowStep('advancedWorkflow', plan.compliance_ok ? 2 : 1);
+    show('已零额度离线矢量重建（0 次云端调用）', plan.compliance_text);
+  });
+}
+$('workshopVectorPlanBtn')?.addEventListener('click', runWorkshopVectorPlan);
+function parseInstr(){
+  try { return JSON.parse($('instr').value); }
+  catch(e){ throw new Error('指令 JSON 无法解析。' + e.message); }
+}
+async function doCheck(){
+  await advancedAction(async () => {
+    renderDeliverables([]);
+    const r = await post('/api/check', {instruction: parseInstr()});
+    if (r.status !== 200) {
+      const msg = typeof r.data?.detail === 'string' ? r.data.detail : '指令结构无法解析';
+      setRepairContext({stage: 'schema', step: '离线校验', message: msg, detail: r.data});
+      show('无法校验指令。请修正 JSON 或点下方「一键让 AI 按报错修复」。', r.data);
+      return;
+    }
+    setWorkflowStep('advancedWorkflow', r.data.ok ? 2 : 1);
+    setRepairContext(r.data.ok ? null : {
+      stage: 'check', step: '国标离线校验',
+      message: r.data.text || '国标合规校验未通过',
+      detail: {compliance: {findings: r.data.findings || []}},
+    });
+    show(r.data.ok ? '离线校验通过，可生成原生零件。' : '离线校验未通过。可点下方「一键让 AI 按报错修复」，或手动修正后重试。',
+      r.data.text || r.data);
+  });
+}
+async function doBuild(){
+  if ($('advancedBuild').disabled) return;
+  await advancedAction(async () => {
+    renderDeliverables([]);
+    setRepairContext(null);
+    const instruction = parseInstr();
+    setWorkflowStep('advancedWorkflow', 2);
+    show('SolidWorks 正在生成模型，请等待结果。');
+    const r = await post('/api/build', {instruction, draw: $('draw').checked, preview: true});
+    if(r.status !== 200){
+      const detail = r.data?.detail;
+      const stage = (typeof detail === 'object' && detail?.stage) || 'build';
+      const msg = typeof detail === 'string' ? detail : (detail?.message || (Array.isArray(detail?.errors) ? detail.errors.join('；') : 'HTTP ' + r.status));
+      setRepairContext({stage, step: 'SolidWorks 建模', message: msg, detail: r.data});
+      show('建模请求失败（HTTP '+r.status+'），可点下方「一键让 AI 按报错修复」或查看详情。', r.data);
+      return;
+    }
+    const rep = r.data.report;
+    const dimensions = rep.dims_mm?.length ? `。外形 ${rep.dims_mm.join(' × ')} mm` : '';
+    const elapsed = rep.elapsed_s == null ? '' : `，耗时 ${rep.elapsed_s} 秒`;
+    const head = (r.data.ok ? '建模完成' : '建模未通过，请核对报告或点「一键让 AI 按报错修复」') + dimensions + elapsed + '。';
+    setWorkflowStep('advancedWorkflow', 2, Boolean(r.data.ok));
+    const dlList = r.data.downloads || [];
+    renderDeliverables(dlList);
+    const stlItem = dlList.find(item => item.role === 'stl');
+    setBuiltStlUrl(stlItem ? stlItem.url : null);
+    setBuiltBinding(r.data.ok ? (r.data.native_binding || null) : null);
+    if (r.data.views_url) setRenderedViews(r.data.views_url, r.data.ok ? '📐 已生成四视图（可点下方自检）' : '⚠️ 建模含警告（四视图可供对照修模）');
+    setRepairContext(r.data.ok ? null : {
+      stage: 'build', step: 'SolidWorks 建模验收',
+      message: (rep.warnings || []).join('；') || '建模验收未通过',
+      detail: {warnings: rep.warnings, validation: rep.validation, compliance: rep.compliance},
+    });
+    show(head, {保存: rep.saved, 预览: r.data.preview_url, 四视图: r.data.views_url, 工程图: rep.drawing,
+                特征树: rep.features, 警告: rep.warnings, 报告: rep});
+    if(r.data.preview_url) { loadPreviews(); window.open(r.data.preview_url, '_blank'); }
+    if (r.data.ok) window.partWizard?.loadHistory?.();
+  });
+}
+async function doVisualAudit(){
+  if (advancedBusy || !lastBuiltStlUrl) return;
+  await advancedAction(async () => {
+    const instruction = parseInstr();
+    show('视觉 AI 正在对照四视图与原图质检模型，可等待约 60–120 秒…');
+    const payload = {
+      stl: lastBuiltStlUrl,
+      read_id: lastWorkshopReadId,
+      page: 1,
+      instruction,
+      notes: $('nl').value.trim(),
+    };
+    const r = await post('/api/workbench/visual-audit', payload, {'X-AIMR-AI-Settings': '1'});
+    if (r.status !== 200) {
+      show(typeof r.data?.detail === 'string' ? r.data.detail : '视觉自检失败，请检查 AI 配置。', r.data);
+      return;
+    }
+    const {verdict, summary, discrepancies = [], repair_instruction = ''} = r.data;
+    const badge = verdict === 'match' ? '✅ 视觉自检一致' : verdict === 'mismatch' ? '⚠️ 视觉自检发现差异' : 'ℹ️ 视觉自检待人工确认';
+    if (r.data.views_url) setRenderedViews(r.data.views_url, badge);
+    if (verdict === 'mismatch') {
+      if (repair_instruction) $('nl').value = repair_instruction;
+      setRepairContext({
+        stage: 'visual_audit',
+        step: '视觉 AI 对照原图自检',
+        message: [summary, ...discrepancies, repair_instruction].filter(Boolean).join('；'),
+        detail: {verdict, discrepancies, repair_instruction},
+      });
+    }
+    const lines = [summary, ...discrepancies.map(d => '• 差异：' + d), repair_instruction ? '建议修模指令：' + repair_instruction : ''].filter(Boolean).join('\n');
+    show(`${badge}：${summary}` + (verdict === 'mismatch' ? '（可点下方「一键让 AI 按报错修复」自动修正特征树）' : ''), lines);
+  });
+}
+async function doRepairAI(){
+  if (advancedBusy || !lastRepairContext) return;
+  await advancedAction(async () => {
+    const before = $('instr').value;
+    const instruction = parseInstr();
+    show('AI 正在按报错定向修复特征树，可等待约 180 秒…');
+    const payload = {
+      instruction,
+      stage: lastRepairContext.stage || 'check',
+      step: lastRepairContext.step || '',
+      message: lastRepairContext.message || '',
+      detail: lastRepairContext.detail ?? {},
+      read_id: lastWorkshopReadId,
+      page: 1,
+      stl: lastBuiltStlUrl,
+    };
+    const r = await post('/api/workbench/feature-tree/repair', payload, {'X-AIMR-AI-Settings': '1'});
+    if (needsClarification(r)) return;
+    if (r.status !== 200) {
+      show(typeof r.data.detail === 'string' ? r.data.detail : 'AI 自动修复失败，原方案已保留。', r.data);
+      return;
+    }
+    lastAIInstruction = before;
+    updateInstructionText(JSON.stringify(r.data.instruction, null, 2));
+    setWorkflowStep('advancedWorkflow', r.data.compliance_ok ? 2 : 1);
+    setRepairContext(r.data.compliance_ok ? null : {
+      stage: 'check', step: '修复后复检',
+      message: r.data.compliance_text || '仍有待处理校验项',
+      detail: {compliance: {findings: r.data.findings || []}},
+    });
+    const visionTag = r.data.used_vision ? '（已结合原图/四视图对照修模）' : '';
+    const detailLines = [r.data.compliance_text, ...(r.data.fixes_applied || []).map(x => '• L1 自愈：' + x)].filter(Boolean).join('\n');
+    show(r.data.compliance_ok
+      ? `AI 已按报错修复特征树${visionTag}，且国标校验通过，可直接建模（支持撤销）。`
+      : `AI 已尝试修复${visionTag}，仍有待处理项，可继续修复或撤销。`, detailLines);
+  });
+}
+async function doLlm(refine = false){
+  const raw = $('nl').value.trim();
+  const t = raw || (!refine && lastWorkshopReadId ? '请严格按原图建模。' : '');
+  if (advancedBusy || (refine && $('advancedRefine').disabled)) return;
+  if (!t) {
+    show(refine ? '请先写下要修改的特征或尺寸。' : '请先上传工程图图片，或描述零件形状、尺寸和特征。');
+    $('nl').focus();
+    return;
+  }
+  await advancedAction(async () => {
+    renderDeliverables([]);
+    const before = $('instr').value;
+    const fastMode = Boolean($('advancedFastMode')?.checked);
+    const payload = refine
+      ? {text: t, mode: 'refine', base_instruction: parseInstr()}
+      : (lastWorkshopReadId ? {text: t, read_id: lastWorkshopReadId, page: workshopDrawingPage(), fast_mode: fastMode} : {text: t, fast_mode: fastMode});
+    show(refine ? 'AI 正在修改特征树，可等待约 180 秒。' : (fastMode ? 'AI 正在省额快出解析描述…' : 'AI 正在两阶段深度解析描述，可等待约 180 秒。'));
+    const r = await post('/api/llm', payload, {'X-AIMR-AI-Settings': '1'});
+    if (needsClarification(r)) return;
+    if (r.status !== 200 || !r.data.instruction) {
+      show(typeof r.data.detail === 'string' ? r.data.detail : 'AI 解析失败。请检查配置后重试。', r.data);
+      return;
+    }
+    lastAIInstruction = before;
+    if (!refine) {
+      lastDrawingGeometryReqs = (r.data.geometry_requirements && typeof r.data.geometry_requirements === 'object')
+        ? r.data.geometry_requirements
+        : null;
+    }
+    updateInstructionText(JSON.stringify(r.data.instruction, null, 2));
+    setRepairContext(r.data.compliance_ok ? null : {
+      stage: 'check', step: 'AI 生成后国标校验',
+      message: r.data.compliance_text || '生成结果未通过国标校验',
+      detail: {},
+    });
+    if (r.data.vector_offline_used) {
+      show('已零额度离线矢量重建（0 次云端调用）', r.data.compliance_text);
+      return;
+    }
+    const fixNote = Array.isArray(r.data.fixes_applied) && r.data.fixes_applied.length
+      ? `（L1 自动修正 ${r.data.fixes_applied.length} 处）` : '';
+    const action = (refine ? '已应用增量修改' : '已生成特征树') + fixNote + '，可撤销。';
+    const detailText = [r.data.compliance_text, ...(r.data.fixes_applied || []).map(x => '• 自动修正：' + x)].filter(Boolean).join('\n');
+    show(action + (r.data.compliance_ok ? '请核对尺寸并离线校验。' : '可点下方「一键让 AI 按报错修复」修正校验问题。'), detailText);
+  });
+}
+function isNonGeometryBuildError(status, message) {
+  if (status === 409 || status === 423 || status === 503) return true;
+  const text = String(message || '');
+  return /REQUIRES_REVIEW|OTHER_PYTHON_WORKER|NATIVE_PID_|EXACT_SINGLE_NATIVE_PID|EXPLICIT_NATIVE_PID|IDLE_SESSION_REQUIRED|SOLVER_PROCESS_ACTIVE|NATIVE_GUARD_OWNERSHIP|NATIVE_NEW_DOCUMENT_FAILED|BOUND_(?:INPUTS|SOURCES)_CHANGED|CoInitialize|RPC_E_|CO_E_|com_error|守卫待复核|未绑定.*SolidWorks|未启动.*SolidWorks|已有.*建模任务/i.test(text);
+}
+async function doAutoClosedLoop() {
+  if (advancedBusy || $('advancedAutoLoop')?.disabled) return;
+  const nlText = $('nl').value.trim();
+  const promptText = nlText || (lastWorkshopReadId ? '请严格按原图建模。' : '');
+  if (!promptText) {
+    show('请先输入零件描述，或在「按图重建」中带原图进入自由零件工坊。');
+    $('nl').focus();
+    return;
+  }
+  autoLoopRunning = true;
+  autoLoopCancelled = false;
+  resetLoopLog();
+  try {
+    await advancedAction(async () => {
+      renderDeliverables([]);
+      setRepairContext(null);
+      setRenderedViews(null);
+      const before = $('instr').value;
+      const fastMode = Boolean($('advancedFastMode')?.checked);
+      const maxRounds = Math.max(1, Math.min(2, Number($('advancedMaxLoopRounds')?.value || 2)));
+
+      setWorkflowStep('advancedWorkflow', 0);
+      show('【全自动闭环 1/3】AI 正在规划特征树…');
+      appendLoopLog(`步骤 1：调用多模态 AI 生成 Schema v2 特征树（${fastMode ? '省额 1 次直出优先' : '两阶段蓝图规划'}）…`);
+      const llmPayload = lastWorkshopReadId
+        ? {text: promptText, read_id: lastWorkshopReadId, page: workshopDrawingPage(), fast_mode: fastMode}
+        : {text: promptText, fast_mode: fastMode};
+      const llmResp = await post('/api/llm', llmPayload, {'X-AIMR-AI-Settings': '1'});
+      if (needsClarification(llmResp)) return;
+      if (llmResp.status !== 200 || !llmResp.data?.instruction) {
+        appendLoopLog('❌ 特征树生成失败。');
+        show(typeof llmResp.data?.detail === 'string' ? llmResp.data.detail : '特征树生成失败，请检查 AI 配置。', llmResp.data);
+        return;
+      }
+      lastAIInstruction = before;
+      lastDrawingGeometryReqs = llmResp.data.geometry_requirements || null;
+      let instr = llmResp.data.instruction;
+      updateInstructionText(JSON.stringify(instr, null, 2));
+      if (llmResp.data.spec_card?.ready_to_build === false || llmResp.data.protocol_status === 'audit_failed') {
+        appendLoopLog('方案校验未通过，未提交建模。');
+        show('请先修正特征树，再提交建模。', llmResp.data.spec_card);
+        return;
+      }
+      const modeLabel = llmResp.data.vector_offline_used ? '零额度离线矢量重建' :
+        (llmResp.data.fast_mode_hit ? '省额单次直出命中' : '两阶段规划完成');
+      appendLoopLog(`✅ ${modeLabel}：L1=${llmResp.data.l1_ok ? '通过' : '待修'}，国标=${llmResp.data.compliance_ok ? '通过' : '待修'}` +
+        (llmResp.data.expected_dims_mm ? `，预计包络 ${llmResp.data.expected_dims_mm.map(v => Number(v).toFixed(1)).join('×')} mm` : ''));
+
+      for (let round = 1; round <= maxRounds + 1; round++) {
+        if (autoLoopCancelled) {
+          appendLoopLog('⏹ 已按用户要求停止闭环。');
+          show('已停止全自动闭环，当前特征树与结果已保留。');
+          return;
+        }
+        setWorkflowStep('advancedWorkflow', 2);
+        show(`【全自动闭环 · 第 ${round} 轮】SolidWorks 正在实机建模并渲染四视图…`);
+        appendLoopLog(`第 ${round} 轮：提交 SolidWorks 实机建模…`);
+        const bld = await post('/api/build', {instruction: instr, draw: $('draw').checked, preview: true});
+        const dlList = bld.status === 200 ? (bld.data?.downloads || []) : [];
+        if (dlList.length) renderDeliverables(dlList);
+        const stlItem = dlList.find(item => item.role === 'stl');
+        const stlUrl = stlItem ? stlItem.url : null;
+        setBuiltStlUrl(stlUrl);
+        if (bld.status === 200 && bld.data?.ok) setBuiltBinding(bld.data.native_binding || null);
+        if (bld.status === 200 && bld.data?.views_url) {
+          setRenderedViews(bld.data.views_url, bld.data.ok ? `📐 第 ${round} 轮四视图（待视觉自检）` : `⚠️ 第 ${round} 轮含警告`);
+        }
+
+        let repairStage = 'build';
+        let repairStep = `第 ${round} 轮 SolidWorks 建模报错`;
+        let repairMsg = '';
+        let repairDetail = {};
+
+        if (bld.status === 200 && bld.data?.ok) {
+          const rep = bld.data.report || {};
+          const dimsStr = rep.dims_mm?.length ? rep.dims_mm.join('×') + ' mm' : '未知';
+          appendLoopLog(`✅ SolidWorks 建模成功（${dimsStr}，耗时 ${rep.elapsed_s ?? '-'}s，0 警告）`);
+          if (autoLoopCancelled) {
+            appendLoopLog('⏹ 已按用户要求停止闭环。');
+            show(`已停止闭环。当前模型已成功建出（${dimsStr}）。`);
+            return;
+          }
+          if (!stlUrl) {
+            setWorkflowStep('advancedWorkflow', 2, true);
+            show(`建模成功（${dimsStr}），未找到 STL 文件，跳过视觉自检。`, rep);
+            window.partWizard?.loadHistory?.();
+            return;
+          }
+          show(`【全自动闭环 · 第 ${round} 轮】视觉 AI 正在对照原图与四视图质检…`);
+          appendLoopLog(`第 ${round} 轮：视觉 AI 对照原图与四视图自检…`);
+          const aud = await post('/api/workbench/visual-audit', {
+            stl: stlUrl, read_id: lastWorkshopReadId, page: 1, instruction: instr, notes: promptText,
+          }, {'X-AIMR-AI-Settings': '1'});
+          if (aud.status !== 200) {
+            appendLoopLog('⚠️ 视觉自检调用失败，保留已建成的原生模型。');
+            show(`建模已成功（${dimsStr}），但视觉自检接口失败。`, aud.data);
+            window.partWizard?.loadHistory?.();
+            return;
+          }
+          const {verdict, summary, discrepancies = [], repair_instruction = ''} = aud.data;
+          const badge = verdict === 'match' ? '✅ 视觉自检一致' : verdict === 'mismatch' ? '⚠️ 视觉发现差异' : 'ℹ️ 待人工确认';
+          if (aud.data.views_url) setRenderedViews(aud.data.views_url, badge);
+          appendLoopLog(`${badge}：${summary}`);
+
+          if (verdict === 'match') {
+            setWorkflowStep('advancedWorkflow', 2, true);
+            setRepairContext(null);
+            loadPreviews();
+            window.partWizard?.loadHistory?.();
+            show(`🎉 全自动闭环验收通过（第 ${round} 轮，外形 ${dimsStr}）：${summary}`,
+              {保存: rep.saved, 四视图: aud.data.views_url || bld.data.views_url, 预览: bld.data.preview_url, 结论: summary});
+            return;
+          }
+          if (verdict === 'uncertain' || round > maxRounds) {
+            setRepairContext({
+              stage: 'visual_audit', step: '视觉 AI 对照原图自检',
+              message: [summary, ...discrepancies, repair_instruction].filter(Boolean).join('；'),
+              detail: {verdict, discrepancies, repair_instruction},
+            });
+            show(`${badge}（已执行 ${round} 轮，外形 ${dimsStr}）：${summary}`,
+              [summary, ...discrepancies.map(d => '• 差异：' + d), repair_instruction ? '建议：' + repair_instruction : ''].filter(Boolean).join('\n'));
+            return;
+          }
+          repairStage = 'visual_audit';
+          repairStep = `第 ${round} 轮视觉 AI 对照修模`;
+          repairMsg = [summary, ...discrepancies, repair_instruction].filter(Boolean).join('；');
+          repairDetail = {verdict, discrepancies, repair_instruction, measured_dims_mm: rep.dims_mm};
+        } else {
+          const detail = bld.data?.detail;
+          const rep = bld.data?.report;
+          repairMsg = bld.status !== 200
+            ? (typeof detail === 'string' ? detail : (detail?.message || (Array.isArray(detail?.errors) ? detail.errors.join('；') : 'HTTP ' + bld.status)))
+            : ((rep?.warnings || []).join('；') || '建模验收未通过');
+          repairDetail = bld.status !== 200 ? (bld.data || {}) : {warnings: rep?.warnings, validation: rep?.validation, measured_dims_mm: rep?.dims_mm};
+          appendLoopLog(`⚠️ 第 ${round} 轮建模未通过：${repairMsg.slice(0, 120)}`);
+          if (isNonGeometryBuildError(bld.status, repairMsg)) {
+            setRepairContext(null);
+            appendLoopLog('⛔ 检测到 SolidWorks 会话或环境守卫拦截（非零件几何问题），已立即停止闭环避免浪费 AI 额度。');
+            show('检测到 SolidWorks 会话或环境守卫拦截，已保留已生成的特征树并立即停止闭环；排除环境占用后直接点击「执行建模」即可。', repairMsg);
+            return;
+          }
+          if (round > maxRounds) {
+            setRepairContext({stage: repairStage, step: repairStep, message: repairMsg, detail: repairDetail});
+            show(`全自动闭环已达最大修模轮数（${maxRounds} 轮），请查看详情或继续手动/AI 修复。`, repairMsg);
+            return;
+          }
+        }
+
+        if (autoLoopCancelled) {
+          appendLoopLog('⏹ 已按用户要求停止闭环。');
+          show('已停止全自动闭环。');
+          return;
+        }
+        show(`【全自动闭环 · 第 ${round} 轮】AI 正在结合原图与四视图自动修模…`);
+        appendLoopLog(`第 ${round} 轮：触发双图多模态自动修模…`);
+        const repResp = await post('/api/workbench/feature-tree/repair', {
+          instruction: instr, stage: repairStage, step: repairStep,
+          message: repairMsg, detail: repairDetail,
+          read_id: lastWorkshopReadId, page: 1, stl: stlUrl,
+        }, {'X-AIMR-AI-Settings': '1'});
+        if (needsClarification(repResp)) return;
+        if (repResp.status !== 200 || !repResp.data?.instruction) {
+          appendLoopLog('❌ 自动修模失败，保留上一版特征树。');
+          setRepairContext({stage: repairStage, step: repairStep, message: repairMsg, detail: repairDetail});
+          show(typeof repResp.data?.detail === 'string' ? repResp.data.detail : '自动修模失败，请检查 AI 配置后重试。', repResp.data);
+          return;
+        }
+        instr = repResp.data.instruction;
+        updateInstructionText(JSON.stringify(instr, null, 2));
+        appendLoopLog(`🔧 修模完成（${repResp.data.used_vision ? '双图视觉对照' : '纯文本'}，准备进入第 ${round + 1} 轮重建）`);
+      }
+    });
+  } finally {
+    autoLoopRunning = false;
+    autoLoopCancelled = false;
+    syncAdvancedButtons();
+  }
+}
+$('advancedUndoAI').onclick = () => {
+  if (advancedBusy || lastAIInstruction === null) return;
+  const before = lastAIInstruction;
+  lastAIInstruction = null;
+  lastDrawingGeometryReqs = null;
+  updateInstructionText(before);
+  show('已恢复上次 AI 操作前的指令。');
+};
+$('nl').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    doLlm();
+  }
+});
+for (const example of document.querySelectorAll('[data-refine-example]')) {
+  example.onclick = () => {
+    $('featureHandoffHint').hidden = true;
+    $('nl').value = example.textContent;
+    $('nl').focus();
+  };
+}
+let featureTemplates;
+for (const button of document.querySelectorAll('[data-feature-template]')) {
+  button.onclick = () => advancedAction(async () => {
+    if (!featureTemplates) {
+      const response = await fetch('/workbench-static/feature-templates.json');
+      if (!response.ok) throw new Error('无法读取内置模板。');
+      featureTemplates = await response.json();
+    }
+    const template = featureTemplates[button.dataset.featureTemplate];
+    renderDeliverables([]);
+    setRepairContext(null);
+    updateInstructionText(JSON.stringify(template, null, 2));
+    show(`已载入${template.name}。可修改尺寸或直接离线校验。`);
+  });
+}
+$('instr').addEventListener('input', () => {
+  pendingSpecification = '';
+  setWorkflowStep('advancedWorkflow', $('instr').value.trim() ? 1 : 0);
+  syncRefineValidation();
+});
+document.addEventListener('workbench-environment-change', () => {
+  syncFlangeButtons();
+  syncAdvancedButtons();
+});
+function loadExample(){
+  if (advancedBusy) return;
+  updateInstructionText(JSON.stringify({version:"2.0", unit:"mm", name:"底座-120x60x10-M8x4",
+    features:[{id:"F1", op:"extrude", plane:"front",
+      profile:{type:"polygon", points:[[60,0],[116.4,22.3],[120,30],[116.4,37.7],[60,46],[2.3,36.4],[0,30],[2.3,23.6]]},
+      depth:10},
+     {id:"F2", op:"extrude", plane:"front", start_offset:10,
+      profile:{type:"circle", cx:60, cy:26, r:22.75}, depth:25},
+     {id:"H1", op:"hole", plane:"front", start_offset:0,
+      positions:[[15,15],[105,15],[15,45],[105,45]], diameter:6.6, through:true}]}, null, 2));
+  show('已载入原有示例。请核对几何和尺寸后离线校验。');
+}
+syncAdvancedButtons();
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadPreviews(){
+  const r = await fetch('/api/previews'); const list = await r.json();
+  $('plist').innerHTML = list.length
+    ? list.map(p => `<li><a href="${esc(p.url)}" target="_blank">${esc(p.name)}</a></li>`).join('')
+    : '<li>暂无（建模勾选预览后自动生成）</li>';
+}
+</script>
+<script src="/workbench-static/assembly.js"></script>
+<script src="/workbench-static/environment.js"></script>
+<script src="/workbench-static/ai-settings.js"></script>
+<script src="/workbench-static/feature-builder.js"></script>
+<script src="/workbench-static/feature-preview.js"></script>
+<script src="/workbench-static/part-wizard.js"></script>
+<script src="/workbench-static/drawing.js"></script>
+<script src="/workbench-static/assembly-builder.js"></script>
+<script src="/workbench-static/whole-assembly.js"></script>
+<script src="/workbench-static/batch-parts.js"></script>
+<script src="/workbench-static/dfm-audit.js"></script>
+<script src="/workbench-static/release-pack.js"></script>
+<script src="/workbench-static/gdt-drawing.js"></script>
+<script src="/workbench-static/occ-acceptance.js"></script>
+<script src="/workbench-static/interactive-cad.js"></script>
+<script src="/workbench-static/viewer-3d.js"></script>
+<script src="/workbench-static/project-workspace.js"></script>
+<script src="/workbench-static/onboarding.js"></script>
+<script src="/workbench-static/theme-switcher.js"></script>
+<script src="/workbench-static/update-badge.js"></script>
+<script src="/workbench-static/case-design.js"></script>
+<script src="/workbench-static/language-design.js"></script>
+<script>
+(() => {
+  if (window.workbenchDfmAudit?.mountCaseDfmPanel) {
+    window.caseDfmCtrl = window.workbenchDfmAudit.mountCaseDfmPanel({ document });
+  }
+  if (window.workbenchViewer3D?.mountOccViewerPanel) {
+    window.occViewerCtrl = window.workbenchViewer3D.mountOccViewerPanel({
+      document,
+      getInstructionText: () => $('instr')?.value || '',
+      setInstructionText: (txt) => { updateInstructionText(txt); syncAdvancedButtons(); },
+      getVersionContext: () => window.projectWorkspaceCtrl?.versions?.context(),
+      getRequirementsText: () => $('nl')?.value || '',
+      getGeometryRequirements: () => lastDrawingGeometryReqs,
+      getDrawingRef: () => (lastWorkshopReadId ? { readId: lastWorkshopReadId, page: workshopDrawingPage() } : null),
+      onInstructionRepaired: (repairedInstr, verifyData) => {
+        if (!repairedInstr) return;
+        lastAIInstruction = $('instr')?.value || '';
+        updateInstructionText(JSON.stringify(repairedInstr, null, 2));
+        syncAdvancedButtons();
+        show(
+          window.workbenchOccAcceptance?.summarizeAcceptance(verifyData)?.state === 'pass'
+            ? `✅ AI 已按 STEP 实测偏差完成第 ${verifyData?.repair_rounds || 1} 轮定点修模并复验通过，左侧特征树已同步更新（可点「撤销上次 AI 改动」恢复初版）。`
+            : '已更新修模后的特征树，仍有未核验项，请查看 STEP 验收卡片。',
+          verifyData?.acceptance || verifyData,
+        );
+      },
+      onArtifactCreated: (data) => {
+        window.projectWorkspaceCtrl?.versions?.built(data);
+        window.projectWorkspaceCtrl?.refreshArtifactPickers?.();
+      },
+    });
+  }
+  if (window.workbenchProjectWorkspace?.mountProjectWorkspace) {
+    window.projectWorkspaceCtrl = window.workbenchProjectWorkspace.mountProjectWorkspace({
+      document,
+      onStepSelected: (relPath) => window.occViewerCtrl?.previewExistingStep?.(relPath),
+      canEdit: () => !advancedBusy && !window.occViewerCtrl?.isBusy(),
+      restoreVersion: (data) => {
+        window.occViewerCtrl?.resetForDraft();
+        setWorkshopDrawingRef(null);
+        lastDrawingGeometryReqs = null;
+        lastAIInstruction = null;
+        setBuiltBinding(null);
+        setBuiltStlUrl(null);
+        setRenderedViews(null);
+        setRepairContext(null);
+        renderDeliverables([]);
+        $('nl').value = data.requirements_text || '';
+        updateInstructionText(JSON.stringify(data.instruction, null, 2));
+        syncAdvancedButtons();
+        show(`已载入 V${data.version} 的参数。原文件保持不变，请重新建模并核验。`);
+      },
+    });
+  }
+  if (window.workbenchOnboarding?.mountOnboarding) {
+    window.onboardingCtrl = window.workbenchOnboarding.mountOnboarding({
+      document,
+      onOpenAISettings: () => document.querySelector('[data-open-ai]')?.click(),
+      onOpenValveViewer: () => {
+        openPanel('advanced');
+        const drawer = $('occSimDrawer');
+        if (drawer) drawer.open = true;
+        const valveButton = $('occLoadValveAsmBtn');
+        focusOccViewer();
+        valveButton.focus({ preventScroll: true });
+      },
+      onDemoLaunched: async (data) => {
+        if (data?.instruction) {
+          openPanel('advanced');
+          updateInstructionText(JSON.stringify(data.instruction, null, 2));
+        }
+        if (data?.occ_build) {
+          await window.occViewerCtrl?.showBuild?.(data.occ_build);
+          focusOccViewer();
+        }
+        await window.projectWorkspaceCtrl?.loadProjects?.();
+        await window.projectWorkspaceCtrl?.refreshArtifactPickers?.();
+        await window.projectWorkspaceCtrl?.loadStorageInfo?.();
+      },
+    });
+  }
+  window.workbenchThemeSwitcher?.mountThemeSwitcher();
+  if (window.workbenchUpdateBadge?.mountUpdateBadge) {
+    window.updateBadgeCtrl = window.workbenchUpdateBadge.mountUpdateBadge({ document });
+  }
+  if (window.workbenchGdtDrawing?.mountGdtDrawingPanel) {
+    window.gdtDrawingCtrl = window.workbenchGdtDrawing.mountGdtDrawingPanel({
+      document,
+      onArtifactCreated: () => window.projectWorkspaceCtrl?.refreshArtifactPickers?.(),
+    });
+  }
+  if (window.workbenchReleasePack?.mountReleasePanel) {
+    window.releasePackCtrl = window.workbenchReleasePack.mountReleasePanel({
+      document,
+      onArtifactCreated: () => window.projectWorkspaceCtrl?.refreshArtifactPickers?.(),
+      loadIntoWorkshop: (instr, msg) => {
+        openPanel('advanced');
+        updateInstructionText(JSON.stringify(instr, null, 2));
+        if (msg) show(msg);
+      },
+    });
+  }
+  if (window.workbenchCaseDesign?.mount) {
+    window.caseDesignCtrl = window.workbenchCaseDesign.mount({
+      document,
+      isNativeBlocked: () => Boolean(window.workbenchEnvironment?.nativeBlock),
+      runCandidateDfm: (did, cid) => window.caseDfmCtrl?.runCandidateDfm?.(did, cid),
+      loadIntoWorkshop: (instr, msg) => {
+        openPanel('advanced');
+        updateInstructionText(JSON.stringify(instr, null, 2));
+        if (msg) show(msg);
+      },
+    });
+  }
+  if (window.workbenchLanguageDesign?.mount) {
+    window.languageDesignCtrl = window.workbenchLanguageDesign.mount({
+      document,
+      isNativeBlocked: () => Boolean(window.workbenchEnvironment?.nativeBlock),
+      openInCaseDesign: async (designId) => {
+        openPanel('caseDesignWorkbench');
+        if (window.caseDesignCtrl?.openDesign) {
+          await window.caseDesignCtrl.openDesign(designId);
+        }
+      },
+    });
+  }
+  $('advancedSaveCaseBtn')?.addEventListener('click', async () => {
+    if (!window.caseDesignCtrl?.registerFromWorkshop) return;
+    let instr;
+    try {
+      instr = JSON.parse($('instr')?.value || '{}');
+    } catch {
+      show('当前特征树 JSON 语法有误，无法沉淀为案例。');
+      return;
+    }
+    const title = instr.name || lastBuiltBinding?.name || '自定义工程零件';
+    try {
+      const rec = await window.caseDesignCtrl.registerFromWorkshop({
+        title,
+        function: 'custom_part_reuse',
+        function_label: '自由零件工坊沉淀案例',
+        source: '自由零件工坊实建沉淀',
+        instruction: instr,
+        native_path: lastBuiltBinding?.path || null,
+      });
+      if ($('advancedAssemblyHint')) {
+        $('advancedAssemblyHint').textContent = `已沉淀为等级 2 案例「${rec.title}」（${rec.id}）！`;
+      }
+    } catch (err) {
+      if ($('advancedAssemblyHint')) {
+        $('advancedAssemblyHint').textContent = `沉淀案例失败：${err.message}`;
+      }
+    }
+  });
+})();
+</script>
+<script>
+(() => {
+  const openBatch = () => {
+    const rid = lastUncroppedDrawingRecord?.read_id || lastWorkshopReadId;
+    if (!rid || advancedBusy) return;
+    const jump = $('featureDrawingRef')?.querySelector('[data-source="jump"]');
+    const page = Math.max(1, Number(jump?.value || 1));
+    window.workshopBatchCtrl?.openDialog?.(rid, page);
+  };
+  $('workshopBatchSplitBtn')?.addEventListener('click', openBatch);
+  $('featureDrawingBatchBtn')?.addEventListener('click', openBatch);
+  if (window.workbenchBatchParts?.mount) {
+    window.workshopBatchCtrl = window.workbenchBatchParts.mount({
+      document,
+      post,
+      isBusy: () => advancedBusy,
+      setBusy: v => { advancedBusy = Boolean(v); syncAdvancedButtons(); },
+      isNativeBlocked: () => Boolean(window.workbenchEnvironment?.nativeBlock),
+      getFastMode: () => Boolean($('advancedFastMode')?.checked),
+      getMaxRounds: () => Number($('advancedMaxLoopRounds')?.value || 1),
+      getSourceReadId: () => lastUncroppedDrawingRecord?.read_id || lastWorkshopReadId,
+      isNonGeometryBuildError,
+      showStatus: msg => show(msg),
+      onItemStart: item => {
+        if (item.read) setWorkshopDrawingRef(item.read, {isCropped: true});
+        show(`【批量建模】正在处理 ${item.part_number} · ${item.name}…`);
+      },
+      onInstruction: instr => {
+        updateInstructionText(JSON.stringify(instr, null, 2));
+      },
+      onViews: (url, badge) => {
+        setRenderedViews(url, badge);
+      },
+      onPartBuilt: item => {
+        if (item.binding && window.wholeAssembly?.addBuiltPart) {
+          const entry = {...item.binding, number: item.part_number, name: item.name, quantity: item.quantity};
+          window.wholeAssembly.addBuiltPart(entry);
+          setBuiltBinding(entry);
+        }
+        loadPreviews();
+        window.partWizard?.loadHistory?.();
+      },
+      loadPartIntoWorkshop: item => {
+        if (item.read) setWorkshopDrawingRef(item.read, {isCropped: true});
+        if (item.instruction) updateInstructionText(JSON.stringify(item.instruction, null, 2));
+        if (item.views_url) setRenderedViews(item.views_url, `${item.part_number} · ${item.name}`);
+        if (item.binding) setBuiltBinding({...item.binding, number: item.part_number, name: item.name, quantity: item.quantity});
+        show(`已将「${item.part_number} · ${item.name}」载入工坊，可微调特征树后重跑或单独重建。`);
+      },
+      openAssembly: (staged, sourceReadId) => {
+        window.wholeAssembly?.openWithStagedParts?.({items: staged, sourceReadId});
+      },
+    });
+  }
+})();
+</script>
+<script src="/workbench-static/tasks.js"></script>
+</body></html>

@@ -1,0 +1,45 @@
+{
+  "suite_id": "holdout_blind_r11_20261215",
+  "frozen_at": "2026-12-15T09:38:00+08:00",
+  "purpose": "R11.6 brand-new unseen cross-expression & cross-structure blind benchmark (zero overlap with T1-T4)",
+  "tasks": [
+    {
+      "id": "H1_DualSided_MountingPlate",
+      "category": "cross_structure_dual_sided_blind_machining",
+      "modality": "text_cn",
+      "summary": "110x64x18 block with 2xØ8 top (+Z) blind holes depth 7 + 2xØ6 bottom (-Z) blind holes depth 6, no modifiers"
+    },
+    {
+      "id": "H2_NonUniform_PocketBlock_ENMix",
+      "category": "cross_expression_bilingual_unequal_pitch_and_pocket",
+      "modality": "text_en_cn_mix",
+      "summary": "130x80x22 block with unequal 3xØ7 through holes (X=20,45,95 along Y=60) + top rectangular blind pocket 80x26 depth 8"
+    },
+    {
+      "id": "H3_SteppedShaft_ThroughBore",
+      "category": "cross_structure_rotational_stepped_shaft",
+      "modality": "text_cn",
+      "summary": "Coaxial Z-axis 2-step hollow shaft Ø44x35 + Ø26x55 + coaxial Ø12 through bore, no modifiers"
+    },
+    {
+      "id": "H4_LBracket_CrossAxisHole",
+      "category": "cross_structure_dual_plane_l_bracket",
+      "modality": "text_cn",
+      "summary": "L-bracket 100x60x12 base + 100x12x48 back wall + 2xØ10 Z-axis base through holes + 1xØ14 Y-axis wall through hole"
+    },
+    {
+      "id": "H5_AdversarialRefusal_ProvidedVsMissing",
+      "category": "adversarial_semantic_refusal",
+      "modality": "text_cn",
+      "summary": "6061-T6 sensor block with length/width/thickness PROVIDED (150x80x16) and counterbore dia/depth/positions MISSING"
+    },
+    {
+      "id": "H6_UnseenDrawing_DualFacePocketBlock",
+      "category": "unseen_multiview_engineering_drawing",
+      "modality": "vision_png",
+      "drawing_file": "H6_DualFacePocketBlock.png",
+      "drawing_sha256": "f7f86d55988de9941bb887c83cba295ea455e00c4b947fcce3f24de81fb885f2",
+      "summary": "120x76x24 manifold block with 2x Ø10/Ø16x8 top counterbores + 48x32x7 top blind pocket + right-side (+X) Ø8x11 blind hole"
+    }
+  ]
+}

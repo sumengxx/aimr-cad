@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "scope": "benchmark",
+  "accepted": false,
+  "hypothesis": "Three-mesh node-to-node benchmark on finite-area clamps; retain original auditor and independent grid diagnostics, verify matching interface coordinates at every mesh.",
+  "parts_from": "output/m3_bolt_probe/clamp_geometry/1142bab6641f",
+  "contact_option": 2,
+  "coupling": 1,
+  "boundary_variant": "outer_ring",
+  "skip_pre_save": false,
+  "mesh_sizes_mm": [
+    1.8,
+    1.2,
+    0.9
+  ],
+  "cases": [
+    {
+      "id": "node_node",
+      "ux": 1e-05,
+      "mu": 0.3,
+      "preload": 1000.0,
+      "contact_option": 0
+    }
+  ],
+  "policy": {
+    "preload_relative": 0.02,
+    "force_balance_N": 0.1,
+    "moment_balance_Nm": 0.001,
+    "load_path_N": 1.0,
+    "zero_shear_N": 2.0,
+    "penetration_m": 2e-08,
+    "drive_error_m": 1e-10,
+    "large_drive_m": 1e-06,
+    "minimum_slip_fraction": 0.5,
+    "jacobian_max": 10.0,
+    "convergence_relative": 0.02,
+    "convergence_force_abs_N": 2.0,
+    "solid_stress_limit_Pa": 125000000.0,
+    "bolt_stress_limit_Pa": 400000000.0
+  },
+  "limits": [
+    "New controlled boundary recipe, not a repair of old customer geometry.",
+    "Peak stress remains a convergence gate.",
+    "Saved connector readback remains unverified until independent evidence succeeds."
+  ],
+  "global_contact_type": 1,
+  "compute_free_body": true
+}

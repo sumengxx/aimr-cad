@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "id": "slider7_audited_known_case_task_contract_v3",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "GS7_slider",
+      "role": "reference",
+      "requirements_file": "output/reconstruction/practice_20261028/gripper_slider7_trial_1/requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_SLIDER7_COMPLETE",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                0,
+                -10
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    60,
+                    -10
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    60,
+                    10
+                  ],
+                  "center": [
+                    60,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    10
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    -10
+                  ],
+                  "center": [
+                    0,
+                    0
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "depth": 20
+          },
+          {
+            "id": "SLOT_L",
+            "op": "cut",
+            "on": "BODY.front",
+            "profile": {
+              "type": "rect",
+              "x": -10,
+              "y": 7.5,
+              "w": 25,
+              "h": 5
+            },
+            "through_all": true
+          },
+          {
+            "id": "SLOT_R",
+            "op": "cut",
+            "on": "BODY.front",
+            "profile": {
+              "type": "rect",
+              "x": 45,
+              "y": 7.5,
+              "w": 25,
+              "h": 5
+            },
+            "through_all": true
+          },
+          {
+            "id": "COUNTERBORE",
+            "op": "cut",
+            "on": "BODY.front",
+            "profile": {
+              "type": "circle",
+              "cx": 30,
+              "cy": 10,
+              "r": 9
+            },
+            "depth": 2
+          },
+          {
+            "id": "END_HOLES",
+            "op": "hole",
+            "on": "BODY.top",
+            "diameter": 8,
+            "positions": [
+              [
+                0,
+                0
+              ],
+              [
+                60,
+                0
+              ]
+            ],
+            "depth": 20,
+            "through": true
+          },
+          {
+            "id": "CROSS_HOLE",
+            "op": "hole",
+            "on": "BODY.back",
+            "diameter": 10,
+            "positions": [
+              [
+                30,
+                10
+              ]
+            ],
+            "depth": 20,
+            "through": true
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/slider7_audit.json",
+      "task_requirements_file": "requirements/task_contracts/slider7_known_audit_migration.json"
+    }
+  ]
+}

@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Cross-Agent Installer & Environment Doctor for AIMR Mechanical CAD Plugin (`aimr-cad`).
+
+Zero third-party dependencies (Python 3.10+ stdlib only). Supports:
+  - Antigravity : ~/.gemini/config/plugins/aimr-cad/ (plugin.json + mcp_config.json + skills + rules + logo)
+  - Codex       : ~/.codex/skills/cad-* + ready-to-paste ~/.codex/config.toml MCP block
+  - Claude Code : project .mcp.json + plugin/marketplace instructions
+  - Cursor      : .cursor/mcp.json + .cursor/rules/aimr-cad.mdc
+  - Print-only  : JSON + TOML snippets with resolved local paths
+
+Safety guarantees:
+  - Never modifies Antigravity's ~/.gemini/config/config.json or any secrets/.env file.
+  - Never writes personal paths back into the AIMR source repository.
+  - Supports --dry-run and --dest for isolated testing and CI verification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PLUGIN_SRC = REPO_ROOT / "plugin"
+CLAUDE_PLUGIN_SRC = REPO_ROOT / ".claude-plugin"
+MCP_SERVER_SCRIPT = REPO_ROOT / "tools" / "mcp_server.py"
+
+VALID_PROFILES = ("full", "open", "solidworks")
+PROFILE_SERVER_NAMES = {
+    "full": "aimr-cad-plugin",
+    "open": "ai-modeling-robot",
+    "solidworks": "aimr-solidworks-agent",
+}
+
+CORE_MODULES = (
+    ("pydantic", "Schema & contract validation"),
+    ("jsonschema", "JSON Schema validation"),
+    ("PIL", "Drawing zoom-crop & image inspection (Pillow)"),
+    ("fitz", "Vector & raster PDF drawing reader (PyMuPDF)"),
+    ("numpy", "Geometry & numerical kernel"),
+    ("matplotlib", "GB/T A3 vector PDF drawings & plots"),
+    ("gmsh", "OpenCASCADE 3D B-rep CAD & C3D10 meshing"),
+    ("scipy", "3D C3D10 FEA, GCS kinematics & SIMP topology"),
+)
+
+
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _detect_solidworks_pids() -> list[int]:
+    if os.name != "nt":
+        return []
+    ps = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    if not ps.is_file():
+        return []
+    cmd = [
+        str(ps),
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "ConvertTo-Json -Compress -InputObject @(Get-Process -Name SLDWORKS -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            return []
+        data = json.loads(raw)
+        if isinstance(data, int):
+            return [data]
+        if isinstance(data, list):
+            return [int(x) for x in data if isinstance(x, (int, str)) and str(x).isdigit()]
+    except Exception:
+        return []
+    return []
+
+
+def build_mcp_server_entry(
+    *,
+    profile: str = "full",
+    python_exe: str | None = None,
+    workspace_dir: str | None = None,
+    resolved: bool = True,
+) -> tuple[str, dict[str, Any]]:
+    if profile not in VALID_PROFILES:
+        raise ValueError(f"Unsupported profile: {profile!r} (choose from {VALID_PROFILES})")
+    server_name = PROFILE_SERVER_NAMES[profile]
+    cmd = str(Path(python_exe).resolve()) if (python_exe and resolved) else (sys.executable if resolved else "python")
+    script = str(MCP_SERVER_SCRIPT.resolve()) if resolved else "<AIMR_ROOT>/tools/mcp_server.py"
+    args = ["-B", "-X", "utf8", script, "--profile", profile]
+    env: dict[str, str] = {"PYTHONUTF8": "1", "AIMR_OFFLINE": "1"}
+    if workspace_dir:
+        ws = str(Path(workspace_dir).expanduser().resolve())
+        args.extend(["--workspace-dir", ws])
+        env["AIMR_USER_WORKSPACE"] = ws
+    entry = {"command": cmd, "args": args, "env": env}
+    return server_name, entry
+
+
+def format_codex_toml(server_name: str, entry: dict[str, Any]) -> str:
+    def _toml_str(val: str) -> str:
+        return json.dumps(str(val), ensure_ascii=False)
+
+    args_toml = ", ".join(_toml_str(a) for a in entry["args"])
+    lines = [
+        f'[mcp_servers."{server_name}"]',
+        f'command = {_toml_str(entry["command"])}',
+        f"args = [{args_toml}]",
+        "",
+        f'[mcp_servers."{server_name}".env]',
+    ]
+    for k, v in entry.get("env", {}).items():
+        lines.append(f"{k} = {_toml_str(v)}")
+    return "\n".join(lines) + "\n"
+
+
+def run_doctor() -> dict[str, Any]:
+    bundle_checks = {
+        "plugin_json": (PLUGIN_SRC / "plugin.json").is_file(),
+        "mcp_config_json": (PLUGIN_SRC / "mcp_config.json").is_file(),
+        "rules_agents_md": (PLUGIN_SRC / "rules" / "AGENTS.md").is_file(),
+        "logo_png": (PLUGIN_SRC / "assets" / "logo.png").is_file(),
+        "claude_plugin_json": (CLAUDE_PLUGIN_SRC / "plugin.json").is_file(),
+        "mcp_server_py": MCP_SERVER_SCRIPT.is_file(),
+    }
+    skills_dir = PLUGIN_SRC / "skills"
+    skills = sorted(p.parent.name for p in skills_dir.glob("*/SKILL.md")) if skills_dir.is_dir() else []
+
+    modules = {name: _has_module(name) for name, _ in CORE_MODULES}
+    missing_core = [name for name, ok in modules.items() if not ok]
+    has_win32com = _has_module("win32com") if os.name == "nt" else False
+    pywin32_source = "site-packages" if has_win32com else "missing"
+    if os.name == "nt" and not has_win32com:
+        local_pywin32 = REPO_ROOT / "output" / "p1_runtime" / "pywin32"
+        if (local_pywin32 / "win32com").is_dir() or (local_pywin32 / "win32").is_dir():
+            has_win32com = True
+            pywin32_source = "output/p1_runtime/pywin32"
+    sw_pids = _detect_solidworks_pids()
+
+    ready_open = all(bundle_checks.values()) and len(skills) >= 3 and not missing_core
+    ready_solidworks = (os.name == "nt") and has_win32com and modules.get("PIL", False)
+    recommended_profile = "full" if (ready_open and ready_solidworks) else ("open" if ready_open else "solidworks")
+
+    return {
+        "ok": all(bundle_checks.values()) and len(skills) >= 3,
+        "platform": platform.system(),
+        "python_version": platform.python_version(),
+        "python_executable": sys.executable,
+        "repo_root": str(REPO_ROOT),
+        "bundle_checks": bundle_checks,
+        "skills": skills,
+        "modules": modules,
+        "missing_core_modules": missing_core,
+        "solidworks_com_ready": ready_solidworks,
+        "pywin32_source": pywin32_source,
+        "solidworks_live_pids": sw_pids,
+        "ready_open_profile": ready_open,
+        "recommended_profile": recommended_profile,
+    }
+
+
+def _copy_tree_files(src_dir: Path, dst_dir: Path, *, dry_run: bool) -> list[str]:
+    copied: list[str] = []
+    for item in sorted(src_dir.rglob("*")):
+        if item.is_dir():
+            continue
+        rel = item.relative_to(src_dir)
+        target = dst_dir / rel
+        copied.append(str(target))
+        if not dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, target)
+    return copied
+
+
+def _write_json_file(path: Path, payload: dict[str, Any], *, dry_run: bool) -> str:
+    if not dry_run:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return str(path)
+
+
+def _merge_mcp_json(path: Path, server_name: str, entry: dict[str, Any], *, dry_run: bool) -> str:
+    existing: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+    if not isinstance(existing, dict):
+        existing = {}
+    servers = existing.get("mcpServers")
+    if not isinstance(servers, dict):
+        servers = {}
+    servers[server_name] = entry
+    existing["mcpServers"] = servers
+    return _write_json_file(path, existing, dry_run=dry_run)
+
+
+def install_antigravity(
+    *,
+    profile: str,
+    python_exe: str | None,
+    workspace_dir: str | None,
+    dest: Path | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    target_root = (dest or (Path.home() / ".gemini" / "config" / "plugins" / "aimr-cad")).expanduser().resolve()
+    server_name, entry = build_mcp_server_entry(
+        profile=profile, python_exe=python_exe, workspace_dir=workspace_dir, resolved=True
+    )
+    actions: list[str] = []
+    for sub in ("plugin.json", "README.md", "assets", "rules", "skills"):
+        src = PLUGIN_SRC / sub
+        dst = target_root / sub
+        if src.is_file():
+            actions.append(str(dst))
+            if not dry_run:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+        elif src.is_dir():
+            actions.extend(_copy_tree_files(src, dst, dry_run=dry_run))
+    mcp_path = _write_json_file(target_root / "mcp_config.json", {"mcpServers": {server_name: entry}}, dry_run=dry_run)
+    actions.append(mcp_path)
+    return {
+        "target": "antigravity",
+        "dry_run": dry_run,
+        "install_dir": str(target_root),
+        "server_name": server_name,
+        "profile": profile,
+        "files_written": actions,
+        "note": "Restart or reload Antigravity Customizations to activate [aimr-cad](customization://aimr-cad). Does not modify ~/.gemini/config/config.json.",
+    }
+
+
+def install_codex(
+    *,
+    profile: str,
+    python_exe: str | None,
+    workspace_dir: str | None,
+    dest: Path | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    skills_root = (dest or (Path.home() / ".codex" / "skills")).expanduser().resolve()
+    server_name, entry = build_mcp_server_entry(
+        profile=profile, python_exe=python_exe, workspace_dir=workspace_dir, resolved=True
+    )
+    actions: list[str] = []
+    for skill_dir in sorted((PLUGIN_SRC / "skills").iterdir()):
+        if skill_dir.is_dir() and (skill_dir / "SKILL.md").is_file():
+            actions.extend(_copy_tree_files(skill_dir, skills_root / skill_dir.name, dry_run=dry_run))
+    toml_snippet = format_codex_toml(server_name, entry)
+    snippet_path = skills_root / "aimr-cad-mcp-snippet.toml"
+    if not dry_run:
+        snippet_path.parent.mkdir(parents=True, exist_ok=True)
+        snippet_path.write_text(toml_snippet, encoding="utf-8")
+    actions.append(str(snippet_path))
+    return {
+        "target": "codex",
+        "dry_run": dry_run,
+        "skills_dir": str(skills_root),
+        "server_name": server_name,
+        "profile": profile,
+        "files_written": actions,
+        "codex_config_toml_snippet": toml_snippet,
+        "note": "Skills copied to Codex skills directory. Append the TOML snippet to ~/.codex/config.toml to register the MCP server.",
+    }
+
+
+def install_claude(
+    *,
+    profile: str,
+    python_exe: str | None,
+    workspace_dir: str | None,
+    dest: Path | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    project_dir = (dest or Path(workspace_dir or Path.cwd())).expanduser().resolve()
+    server_name, entry = build_mcp_server_entry(
+        profile=profile, python_exe=python_exe, workspace_dir=workspace_dir or str(project_dir), resolved=True
+    )
+    mcp_path = _merge_mcp_json(project_dir / ".mcp.json", server_name, entry, dry_run=dry_run)
+    return {
+        "target": "claude",
+        "dry_run": dry_run,
+        "project_dir": str(project_dir),
+        "server_name": server_name,
+        "profile": profile,
+        "files_written": [mcp_path],
+        "note": "Merged MCP server into project .mcp.json. You can also load this repository directly via .claude-plugin/plugin.json.",
+    }
+
+
+def install_cursor(
+    *,
+    profile: str,
+    python_exe: str | None,
+    workspace_dir: str | None,
+    dest: Path | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    project_dir = (dest or Path(workspace_dir or Path.cwd())).expanduser().resolve()
+    server_name, entry = build_mcp_server_entry(
+        profile=profile, python_exe=python_exe, workspace_dir=workspace_dir or str(project_dir), resolved=True
+    )
+    actions: list[str] = []
+    actions.append(_merge_mcp_json(project_dir / ".cursor" / "mcp.json", server_name, entry, dry_run=dry_run))
+    rules_src = (PLUGIN_SRC / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+    mdc_body = (
+        "---\n"
+        "description: AIMR Mechanical CAD Engineering Rules (anti-guessing, independent B-rep verification, editable mates)\n"
+        "alwaysApply: true\n"
+        "---\n\n"
+        + rules_src
+    )
+    mdc_path = project_dir / ".cursor" / "rules" / "aimr-cad.mdc"
+    if not dry_run:
+        mdc_path.parent.mkdir(parents=True, exist_ok=True)
+        mdc_path.write_text(mdc_body, encoding="utf-8")
+    actions.append(str(mdc_path))
+    return {
+        "target": "cursor",
+        "dry_run": dry_run,
+        "project_dir": str(project_dir),
+        "server_name": server_name,
+        "profile": profile,
+        "files_written": actions,
+        "note": "Installed Cursor .cursor/mcp.json and .cursor/rules/aimr-cad.mdc.",
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Install and verify the AIMR Mechanical CAD Agent Plugin (`aimr-cad`).")
+    parser.add_argument(
+        "--target",
+        choices=("antigravity", "codex", "claude", "cursor", "print"),
+        default="print",
+        help="Target AI agent host (default: print resolved snippets without writing).",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=VALID_PROFILES,
+        default="full",
+        help="MCP profile: full (OpenCASCADE + SolidWorks), open (cross-platform zero-COM), solidworks (minimal SW).",
+    )
+    parser.add_argument("--workspace-dir", default=None, help="Optional user CAD workspace directory authorized for MCP tools.")
+    parser.add_argument("--python-exe", default=None, help="Optional explicit Python interpreter path for MCP launch.")
+    parser.add_argument("--dest", default=None, help="Optional override install destination directory.")
+    parser.add_argument("--dry-run", action="store_true", help="Preview files to write without touching disk.")
+    parser.add_argument("--check", action="store_true", help="Run environment & plugin bundle doctor only.")
+    parser.add_argument("--json", action="store_true", help="Output structured JSON.")
+    args = parser.parse_args(argv)
+
+    if args.check:
+        report = run_doctor()
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print("=== AIMR Mechanical CAD Agent Plugin Doctor ===")
+            print(f"Platform / Python : {report['platform']} / Python {report['python_version']}")
+            print(f"Bundle integrity  : {'OK' if report['ok'] else 'INCOMPLETE'} ({len(report['skills'])} skills: {', '.join(report['skills'])})")
+            print(f"OpenCASCADE stack : {'READY' if report['ready_open_profile'] else 'MISSING ' + ', '.join(report['missing_core_modules'])}")
+            print(f"SolidWorks COM    : {'READY' if report['solidworks_com_ready'] else 'NOT CONFIGURED'} (live PIDs: {report['solidworks_live_pids']})")
+            print(f"Recommended mode  : --profile {report['recommended_profile']}")
+        return 0 if report["ok"] else 1
+
+    dest_path = Path(args.dest) if args.dest else None
+    if args.target == "print":
+        server_name, entry = build_mcp_server_entry(
+            profile=args.profile, python_exe=args.python_exe, workspace_dir=args.workspace_dir, resolved=True
+        )
+        payload = {
+            "target": "print",
+            "profile": args.profile,
+            "server_name": server_name,
+            "mcp_json": {"mcpServers": {server_name: entry}},
+            "codex_toml": format_codex_toml(server_name, entry),
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    handlers = {
+        "antigravity": install_antigravity,
+        "codex": install_codex,
+        "claude": install_claude,
+        "cursor": install_cursor,
+    }
+    res = handlers[args.target](
+        profile=args.profile,
+        python_exe=args.python_exe,
+        workspace_dir=args.workspace_dir,
+        dest=dest_path,
+        dry_run=bool(args.dry_run),
+    )
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

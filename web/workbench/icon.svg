@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="50%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bg)" stroke="#64748b" stroke-width="3"/>
+  <!-- Left Half: Machined Spur Gear + Bearing Bore -->
+  <path d="M64 26 L58 26 L56 34 A30 30 0 0 0 46 38 L39 34 L34 39 L38 46 A30 30 0 0 0 34 56 L26 58 L26 70 L34 72 A30 30 0 0 0 38 82 L34 89 L39 94 L46 90 A30 30 0 0 0 56 94 L58 102 L64 102 L64 81 A17 17 0 0 1 64 47 Z" fill="url(#metal)" stroke="#475569" stroke-width="1.5"/>
+  <!-- Right Half: Isometric 3D CAD B-rep Wireframe & AI Nodes -->
+  <g fill="none" stroke="url(#neon)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="64,26 98,45 98,83 64,102"/>
+    <polyline points="64,26 81,54 98,45"/>
+    <polyline points="64,102 81,74 98,83"/>
+    <line x1="81" y1="54" x2="81" y2="74"/>
+    <line x1="64" y1="64" x2="98" y2="45" stroke-opacity="0.55" stroke-width="1.6"/>
+    <line x1="64" y1="64" x2="98" y2="83" stroke-opacity="0.55" stroke-width="1.6"/>
+  </g>
+  <g fill="#34d399">
+    <circle cx="98" cy="45" r="3.2"/>
+    <circle cx="98" cy="83" r="3.2" fill="#38bdf8"/>
+    <circle cx="81" cy="54" r="2.8"/>
+    <circle cx="81" cy="74" r="2.8" fill="#38bdf8"/>
+  </g>
+</svg>

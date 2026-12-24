@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "m2_sleeve_overload",
+  "scope": "benchmark",
+  "units": "SI",
+  "source": "M2明确的合成验证输入；不是用户材料或实际工况",
+  "material": {
+    "id": "synthetic_linear_E200GPa_nu0",
+    "model": "linear_elastic_isotropic",
+    "confirmed": true,
+    "source": "M1 明确的合成验证输入，不是客户材料、设计限值或实际工况",
+    "E_Pa": 200000000000.0,
+    "nu": 0.0,
+    "yield_Pa": 250000000.0,
+    "density_kg_m3": 7800.0
+  },
+  "cases": [
+    {
+      "id": "axial",
+      "source": "M1 明确的合成验证输入，不是客户材料、设计限值或实际工况",
+      "confirmed": true,
+      "analysis": "linear_static",
+      "force_N": [
+        0.0,
+        0.0,
+        -6000.0
+      ],
+      "fixed_target": "end_a",
+      "load_target": "end_b",
+      "limits": {
+        "source": "M1 明确的合成验证输入，不是客户材料、设计限值或实际工况",
+        "max_von_mises_Pa": 20000000.0,
+        "max_displacement_m": 0.0001,
+        "min_yield_factor": 2.0
+      }
+    },
+    {
+      "id": "transverse",
+      "source": "M1 明确的合成验证输入，不是客户材料、设计限值或实际工况",
+      "confirmed": true,
+      "analysis": "linear_static",
+      "force_N": [
+        0.0,
+        10.0,
+        0.0
+      ],
+      "fixed_target": "end_a",
+      "load_target": "end_b",
+      "limits": {
+        "source": "M1 明确的合成验证输入，不是客户材料、设计限值或实际工况",
+        "max_von_mises_Pa": 20000000.0,
+        "max_displacement_m": 0.0001,
+        "min_yield_factor": 2.0
+      }
+    }
+  ],
+  "policy": {
+    "source": "M1数值回归验收策略：反力1%、相邻末两档结果2%、Jacobian<=10，非制造标准",
+    "force_balance_relative": 0.01,
+    "convergence_relative": 0.02,
+    "max_jacobian_ratio": 10.0,
+    "min_mesh_levels": 3
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "version": "1.0", "unit": "mm", "name": "盖板-80x60x6-M8x2",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 80, "h": 60 },
+    "holes": [
+      { "spec": "M8", "pos": [15, 15] }, { "spec": "M8", "pos": [65, 45] }
+    ],
+    "feature": "boss_extrude", "depth": 6
+  },
+  "drawing": { "material": "Q235", "designer": "AI" }
+}

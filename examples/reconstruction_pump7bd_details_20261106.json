@@ -1,0 +1,941 @@
+{
+  "schema_version": 2,
+  "id": "pump7bd_details_20261106",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "PUMP7BD_A",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/pump7bd_details_20261106/requirements.json",
+      "drawing_audit_file": "requirements/reconstruction/pump7bd_details_20261106/audit.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "PUMP7BD_DETAILS_REVIEW",
+        "review_reasons": [
+          "FinalR2/C1 blends,full source parameter linkage and drawing pending"
+        ],
+        "features": [
+          {
+            "id": "FLANGE",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 74
+            },
+            "depth": 8
+          },
+          {
+            "id": "BOLT_HOLES",
+            "op": "hole",
+            "on": "FLANGE.top",
+            "diameter": 11,
+            "positions": [
+              [
+                -38.96073145655812,
+                50.77461377863905
+              ],
+              [
+                38.96073145655812,
+                50.77461377863905
+              ],
+              [
+                -38.96073145655812,
+                -50.77461377863905
+              ],
+              [
+                38.96073145655812,
+                -50.77461377863905
+              ]
+            ],
+            "depth": 8,
+            "through": true
+          },
+          {
+            "id": "UPPER_EXIT",
+            "op": "hole",
+            "on": "FLANGE.top",
+            "diameter": 14,
+            "positions": [
+              [
+                0,
+                24
+              ]
+            ],
+            "depth": 8,
+            "through": true
+          },
+          {
+            "id": "LOWER_EXIT",
+            "op": "hole",
+            "on": "FLANGE.top",
+            "diameter": 26,
+            "positions": [
+              [
+                0,
+                -24
+              ]
+            ],
+            "depth": 8,
+            "through": true
+          },
+          {
+            "id": "RIM_OUTER",
+            "op": "extrude",
+            "on": "FLANGE.top",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 50
+            },
+            "depth": 7,
+            "after": [
+              "LOWER_EXIT"
+            ]
+          },
+          {
+            "id": "RIM_POCKET",
+            "op": "cut",
+            "on": "RIM_OUTER.top",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 43
+            },
+            "depth": 7,
+            "through": false,
+            "after": [
+              "RIM_OUTER"
+            ]
+          },
+          {
+            "id": "UPPER_HUB",
+            "op": "extrude",
+            "on": "FLANGE.top",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 24,
+              "r": 13
+            },
+            "depth": 13,
+            "after": [
+              "RIM_POCKET"
+            ]
+          },
+          {
+            "id": "LOWER_HUB",
+            "op": "extrude",
+            "on": "FLANGE.top",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": -24,
+              "r": 20
+            },
+            "depth": 22,
+            "after": [
+              "UPPER_HUB"
+            ]
+          },
+          {
+            "id": "UPPER_PORT_EXT",
+            "op": "hole",
+            "on": "UPPER_HUB.top",
+            "diameter": 14,
+            "positions": [
+              [
+                0,
+                24
+              ]
+            ],
+            "depth": 21,
+            "through": true,
+            "after": [
+              "LOWER_HUB"
+            ]
+          },
+          {
+            "id": "LOWER_PORT_EXT",
+            "op": "hole",
+            "on": "LOWER_HUB.top",
+            "diameter": 26,
+            "positions": [
+              [
+                0,
+                -24
+              ]
+            ],
+            "depth": 30,
+            "through": true,
+            "after": [
+              "UPPER_PORT_EXT"
+            ]
+          },
+          {
+            "id": "MAIN_CAPSULE",
+            "op": "extrude",
+            "after": [
+              "LOWER_PORT_EXT"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "path",
+              "start": [
+                -33,
+                -24
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    -33,
+                    24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    33,
+                    24
+                  ],
+                  "center": [
+                    0,
+                    24
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    33,
+                    -24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -33,
+                    -24
+                  ],
+                  "center": [
+                    0,
+                    -24
+                  ],
+                  "clockwise": true
+                }
+              ]
+            },
+            "depth": 40,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_LIP",
+            "op": "extrude",
+            "after": [
+              "MAIN_CAPSULE"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "path",
+              "start": [
+                -44,
+                -24
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    -44,
+                    24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    44,
+                    24
+                  ],
+                  "center": [
+                    0,
+                    24
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    44,
+                    -24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -44,
+                    -24
+                  ],
+                  "center": [
+                    0,
+                    -24
+                  ],
+                  "clockwise": true
+                }
+              ]
+            },
+            "depth": 8,
+            "junction": "butt"
+          },
+          {
+            "id": "MIDDLE_WEB",
+            "op": "extrude",
+            "after": [
+              "FRONT_LIP"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "path",
+              "start": [
+                -44,
+                -24
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    -44,
+                    24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -43.171170936169894,
+                    32.5
+                  ],
+                  "center": [
+                    0,
+                    24
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    43.171170936169894,
+                    32.5
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    44,
+                    24
+                  ],
+                  "center": [
+                    0,
+                    24
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    44,
+                    -24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    43.171170936169894,
+                    -32.5
+                  ],
+                  "center": [
+                    0,
+                    -24
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -43.171170936169894,
+                    -32.5
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -44,
+                    -24
+                  ],
+                  "center": [
+                    0,
+                    -24
+                  ],
+                  "clockwise": true
+                }
+              ]
+            },
+            "depth": 40,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_1",
+            "op": "extrude",
+            "after": [
+              "MIDDLE_WEB"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 0.0,
+              "cy": 59.0,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_2",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_1"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": -24.74873734152916,
+              "cy": 48.748737341529164,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_3",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_2"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": -34.0,
+              "cy": 30.0,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_4",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_3"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 34.0,
+              "cy": 30.0,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_5",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_4"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": -34.0,
+              "cy": -30.0,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_6",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_5"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 34.0,
+              "cy": -30.0,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_7",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_6"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 24.74873734152916,
+              "cy": -48.748737341529164,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "FRONT_BOSS_8",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_7"
+            ],
+            "plane": "front",
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 0.0,
+              "cy": -59.0,
+              "r": 9
+            },
+            "depth": 21,
+            "junction": "butt"
+          },
+          {
+            "id": "SIDE_FLANGES",
+            "op": "extrude",
+            "after": [
+              "FRONT_BOSS_8"
+            ],
+            "plane": "right",
+            "start_offset": -51,
+            "profile": {
+              "type": "path",
+              "start": [
+                34.96662954709576,
+                10.0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    26.651835354264783,
+                    22.444444444444443
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    13.348164645735215,
+                    22.444444444444443
+                  ],
+                  "center": [
+                    20,
+                    18
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    5.033370452904235,
+                    10.0
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    5.033370452904235,
+                    -10.0
+                  ],
+                  "center": [
+                    20,
+                    0
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    13.348164645735215,
+                    -22.444444444444443
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    26.651835354264783,
+                    -22.444444444444443
+                  ],
+                  "center": [
+                    20,
+                    -18
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    34.96662954709576,
+                    -10.0
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    34.96662954709576,
+                    10.0
+                  ],
+                  "center": [
+                    20,
+                    0
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "depth": 102,
+            "junction": "butt"
+          },
+          {
+            "id": "REAR_RIB",
+            "op": "extrude",
+            "after": [
+              "SIDE_FLANGES"
+            ],
+            "plane": "front",
+            "start_offset": 8,
+            "profile": {
+              "type": "rect",
+              "x": -4,
+              "y": -24,
+              "w": 8,
+              "h": 48
+            },
+            "depth": 7,
+            "junction": "butt"
+          },
+          {
+            "id": "UPPER_BORE",
+            "op": "cut",
+            "after": [
+              "REAR_RIB"
+            ],
+            "plane": "front",
+            "from_plane": true,
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 24,
+              "r": 27
+            },
+            "depth": 40,
+            "through": false,
+            "reverse": true
+          },
+          {
+            "id": "LOWER_BORE",
+            "op": "cut",
+            "after": [
+              "UPPER_BORE"
+            ],
+            "plane": "front",
+            "from_plane": true,
+            "start_offset": -40,
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": -24,
+              "r": 27
+            },
+            "depth": 40,
+            "through": false,
+            "reverse": true
+          },
+          {
+            "id": "CROSS_POCKET",
+            "op": "cut",
+            "after": [
+              "LOWER_BORE"
+            ],
+            "plane": "front",
+            "from_plane": true,
+            "start_offset": -40,
+            "profile": {
+              "type": "rect",
+              "x": -33,
+              "y": -11,
+              "w": 66,
+              "h": 22
+            },
+            "depth": 38,
+            "through": false,
+            "reverse": true
+          },
+          {
+            "id": "SIDE_PORT",
+            "op": "cut",
+            "after": [
+              "CROSS_POCKET"
+            ],
+            "plane": "right",
+            "from_plane": true,
+            "start_offset": 51,
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": -20,
+              "r": 7
+            },
+            "depth": null,
+            "through": true,
+            "reverse": false
+          },
+          {
+            "id": "RESTORE_UPPER_EXIT",
+            "op": "cut",
+            "after": [
+              "SIDE_PORT"
+            ],
+            "plane": "front",
+            "from_plane": true,
+            "start_offset": 30,
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 24,
+              "r": 7
+            },
+            "depth": null,
+            "through": true,
+            "reverse": false
+          },
+          {
+            "id": "RESTORE_LOWER_EXIT",
+            "op": "cut",
+            "after": [
+              "RESTORE_UPPER_EXIT"
+            ],
+            "plane": "front",
+            "from_plane": true,
+            "start_offset": 30,
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": -24,
+              "r": 13
+            },
+            "depth": null,
+            "through": true,
+            "reverse": false
+          },
+          {
+            "id": "FRONT_TAPS",
+            "op": "hole",
+            "after": [
+              "RESTORE_LOWER_EXIT"
+            ],
+            "type": "threaded",
+            "on": "FRONT_LIP.bottom",
+            "spec": "M8",
+            "tap_drill": 6.8,
+            "nominal_diameter": 8,
+            "pitch": 1.25,
+            "positions": [
+              [
+                0,
+                59
+              ],
+              [
+                -24.74873734152916,
+                48.748737341529164
+              ],
+              [
+                34,
+                30
+              ],
+              [
+                34,
+                -30
+              ],
+              [
+                24.74873734152916,
+                -48.748737341529164
+              ],
+              [
+                0,
+                -59
+              ]
+            ],
+            "depth": 16,
+            "through": false,
+            "thread_diameter": 8,
+            "thread_depth": 14,
+            "thread_standard": 4,
+            "thread_callout": "M8-6H"
+          },
+          {
+            "id": "DOWELS",
+            "op": "hole",
+            "after": [
+              "FRONT_TAPS"
+            ],
+            "type": "simple",
+            "on": "FRONT_LIP.bottom",
+            "diameter": 6,
+            "positions": [
+              [
+                -34,
+                30
+              ],
+              [
+                -34,
+                -30
+              ]
+            ],
+            "depth": 16,
+            "through": false
+          },
+          {
+            "id": "SIDE_TAPS_R",
+            "op": "hole",
+            "after": [
+              "DOWELS"
+            ],
+            "type": "threaded",
+            "on": "SIDE_FLANGES.right",
+            "spec": "M8",
+            "tap_drill": 6.8,
+            "nominal_diameter": 8,
+            "pitch": 1.25,
+            "positions": [
+              [
+                -18,
+                -20
+              ],
+              [
+                18,
+                -20
+              ]
+            ],
+            "depth": 16,
+            "through": false,
+            "thread_diameter": 8,
+            "thread_depth": 14,
+            "thread_standard": 4,
+            "thread_callout": "M8-6H"
+          },
+          {
+            "id": "SIDE_TAPS_L",
+            "op": "hole",
+            "after": [
+              "SIDE_TAPS_R"
+            ],
+            "type": "threaded",
+            "on": "SIDE_FLANGES.left",
+            "spec": "M8",
+            "tap_drill": 6.8,
+            "nominal_diameter": 8,
+            "pitch": 1.25,
+            "positions": [
+              [
+                -18,
+                -20
+              ],
+              [
+                18,
+                -20
+              ]
+            ],
+            "depth": 16,
+            "through": false,
+            "thread_diameter": 8,
+            "thread_depth": 14,
+            "thread_standard": 4,
+            "thread_callout": "M8-6H"
+          },
+          {
+            "id": "DETAIL_CONE",
+            "op": "cut_revolve",
+            "after": [
+              "SIDE_TAPS_L"
+            ],
+            "plane": "right",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  -2.886751345948129,
+                  0
+                ]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "verification_checks": [
+              "DETAIL_SECTIONS",
+              "VOLUME"
+            ]
+          },
+          {
+            "id": "DETAIL_DRILL",
+            "op": "cut",
+            "after": [
+              "DETAIL_CONE"
+            ],
+            "plane": "front",
+            "tilt_axis": "x",
+            "tilt_angle": 30,
+            "reverse": true,
+            "through": true,
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": -2.0566243270259355,
+              "r": 1.5
+            },
+            "verification_checks": [
+              "DETAIL_SECTIONS",
+              "DETAIL3",
+              "VOLUME"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

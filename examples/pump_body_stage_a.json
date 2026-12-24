@@ -1,0 +1,113 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "泵体-阶段A-底板与中央凸台",
+  "features": [
+    {
+      "id": "F1",
+      "op": "extrude",
+      "plane": "front",
+      "start_offset": 0,
+      "profile": {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 60
+      },
+      "depth": 10,
+      "merge": false
+    },
+    {
+      "id": "F2",
+      "op": "extrude",
+      "plane": "front",
+      "start_offset": 10,
+      "profile": {
+        "type": "rect",
+        "x": 26,
+        "y": 5,
+        "w": 68,
+        "h": 50
+      },
+      "depth": 15,
+      "merge": true
+    },
+    {
+      "id": "H1",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 10,
+      "diameter": 20,
+      "positions": [
+        [
+          20,
+          30
+        ],
+        [
+          100,
+          30
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "H1b",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 25,
+      "diameter": 20,
+      "positions": [
+        [
+          82,
+          42
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "H2",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 25,
+      "diameter": 10,
+      "positions": [
+        [
+          32,
+          12
+        ],
+        [
+          88,
+          12
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "C1",
+      "op": "cut",
+      "plane": "front",
+      "start_offset": 25,
+      "profile": {
+        "type": "circle",
+        "cx": 60,
+        "cy": 30,
+        "r": 13
+      },
+      "through": false,
+      "depth": 10
+    },
+    {
+      "id": "R1",
+      "op": "fillet",
+      "target": "F1.vertical_corners",
+      "radius": 2
+    }
+  ],
+  "drawing": {
+    "paper": "A4",
+    "material": "HT150",
+    "designer": "AI",
+    "drawing_no": "PUMP-A"
+  }
+}

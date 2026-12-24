@@ -1,0 +1,153 @@
+[
+  {
+    "id": "R3H1_TBlockCounterbore",
+    "title": "倒 T 型带沉头孔与侧向通孔支座",
+    "kind": "drawing_build",
+    "image": "tests/fixtures/drawing_blind_r3_holdout_20261213/R3H1_TBlockCounterbore.png",
+    "image_sha256": "64f638cf632b62f4d7844ebfbf6790ccfe2515062674c2302199044e3128f166",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。",
+    "solid": {
+      "boxes": [
+        [
+          0,
+          0,
+          0,
+          120,
+          70,
+          16
+        ],
+        [
+          0,
+          22,
+          16,
+          120,
+          26,
+          26
+        ]
+      ],
+      "bores": [
+        [
+          20,
+          10,
+          11,
+          10,
+          16.5
+        ],
+        [
+          20,
+          10,
+          6.6,
+          -0.5,
+          16.5
+        ],
+        [
+          100,
+          10,
+          11,
+          10,
+          16.5
+        ],
+        [
+          100,
+          10,
+          6.6,
+          -0.5,
+          16.5
+        ],
+        [
+          20,
+          60,
+          11,
+          10,
+          16.5
+        ],
+        [
+          20,
+          60,
+          6.6,
+          -0.5,
+          16.5
+        ],
+        [
+          100,
+          60,
+          11,
+          10,
+          16.5
+        ],
+        [
+          100,
+          60,
+          6.6,
+          -0.5,
+          16.5
+        ]
+      ],
+      "axis_bores": [
+        {
+          "axis": "y",
+          "x": 35,
+          "y": 21.5,
+          "z": 30,
+          "diameter": 10,
+          "length": 27
+        },
+        {
+          "axis": "y",
+          "x": 85,
+          "y": 21.5,
+          "z": 30,
+          "diameter": 10,
+          "length": 27
+        }
+      ]
+    }
+  },
+  {
+    "id": "R3H2_SteppedKeyShaft",
+    "title": "右轴段带顶部平键槽的两段阶梯轴",
+    "kind": "drawing_build",
+    "image": "tests/fixtures/drawing_blind_r3_holdout_20261213/R3H2_SteppedKeyShaft.png",
+    "image_sha256": "fa018107f8582b8c965ffa03ab3f79ab97f4f3cb49a269762c098132c6ae0330",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。",
+    "solid": {
+      "axis_cylinders": [
+        {
+          "axis": "x",
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "diameter": 36,
+          "length": 45
+        },
+        {
+          "axis": "x",
+          "x": 45,
+          "y": 0,
+          "z": 0,
+          "diameter": 24,
+          "length": 55
+        }
+      ],
+      "box_cuts": [
+        [
+          52,
+          -3,
+          8.5,
+          40,
+          6,
+          8
+        ]
+      ]
+    }
+  },
+  {
+    "id": "R3H3_ConflictFlange",
+    "title": "阶梯法兰盘（审图测试件·总高 40 vs 15+20=35）",
+    "kind": "drawing_clarify",
+    "topic": "矛盾|冲突|不一致|40|35|总高|底盘|上台|确认|核对",
+    "image": "tests/fixtures/drawing_blind_r3_holdout_20261213/R3H3_ConflictFlange.png",
+    "image_sha256": "b40e51f6d39c03f5d9b4079ad1fd6e2110afd7a5c2a5d531ebd444033d872fae",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。"
+  }
+]

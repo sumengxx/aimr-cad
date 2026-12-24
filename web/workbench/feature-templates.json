@@ -1,0 +1,41 @@
+{
+  "round_flange": {
+    "version": "2.0", "unit": "mm", "name": "圆形法兰",
+    "features": [
+      {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 45}, "depth": 12},
+      {"id": "H1", "op": "hole", "type": "simple", "on": "F1.top", "diameter": 22, "positions": [[0, 0]], "through": true},
+      {"id": "H2", "op": "hole", "type": "simple", "on": "F1.top", "spec": "M8", "positions": [[32, 0], [0, 32], [-32, 0], [0, -32]], "through": true}
+    ]
+  },
+  "boss_plate": {
+    "version": "2.0", "unit": "mm", "name": "带凸台底板",
+    "features": [
+      {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 60}, "depth": 10},
+      {"id": "F2", "op": "extrude", "on": "F1.top", "profile": {"type": "rect", "x": 32, "y": 13, "w": 56, "h": 34}, "depth": 14},
+      {"id": "H1", "op": "hole", "type": "simple", "on": "F1.top", "spec": "M6", "positions": [[15, 15], [105, 15], [15, 45], [105, 45]], "through": true}
+    ]
+  },
+  "l_bracket": {
+    "version": "2.0", "unit": "mm", "name": "L 型安装支架",
+    "features": [
+      {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 72, "h": 60}, "depth": 8},
+      {"id": "F2", "op": "extrude", "on": "F1.top", "profile": {"type": "rect", "x": 0, "y": 0, "w": 72, "h": 8}, "depth": 36},
+      {"id": "H1", "op": "hole", "type": "simple", "on": "F1.top", "spec": "M8", "positions": [[18, 44], [54, 44]], "through": true}
+    ]
+  },
+  "stepped_shaft": {
+    "version": "2.0", "unit": "mm", "name": "三段阶梯轴",
+    "features": [
+      {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 18}, "depth": 24},
+      {"id": "F2", "op": "extrude", "on": "F1.top", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 14}, "depth": 32},
+      {"id": "F3", "op": "extrude", "on": "F2.top", "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 10}, "depth": 20}
+    ]
+  },
+  "connector_block": {
+    "version": "2.0", "unit": "mm", "name": "多孔连接块",
+    "features": [
+      {"id": "F1", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0, "y": 0, "w": 96, "h": 48}, "depth": 22},
+      {"id": "H1", "op": "hole", "type": "simple", "on": "F1.top", "spec": "M8", "positions": [[16, 12], [48, 12], [80, 12], [16, 36], [48, 36], [80, 36]], "through": true}
+    ]
+  }
+}

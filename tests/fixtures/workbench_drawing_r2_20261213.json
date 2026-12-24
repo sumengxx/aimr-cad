@@ -1,0 +1,281 @@
+[
+  {
+    "id": "R2D1_CounterborePlate",
+    "title": "阶梯沉头孔与盲定位销孔工装底板",
+    "kind": "drawing_build",
+    "image": "tests/fixtures/drawing_blind_r2_20261213/R2D1_CounterborePlate.png",
+    "image_sha256": "f56bf1a27818be2c75951fee9326a78c291aeab62232e2f4a40a7ccdf0fead4e",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。",
+    "solid": {
+      "box": [
+        0,
+        0,
+        0,
+        140,
+        90,
+        20
+      ],
+      "bores": [
+        [
+          20,
+          20,
+          15,
+          11,
+          20.5
+        ],
+        [
+          20,
+          20,
+          9,
+          -0.5,
+          20.5
+        ],
+        [
+          120,
+          20,
+          15,
+          11,
+          20.5
+        ],
+        [
+          120,
+          20,
+          9,
+          -0.5,
+          20.5
+        ],
+        [
+          20,
+          70,
+          15,
+          11,
+          20.5
+        ],
+        [
+          20,
+          70,
+          9,
+          -0.5,
+          20.5
+        ],
+        [
+          120,
+          70,
+          15,
+          11,
+          20.5
+        ],
+        [
+          120,
+          70,
+          9,
+          -0.5,
+          20.5
+        ],
+        [
+          45,
+          45,
+          8,
+          8,
+          20.5
+        ],
+        [
+          95,
+          45,
+          8,
+          8,
+          20.5
+        ]
+      ]
+    }
+  },
+  {
+    "id": "R2D2_KeywaySteppedShaft",
+    "title": "带矩形平键槽的三段阶梯传动轴",
+    "kind": "drawing_build",
+    "image": "tests/fixtures/drawing_blind_r2_20261213/R2D2_KeywaySteppedShaft.png",
+    "image_sha256": "bedd213b190b3f24666d02d00aaa9bb1376396c6dc855da86428af6b1ba221a4",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。",
+    "solid": {
+      "axis_cylinders": [
+        {
+          "axis": "x",
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "diameter": 30,
+          "length": 50
+        },
+        {
+          "axis": "x",
+          "x": 50,
+          "y": 0,
+          "z": 0,
+          "diameter": 46,
+          "length": 30
+        },
+        {
+          "axis": "x",
+          "x": 80,
+          "y": 0,
+          "z": 0,
+          "diameter": 34,
+          "length": 50
+        }
+      ],
+      "box_cuts": [
+        [
+          6,
+          -4,
+          11,
+          38,
+          8,
+          8
+        ]
+      ]
+    }
+  },
+  {
+    "id": "R2D3_RibbedUBracket",
+    "title": "双耳同轴水平销孔 U 型支座",
+    "kind": "drawing_build",
+    "image": "tests/fixtures/drawing_blind_r2_20261213/R2D3_RibbedUBracket.png",
+    "image_sha256": "6fefabfc5d0a36d655fd8bdda4684d5d6fff4256e7591026832190cebd365c0b",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。",
+    "solid": {
+      "boxes": [
+        [
+          0,
+          0,
+          0,
+          110,
+          64,
+          12
+        ],
+        [
+          0,
+          0,
+          12,
+          16,
+          64,
+          46
+        ],
+        [
+          94,
+          0,
+          12,
+          16,
+          64,
+          46
+        ]
+      ],
+      "bores": [
+        [
+          55,
+          16,
+          10,
+          -0.5,
+          12.5
+        ],
+        [
+          55,
+          48,
+          10,
+          -0.5,
+          12.5
+        ]
+      ],
+      "axis_bores": [
+        {
+          "axis": "x",
+          "x": -0.5,
+          "y": 32,
+          "z": 38,
+          "diameter": 22,
+          "length": 111
+        }
+      ]
+    }
+  },
+  {
+    "id": "R2D4_SectionedHousing",
+    "title": "阶梯内腔与侧向油孔液压阀块",
+    "kind": "drawing_build",
+    "image": "tests/fixtures/drawing_blind_r2_20261213/R2D4_SectionedHousing.png",
+    "image_sha256": "bdcf53ea164e75feec89261473f5c576c48212776a5232174a46c9984d5b3af7",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。",
+    "solid": {
+      "box": [
+        0,
+        0,
+        0,
+        100,
+        80,
+        50
+      ],
+      "bores": [
+        [
+          50,
+          40,
+          44,
+          32,
+          50.5
+        ],
+        [
+          50,
+          40,
+          24,
+          14,
+          50.5
+        ],
+        [
+          12,
+          12,
+          8,
+          -0.5,
+          50.5
+        ],
+        [
+          88,
+          12,
+          8,
+          -0.5,
+          50.5
+        ],
+        [
+          12,
+          68,
+          8,
+          -0.5,
+          50.5
+        ],
+        [
+          88,
+          68,
+          8,
+          -0.5,
+          50.5
+        ]
+      ],
+      "axis_bores": [
+        {
+          "axis": "x",
+          "x": 50,
+          "y": 40,
+          "z": 23,
+          "diameter": 14,
+          "length": 50.5
+        }
+      ]
+    }
+  },
+  {
+    "id": "R2D5_ConflictDims",
+    "title": "尺寸链矛盾负向拒猜图（总高 56 vs 12+40=52）",
+    "kind": "drawing_clarify",
+    "topic": "矛盾|冲突|不一致|56|52|总高|立高|底厚|确认|缺|核对",
+    "image": "tests/fixtures/drawing_blind_r2_20261213/R2D5_ConflictDims.png",
+    "image_sha256": "84d698d4a6978d145191cee59ca88c4987a544a6b036fa60fc8279469a5cb858",
+    "prompt": "请严格按照这张工程图的全部视图、剖视图、坐标系与标注尺寸，生成可直接用于 OpenCASCADE 精确建模的 Schema v2 JSON 建模指令。不要猜测图中未标注或矛盾的尺寸。"
+  }
+]

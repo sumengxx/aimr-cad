@@ -1,0 +1,758 @@
+{
+  "schema_version": 1,
+  "id": "box_cover_known_geometry_v1",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "different_structure_drawing_transfer_known_subset",
+  "items": [
+    {
+      "id": "BC00_full_gate",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/box_cover_full_blocked_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BOX_COVER_KNOWN_GEOMETRY_INCOMPLETE_v1",
+        "review_reasons": [
+          "Top plane, square opening and M3 holes not built: strict2/67 baseline not closed.",
+          "Local0.8/0.2 reference and extent unresolved.",
+          "6thick rib locations known; full joins/allR3 not built.",
+          "Post-to-shell joins and full mounting features omitted.",
+          "Only nominal R35/R40 band regions modeled; connecting profile between them remains omitted/unaccepted.",
+          "K7/axis spacing/shape tolerances and manufacturing acceptance unverified; no FEA."
+        ],
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                23,
+                -50
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    207,
+                    -50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    230,
+                    -27
+                  ],
+                  "center": [
+                    207,
+                    -27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    230,
+                    27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    207,
+                    50
+                  ],
+                  "center": [
+                    207,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    23,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    27
+                  ],
+                  "center": [
+                    23,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    -27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    23,
+                    -50
+                  ],
+                  "center": [
+                    23,
+                    -27
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "start_offset": 0,
+            "depth": 7
+          },
+          {
+            "id": "SHELL_STOCK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                25,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    76.66666666666667,
+                    61.1328244253627
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    123.33333333333333,
+                    69.02093080282886
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    205,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    25,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -26,
+            "depth": 52
+          },
+          {
+            "id": "SMALL_BAND",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                30,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    100,
+                    0
+                  ],
+                  "center": [
+                    65,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    30,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BAND",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                95,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    175,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    95,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "INNER_CAVITY",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "path",
+              "start": [
+                31,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    77.66666666666667,
+                    55.21674464226308
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    124.33333333333333,
+                    63.10485101972924
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    199,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    31,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 20,
+            "depth": 40
+          },
+          {
+            "id": "SMALL_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 20.5
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 31
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "SMALL_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "SMALL_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": -45,
+            "depth": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "BC01_known_geometry",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/housing/box_cover_known_geometry_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "BOX_COVER_KNOWN_GEOMETRY_INCOMPLETE_v1",
+        "review_reasons": [
+          "Top plane, square opening and M3 holes not built: strict2/67 baseline not closed.",
+          "Local0.8/0.2 reference and extent unresolved.",
+          "6thick rib locations known; full joins/allR3 not built.",
+          "Post-to-shell joins and full mounting features omitted.",
+          "Only nominal R35/R40 band regions modeled; connecting profile between them remains omitted/unaccepted.",
+          "K7/axis spacing/shape tolerances and manufacturing acceptance unverified; no FEA."
+        ],
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "path",
+              "start": [
+                23,
+                -50
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    207,
+                    -50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    230,
+                    -27
+                  ],
+                  "center": [
+                    207,
+                    -27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    230,
+                    27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    207,
+                    50
+                  ],
+                  "center": [
+                    207,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    23,
+                    50
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    0,
+                    27
+                  ],
+                  "center": [
+                    23,
+                    27
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    0,
+                    -27
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    23,
+                    -50
+                  ],
+                  "center": [
+                    23,
+                    -27
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "start_offset": 0,
+            "depth": 7
+          },
+          {
+            "id": "SHELL_STOCK",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                25,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    76.66666666666667,
+                    61.1328244253627
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    123.33333333333333,
+                    69.02093080282886
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    205,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    25,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -26,
+            "depth": 52
+          },
+          {
+            "id": "SMALL_BAND",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                30,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    100,
+                    0
+                  ],
+                  "center": [
+                    65,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    30,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BAND",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [
+                95,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    175,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    95,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": -52,
+            "depth": 104
+          },
+          {
+            "id": "INNER_CAVITY",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "path",
+              "start": [
+                31,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "arc",
+                  "to": [
+                    77.66666666666667,
+                    55.21674464226308
+                  ],
+                  "center": [
+                    87,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    124.33333333333333,
+                    63.10485101972924
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    199,
+                    0
+                  ],
+                  "center": [
+                    135,
+                    0
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    31,
+                    0
+                  ]
+                }
+              ]
+            },
+            "start_offset": 20,
+            "depth": 40
+          },
+          {
+            "id": "SMALL_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 20.5
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "LARGE_BORE",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 31
+            },
+            "start_offset": 52,
+            "depth": 104
+          },
+          {
+            "id": "SMALL_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "SMALL_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 65,
+              "cy": 0,
+              "r": 27.5
+            },
+            "start_offset": -45,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_POS",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": 48,
+            "depth": 3
+          },
+          {
+            "id": "LARGE_GROOVE_NEG",
+            "op": "cut",
+            "plane": "front",
+            "from_plane": true,
+            "profile": {
+              "type": "circle",
+              "cx": 135,
+              "cy": 0,
+              "r": 35
+            },
+            "start_offset": -45,
+            "depth": 3
+          }
+        ]
+      }
+    }
+  ]
+}

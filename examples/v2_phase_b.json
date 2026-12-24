@@ -1,0 +1,119 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "PhaseB-沉孔-螺纹-倒角-阵列",
+  "features": [
+    {
+      "id": "F1",
+      "op": "extrude",
+      "plane": "front",
+      "start_offset": 0,
+      "profile": {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 60
+      },
+      "depth": 10,
+      "merge": false
+    },
+    {
+      "id": "F2",
+      "op": "extrude",
+      "on": "F1.top",
+      "profile": {
+        "type": "rect",
+        "x": 35,
+        "y": 5,
+        "w": 50,
+        "h": 50
+      },
+      "depth": 12,
+      "merge": true
+    },
+    {
+      "id": "H1",
+      "op": "hole",
+      "on": "F2.top",
+      "type": "counterbore",
+      "diameter": 13,
+      "cb_diameter": 32,
+      "cb_depth": 3,
+      "positions": [
+        [
+          60,
+          30
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "H2",
+      "op": "hole",
+      "on": "F1.top",
+      "type": "threaded",
+      "spec": "M6",
+      "positions": [
+        [
+          15,
+          45
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "H3",
+      "op": "hole",
+      "on": "F2.top",
+      "diameter": 10,
+      "positions": [
+        [
+          60,
+          15
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "P1",
+      "op": "pattern",
+      "type": "linear",
+      "source": "H2",
+      "direction": "x",
+      "count": 2,
+      "spacing": 90
+    },
+    {
+      "id": "P2",
+      "op": "pattern",
+      "type": "circular",
+      "source": "H3",
+      "center": [
+        60,
+        30
+      ],
+      "count": 4,
+      "angle": 360
+    },
+    {
+      "id": "C1",
+      "op": "chamfer",
+      "target": "F1.top_edges",
+      "distance": 1,
+      "angle": 45
+    },
+    {
+      "id": "C2",
+      "op": "chamfer",
+      "target": "F2.top_edges",
+      "distance": 1,
+      "angle": 45
+    }
+  ],
+  "drawing": {
+    "paper": "A3",
+    "material": "HT150",
+    "drawing_no": "PHASE-B"
+  }
+}

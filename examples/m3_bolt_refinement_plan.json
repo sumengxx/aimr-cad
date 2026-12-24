@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "scope": "benchmark",
+  "accepted": false,
+  "hypothesis": "Distributed bolt coupling may remove the rigid head hot spot; retain original peak stress and 2% convergence gates.",
+  "parts_from": "output/m3_bolt_probe/bb5e4bc31899",
+  "coupling": 1,
+  "contact_option": 2,
+  "mesh_sizes_mm": [2.5, 1.8, 1.2],
+  "cases": [{"id":"distributed_preload","ux":0.0,"mu":0.3,"preload":1000.0}],
+  "policy": {
+    "preload_relative":0.02,"force_balance_N":0.1,"moment_balance_Nm":0.001,
+    "load_path_N":1.0,"zero_shear_N":2.0,"penetration_m":0.00000002,
+    "drive_error_m":0.0000000001,"large_drive_m":0.000001,"minimum_slip_fraction":0.5,
+    "jacobian_max":10.0,"convergence_relative":0.02,"convergence_force_abs_N":2.0,
+    "solid_stress_limit_Pa":125000000.0,"bolt_stress_limit_Pa":400000000.0
+  },
+  "reference": "https://help.solidworks.com/2021/English/SolidWorks/cworks/c_distributed_coupling_bolts.htm",
+  "limitations": ["ConnectionType is write-only; independent confirmation is required.","No formal acceptance before all saved connector results and definition are verified."]
+}

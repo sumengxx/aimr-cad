@@ -1,0 +1,8 @@
+{
+  "version": "2.0", "unit": "mm", "name": "M2_Sleeve_A",
+  "requirements_id": "m2_sleeve_a",
+  "features": [
+    {"id":"BODY","op":"extrude","plane":"front","profile":{"type":"circle","cx":0,"cy":0,"r":10},"depth":60,"merge":false},
+    {"id":"BORE","op":"hole","plane":"front","after":["BODY"],"diameter":10,"positions":[[0,0]],"through":true}
+  ]
+}

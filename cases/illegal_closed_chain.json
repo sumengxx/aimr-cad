@@ -1,0 +1,13 @@
+{
+  "version": "1.0", "unit": "mm", "name": "违规-封闭尺寸链",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "feature": "boss_extrude", "depth": 8
+  },
+  "dimensions": [
+    { "id": "D1", "from": "A", "to": "B", "value": 50, "kind": "size" },
+    { "id": "D2", "from": "B", "to": "C", "value": 30, "kind": "size" },
+    { "id": "D3", "from": "A", "to": "C", "value": 80, "kind": "size" }
+  ]
+}

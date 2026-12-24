@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "instruction": "examples/m2_rect_beam_instruction.json",
+  "mechanical": "examples/m2_rect_beam_mechanics.json",
+  "requirements_id": "m2_rect_beam_b",
+  "scope": "controlled_drawing_pilot",
+  "mesh_sizes_mm": [
+    2.5,
+    1.8,
+    1.2
+  ],
+  "targets": {
+    "end_a": {
+      "shape": "rectangle",
+      "axis": "x",
+      "coordinate_m": 0.0,
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "area_m2": 9.6e-05,
+      "center_m": [
+        0.0,
+        0,
+        0.006
+      ],
+      "bounds_m": [
+        [
+          0.0,
+          -0.004,
+          0.0
+        ],
+        [
+          0.0,
+          0.004,
+          0.012
+        ]
+      ]
+    },
+    "end_b": {
+      "shape": "rectangle",
+      "axis": "x",
+      "coordinate_m": 0.08,
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "area_m2": 9.6e-05,
+      "center_m": [
+        0.08,
+        0,
+        0.006
+      ],
+      "bounds_m": [
+        [
+          0.08,
+          -0.004,
+          0.0
+        ],
+        [
+          0.08,
+          0.004,
+          0.012
+        ]
+      ]
+    }
+  },
+  "moment_balance_abs_Nm": 0.001
+}

@@ -1,0 +1,21 @@
+{
+  "name": "aimr-cad",
+  "displayName": "AIMR Mechanical CAD Agent Plugin",
+  "version": "1.0.0",
+  "description": "Industrial mechanical CAD, anti-guess drawing reconstruction, editable SolidWorks & OpenCASCADE modeling, independent B-rep metrology, GB/T standards, DFM, drawings, and C3D10 FEA for AI agents.",
+  "author": {
+    "name": "AIMR Contributors",
+    "url": "https://github.com/sumengxx/aimr-cad"
+  },
+  "homepage": "https://github.com/sumengxx/aimr-cad",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sumengxx/aimr-cad"
+  },
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Zoom-crop this engineering drawing, audit every BOM item and dimension chain, and rebuild an editable SolidWorks part with independent B-rep verification",
+    "Assemble these verified CAD parts into an editable assembly with coaxial/coincident mates (base fixed only) and run multi-phase 3D clash detection",
+    "Generate a parametric STEP model from my requirements, run 5-process DFM + GB/T 1800.2 A3 drawing (PDF + 8-layer DXF), and check strength with 3D C3D10 FEA"
+  ]
+}

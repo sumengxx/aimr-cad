@@ -1,0 +1,760 @@
+{
+  "components": [
+    {
+      "id": "Base",
+      "part_id": "P01_base",
+      "at_mm": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": true
+    },
+    {
+      "id": "Right",
+      "part_id": "P02_bracket",
+      "at_mm": [
+        25,
+        0,
+        10
+      ],
+      "rotation": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Left",
+      "part_id": "P02_bracket",
+      "at_mm": [
+        -25,
+        0,
+        10
+      ],
+      "rotation": [
+        0,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        -1,
+        0,
+        0
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Shaft",
+      "part_id": "P05_shaft",
+      "at_mm": [
+        -40,
+        0,
+        70
+      ],
+      "rotation": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0
+      ],
+      "fixed": false
+    },
+    {
+      "id": "BushRight",
+      "part_id": "P04_bush",
+      "at_mm": [
+        25,
+        0,
+        70
+      ],
+      "rotation": [
+        -1,
+        0,
+        0,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    },
+    {
+      "id": "BushLeft",
+      "part_id": "P04_bush",
+      "at_mm": [
+        -25,
+        0,
+        70
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Roller",
+      "part_id": "P03_roller",
+      "at_mm": [
+        0,
+        0,
+        70
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Bolt1",
+      "part_id": "P06_screw",
+      "at_mm": [
+        48,
+        -24,
+        20
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Bolt2",
+      "part_id": "P06_screw",
+      "at_mm": [
+        48,
+        24,
+        20
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Bolt3",
+      "part_id": "P06_screw",
+      "at_mm": [
+        -48,
+        -24,
+        20
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    },
+    {
+      "id": "Bolt4",
+      "part_id": "P06_screw",
+      "at_mm": [
+        -48,
+        24,
+        20
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "fixed": false
+    }
+  ],
+  "mates": [
+    {
+      "id": "RightSeat",
+      "kind": "coincident",
+      "a": {
+        "component": "Base",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 10
+      },
+      "b": {
+        "component": "Right",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "RightHole",
+      "kind": "concentric",
+      "a": {
+        "component": "Base",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          48,
+          -24,
+          0
+        ],
+        "radius": 5.1
+      },
+      "b": {
+        "component": "Right",
+        "kind": "cylinder",
+        "axis": 1,
+        "point": [
+          -24,
+          0,
+          23
+        ],
+        "radius": 5.1
+      }
+    },
+    {
+      "id": "RightOrientation",
+      "kind": "parallel",
+      "a": {
+        "component": "Base",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 36
+      },
+      "b": {
+        "component": "Right",
+        "kind": "plane",
+        "axis": 0,
+        "coordinate": 36
+      }
+    },
+    {
+      "id": "LeftSeat",
+      "kind": "coincident",
+      "a": {
+        "component": "Base",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 10
+      },
+      "b": {
+        "component": "Left",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "LeftHole",
+      "kind": "concentric",
+      "a": {
+        "component": "Base",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          -48,
+          24,
+          0
+        ],
+        "radius": 5.1
+      },
+      "b": {
+        "component": "Left",
+        "kind": "cylinder",
+        "axis": 1,
+        "point": [
+          -24,
+          0,
+          23
+        ],
+        "radius": 5.1
+      }
+    },
+    {
+      "id": "LeftOrientation",
+      "kind": "parallel",
+      "a": {
+        "component": "Base",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 36
+      },
+      "b": {
+        "component": "Left",
+        "kind": "plane",
+        "axis": 0,
+        "coordinate": 36
+      }
+    },
+    {
+      "id": "AxleConcentric",
+      "kind": "concentric",
+      "a": {
+        "component": "Right",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          60,
+          0
+        ],
+        "radius": 6
+      },
+      "b": {
+        "component": "Shaft",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 6
+      }
+    },
+    {
+      "id": "AxleShoulder",
+      "kind": "coincident",
+      "a": {
+        "component": "Right",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 0
+      },
+      "b": {
+        "component": "Shaft",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 65
+      }
+    },
+    {
+      "id": "BushRightConcentric",
+      "kind": "concentric",
+      "a": {
+        "component": "Shaft",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 9
+      },
+      "b": {
+        "component": "BushRight",
+        "kind": "cylinder",
+        "axis": 0,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 9
+      }
+    },
+    {
+      "id": "BushRightSeat",
+      "kind": "coincident",
+      "a": {
+        "component": "Shaft",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 65
+      },
+      "b": {
+        "component": "BushRight",
+        "kind": "plane",
+        "axis": 0,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "BushLeftConcentric",
+      "kind": "concentric",
+      "a": {
+        "component": "Shaft",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 9
+      },
+      "b": {
+        "component": "BushLeft",
+        "kind": "cylinder",
+        "axis": 0,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 9
+      }
+    },
+    {
+      "id": "BushLeftSeat",
+      "kind": "coincident",
+      "a": {
+        "component": "Shaft",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 15
+      },
+      "b": {
+        "component": "BushLeft",
+        "kind": "plane",
+        "axis": 0,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "RollerConcentric",
+      "kind": "concentric",
+      "a": {
+        "component": "BushRight",
+        "kind": "cylinder",
+        "axis": 0,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 12
+      },
+      "b": {
+        "component": "Roller",
+        "kind": "cylinder",
+        "axis": 0,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 12
+      }
+    },
+    {
+      "id": "RollerSeat",
+      "kind": "coincident",
+      "a": {
+        "component": "BushRight",
+        "kind": "plane",
+        "axis": 0,
+        "coordinate": 5
+      },
+      "b": {
+        "component": "Roller",
+        "kind": "plane",
+        "axis": 0,
+        "coordinate": 20
+      }
+    },
+    {
+      "id": "Bolt1Axis",
+      "kind": "concentric",
+      "a": {
+        "component": "Right",
+        "kind": "cylinder",
+        "axis": 1,
+        "point": [
+          -24,
+          0,
+          23
+        ],
+        "radius": 5.1
+      },
+      "b": {
+        "component": "Bolt1",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 6
+      }
+    },
+    {
+      "id": "Bolt1Seat",
+      "kind": "coincident",
+      "a": {
+        "component": "Right",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 10
+      },
+      "b": {
+        "component": "Bolt1",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "Bolt2Axis",
+      "kind": "concentric",
+      "a": {
+        "component": "Right",
+        "kind": "cylinder",
+        "axis": 1,
+        "point": [
+          24,
+          0,
+          23
+        ],
+        "radius": 5.1
+      },
+      "b": {
+        "component": "Bolt2",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 6
+      }
+    },
+    {
+      "id": "Bolt2Seat",
+      "kind": "coincident",
+      "a": {
+        "component": "Right",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 10
+      },
+      "b": {
+        "component": "Bolt2",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "Bolt3Axis",
+      "kind": "concentric",
+      "a": {
+        "component": "Left",
+        "kind": "cylinder",
+        "axis": 1,
+        "point": [
+          24,
+          0,
+          23
+        ],
+        "radius": 5.1
+      },
+      "b": {
+        "component": "Bolt3",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 6
+      }
+    },
+    {
+      "id": "Bolt3Seat",
+      "kind": "coincident",
+      "a": {
+        "component": "Left",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 10
+      },
+      "b": {
+        "component": "Bolt3",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 0
+      }
+    },
+    {
+      "id": "Bolt4Axis",
+      "kind": "concentric",
+      "a": {
+        "component": "Left",
+        "kind": "cylinder",
+        "axis": 1,
+        "point": [
+          -24,
+          0,
+          23
+        ],
+        "radius": 5.1
+      },
+      "b": {
+        "component": "Bolt4",
+        "kind": "cylinder",
+        "axis": 2,
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "radius": 6
+      }
+    },
+    {
+      "id": "Bolt4Seat",
+      "kind": "coincident",
+      "a": {
+        "component": "Left",
+        "kind": "plane",
+        "axis": 1,
+        "coordinate": 10
+      },
+      "b": {
+        "component": "Bolt4",
+        "kind": "plane",
+        "axis": 2,
+        "coordinate": 0
+      }
+    }
+  ],
+  "open_requirements": [
+    "Shaft endpoint chamfers are drawn without dimensions and remain pending.",
+    "Nominal Ø12/Ø12 and Ø18/Ø18 fits have zero nominal clearance; no manufacturing fit, tolerance or rotational-clearance acceptance.",
+    "No motion or mechanical analysis performed.",
+    "4 DIN7984 M12x20 screws use a declared nominal assembly envelope from BBI 2026 dimensional table; no physical helical threads, root fillets or edge chamfers modeled. Eight expected raw overlap pairs are retained and independently checked against the nominal annular volumes."
+  ],
+  "reference_review_parts": [
+    "P05_shaft"
+  ],
+  "part_runs": [
+    "output/reconstruction/practice_20261026/trial_1/live_2/state.json",
+    "output/reconstruction/practice_20261026/fasteners_1/live_2/state.json"
+  ],
+  "expected_thread_overlaps": [
+    {
+      "components": [
+        "Bolt1",
+        "Base"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt1",
+        "Right"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt2",
+        "Base"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt2",
+        "Right"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt3",
+        "Base"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt3",
+        "Left"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt4",
+        "Base"
+      ],
+      "volume_mm3": 313.8451060936204
+    },
+    {
+      "components": [
+        "Bolt4",
+        "Left"
+      ],
+      "volume_mm3": 313.8451060936204
+    }
+  ]
+}

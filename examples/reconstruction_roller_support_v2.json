@@ -1,0 +1,621 @@
+{
+  "schema_version": 1,
+  "id": "unseen_roller_support_20261026__reviewed_v2",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "unseen_drawing_trial",
+  "items": [
+    {
+      "id": "P01_base",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/roller_support/P01_base_v2.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "新图-滚轮支架-底板",
+        "features": [
+          {
+            "id": "PLATE",
+            "op": "extrude",
+            "profile": {
+              "type": "path",
+              "start": [
+                -48,
+                -36
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    48,
+                    -36
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    60,
+                    -24
+                  ],
+                  "center": [
+                    48,
+                    -24
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    60,
+                    24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    48,
+                    36
+                  ],
+                  "center": [
+                    48,
+                    24
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -48,
+                    36
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -60,
+                    24
+                  ],
+                  "center": [
+                    -48,
+                    24
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -60,
+                    -24
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -48,
+                    -36
+                  ],
+                  "center": [
+                    -48,
+                    -24
+                  ],
+                  "clockwise": false
+                }
+              ]
+            },
+            "depth": 10
+          },
+          {
+            "id": "KEY",
+            "op": "extrude",
+            "profile": {
+              "type": "rect",
+              "x": -25,
+              "y": -36,
+              "w": 50,
+              "h": 72
+            },
+            "depth": 3,
+            "start_offset": 10
+          },
+          {
+            "id": "UNDER_KEY",
+            "op": "cut",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  -28,
+                  0
+                ],
+                [
+                  -25,
+                  3
+                ],
+                [
+                  25,
+                  3
+                ],
+                [
+                  28,
+                  0
+                ]
+              ]
+            },
+            "on": "PLATE.front",
+            "through_all": true
+          },
+          {
+            "id": "TAPS",
+            "op": "hole",
+            "on": "PLATE.top",
+            "type": "threaded",
+            "spec": "M12",
+            "tap_drill": 10.2,
+            "thread_diameter": 12,
+            "positions": [
+              [
+                -48,
+                -24
+              ],
+              [
+                -48,
+                24
+              ],
+              [
+                48,
+                -24
+              ],
+              [
+                48,
+                24
+              ]
+            ],
+            "through": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "P03_roller",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/roller_support/P03_roller_v2.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "新图-滚轮支架-滚轮",
+        "features": [
+          {
+            "id": "ROLLER",
+            "op": "revolve",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  -20,
+                  12
+                ],
+                [
+                  -20,
+                  15
+                ],
+                [
+                  -4,
+                  20
+                ],
+                [
+                  -4,
+                  33
+                ],
+                [
+                  -13,
+                  35
+                ],
+                [
+                  -13,
+                  38
+                ],
+                [
+                  13,
+                  38
+                ],
+                [
+                  13,
+                  35
+                ],
+                [
+                  4,
+                  33
+                ],
+                [
+                  4,
+                  20
+                ],
+                [
+                  20,
+                  15
+                ],
+                [
+                  20,
+                  12
+                ]
+              ]
+            },
+            "axis": "x",
+            "angle": 360
+          }
+        ]
+      }
+    },
+    {
+      "id": "P05_shaft",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/roller_support/P05_shaft_v2.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "新图-滚轮支架-阶梯轴",
+        "features": [
+          {
+            "id": "LEFT",
+            "op": "extrude",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 6
+            },
+            "depth": 15
+          },
+          {
+            "id": "CENTRE",
+            "op": "extrude",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 9
+            },
+            "depth": 50,
+            "start_offset": 15
+          },
+          {
+            "id": "RIGHT",
+            "op": "extrude",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 6
+            },
+            "depth": 15,
+            "start_offset": 65
+          },
+          {
+            "id": "AXIAL",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 3
+            },
+            "from_plane": true,
+            "start_offset": 0,
+            "reverse": true,
+            "depth": 45
+          },
+          {
+            "id": "CROSS",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 40,
+              "r": 3
+            },
+            "plane": "right",
+            "from_plane": true,
+            "start_offset": 9,
+            "depth": 18
+          }
+        ]
+      }
+    },
+    {
+      "id": "P04_bush",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/roller_support/P04_bush_v2.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "新图-滚轮支架-轴套",
+        "features": [
+          {
+            "id": "BUSH",
+            "op": "revolve",
+            "axis": "x",
+            "angle": 360,
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  0,
+                  9
+                ],
+                [
+                  0,
+                  15
+                ],
+                [
+                  5,
+                  15
+                ],
+                [
+                  5,
+                  12
+                ],
+                [
+                  21,
+                  12
+                ],
+                [
+                  21,
+                  9
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "P02_bracket",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/roller_support/P02_bracket_v2.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "新图-滚轮支架-加强筋支架",
+        "features": [
+          {
+            "id": "FOOT",
+            "op": "extrude",
+            "profile": {
+              "type": "path",
+              "start": [
+                -36,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    36,
+                    0
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    36,
+                    -23
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    24,
+                    -35
+                  ],
+                  "center": [
+                    24,
+                    -23
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -24,
+                    -35
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -36,
+                    -23
+                  ],
+                  "center": [
+                    -24,
+                    -23
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -36,
+                    0
+                  ]
+                }
+              ]
+            },
+            "depth": 10,
+            "plane": "top"
+          },
+          {
+            "id": "UPRIGHT",
+            "op": "extrude",
+            "profile": {
+              "type": "path",
+              "start": [
+                -36,
+                0
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    36,
+                    0
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    36,
+                    10
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    30,
+                    10
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    15,
+                    25
+                  ],
+                  "center": [
+                    30,
+                    25
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    15,
+                    60
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -15,
+                    60
+                  ],
+                  "center": [
+                    0,
+                    60
+                  ],
+                  "clockwise": false
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -15,
+                    25
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "to": [
+                    -30,
+                    10
+                  ],
+                  "center": [
+                    -30,
+                    25
+                  ],
+                  "clockwise": true
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -36,
+                    10
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    -36,
+                    0
+                  ]
+                }
+              ]
+            },
+            "depth": 13
+          },
+          {
+            "id": "FRONT_STEP",
+            "op": "cut",
+            "profile": {
+              "type": "rect",
+              "x": -40,
+              "y": 6,
+              "w": 80,
+              "h": 44
+            },
+            "from_plane": true,
+            "start_offset": 0,
+            "reverse": true,
+            "depth": 5
+          },
+          {
+            "id": "RIB",
+            "op": "extrude",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  -13,
+                  10
+                ],
+                [
+                  -35,
+                  10
+                ],
+                [
+                  -13,
+                  50
+                ]
+              ]
+            },
+            "depth": 10,
+            "plane": "right",
+            "start_offset": -5
+          },
+          {
+            "id": "AXLE",
+            "op": "cut",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 60,
+              "r": 6
+            },
+            "from_plane": true,
+            "start_offset": 13,
+            "depth": 13
+          },
+          {
+            "id": "TAPS",
+            "op": "hole",
+            "on": "UPRIGHT.front",
+            "type": "threaded",
+            "spec": "M12",
+            "tap_drill": 10.2,
+            "thread_diameter": 12,
+            "positions": [
+              [
+                -24,
+                23
+              ],
+              [
+                24,
+                23
+              ]
+            ],
+            "through": true
+          }
+        ]
+      }
+    }
+  ]
+}

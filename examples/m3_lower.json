@@ -1,0 +1,21 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "M3_lower",
+  "features": [
+    {
+      "id": "BODY",
+      "op": "extrude",
+      "plane": "front",
+      "profile": {
+        "type": "rect",
+        "x": -5,
+        "y": -5,
+        "w": 10,
+        "h": 10
+      },
+      "depth": 20,
+      "merge": false
+    }
+  ]
+}

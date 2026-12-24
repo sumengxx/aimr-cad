@@ -1,0 +1,62 @@
+name: AIMR Agent Plugin CI (Cross-Platform Zero-COM)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-verify:
+    name: Plugin & MCP CI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    env:
+      AIMR_OFFLINE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: requirements-plugin.txt
+
+      - name: Install Linux OpenGL/OpenCASCADE runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+
+      - name: Install cross-platform plugin dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-plugin.txt
+
+      - name: Run plugin environment doctor
+        run: |
+          python -B -X utf8 tools/install_agent_plugin.py --check --json
+
+      - name: Verify MCP profiles (--list-tools)
+        run: |
+          python -B -X utf8 tools/mcp_server.py --profile open --list-tools
+          python -B -X utf8 tools/mcp_server.py --profile solidworks --list-tools
+          python -B -X utf8 tools/mcp_server.py --profile full --list-tools
+
+      - name: Run plugin packaging, hygiene & MCP unit tests
+        run: |
+          python -B -X utf8 -m unittest tests.test_agent_plugin_packaging tests.test_solidworks_agent_mcp tests.test_workbench_mcp_v2 -v
+
+      - name: Run live stdio MCP zero-COM smoke client
+        run: |
+          python -B -X utf8 tools/mcp_smoke_client.py

@@ -1,0 +1,192 @@
+[data-theme="anime_sky"] {
+  --paper: #f5fbff;
+  --panel: #fbfdff;
+  --ink: #172f4b;
+  --muted: #385471;
+  --rule: #c9dced;
+  --border: #bcd2e8;
+  --forest: #174d96;
+  --sage: #e1effd;
+  --canvas: #f2f8ff;
+  --occ-viewer-background: #eaf4fe;
+  --sky-card: rgba(255,255,255,0.88);
+  --sky-line: rgba(30,58,95,0.20);
+  --sky-shadow: 0 10px 26px rgba(37,99,235,0.09);
+}
+
+[data-theme="anime_sky"] body {
+  background: linear-gradient(160deg, #e4f4ff 0, #f4faff 42%, #fffaf0 100%);
+}
+
+[data-theme="anime_sky"] .rail {
+  background: linear-gradient(165deg, #193d69, #102742 80%);
+  border-inline-end: 1px solid #244568;
+}
+
+[data-theme="anime_sky"] .rail-group + .rail-group {
+  border-top-color: rgba(197, 220, 244, 0.16);
+}
+[data-theme="anime_sky"] .rail-group-label {
+  color: rgba(197, 220, 244, 0.72);
+}
+[data-theme="anime_sky"] .rail button:hover { background: #284e7a; }
+[data-theme="anime_sky"] .rail button[aria-pressed="true"] {
+  background: #dceeff;
+  color: #153453;
+  box-shadow: inset 3px 0 #efc075;
+}
+[data-theme="anime_sky"] .rail button[aria-pressed="true"] img.icon {
+  filter: brightness(0) saturate(100%) invert(17%) sepia(33%) saturate(1375%) hue-rotate(183deg) brightness(91%) contrast(94%);
+}
+[data-theme="anime_sky"] .rail footer { color: #c5dcf4; }
+
+[data-theme="anime_sky"] .environment-bar {
+  background: rgba(248, 252, 255, .99);
+  border-color: var(--sky-line);
+  box-shadow: 0 4px 16px rgba(37,99,235,.07);
+  z-index: 40;
+}
+
+[data-theme="anime_sky"] :is(.task-home-header, .workbench-header) {
+  border: 1.5px solid var(--sky-line);
+  border-radius: 18px;
+  background: linear-gradient(90deg, #f5fbff 0%, rgba(243, 250, 255, .97) 27%, rgba(238, 247, 255, .80) 46%, rgba(231, 244, 255, .05) 77%),
+              #d9f0ff url("/workbench-static/hero-anime.jpg") center 68% / cover no-repeat;
+  box-shadow: var(--sky-shadow), inset 0 1px #fff9;
+  scroll-margin-top: 76px;
+}
+
+[data-theme="anime_sky"] .task-home-header {
+  display: grid;
+  align-content: center;
+  min-height: clamp(210px, 24vw, 335px);
+  padding: 26px clamp(20px, 5vw, 72px);
+}
+
+[data-theme="anime_sky"] .workbench-header { margin: 16px 16px 12px; }
+[data-theme="anime_sky"] .workbench-header .composer { background: #fff; }
+[data-theme="anime_sky"] .workbench-header .input-examples button {
+  padding-inline: 6px;
+  border-radius: 5px;
+  background: #f5fbff;
+}
+
+[data-theme="anime_sky"] :is(.task-entry, .recent-task, .asm-card, .inspector, .advanced section) {
+  background: var(--sky-card);
+  border: 1.5px solid var(--sky-line);
+  box-shadow: var(--sky-shadow);
+}
+
+[data-theme="anime_sky"] .home-fold {
+  background: rgba(248, 252, 255, 0.88);
+  border: 1.5px solid var(--sky-line);
+}
+[data-theme="anime_sky"] :is(.home-fold, .home-fold-inner) > summary { color: #2d4c6e; }
+[data-theme="anime_sky"] :is(.home-fold, .home-fold-inner) > summary:hover { color: #153453; }
+[data-theme="anime_sky"] :is(.proj-form-row, .proj-search-row) :is(input[type="text"], select) {
+  background: #fff;
+  border-color: var(--border);
+  color: #172f4b;
+}
+
+[data-theme="anime_sky"] .occ-view-pills {
+  background: #f2f8ff;
+  border-color: var(--border);
+}
+[data-theme="anime_sky"] #occViewerCard .occ-view-pills .button { color: #193c64; }
+[data-theme="anime_sky"] #occViewerCard .occ-view-pills .button:hover { background: #e1effd; }
+[data-theme="anime_sky"] #occViewerCard .occ-tool-group .button[data-active="1"]:not(.occ-clash-btn) {
+  background: #dceeff;
+  border-color: #2b6cb0;
+  color: #153453;
+}
+[data-theme="anime_sky"] :is(.occ-toolbar-slice, .occ-sim-drawer) {
+  background: #f4f9ff;
+  border-color: var(--border);
+}
+[data-theme="anime_sky"] .occ-sim-drawer > summary { color: #2d4c6e; }
+[data-theme="anime_sky"] .occ-sim-drawer[open] > summary { color: #153453; border-bottom-color: var(--border); }
+[data-theme="anime_sky"] .occ-sim-label {
+  background: #e1effd;
+  color: #174d96;
+}
+[data-theme="anime_sky"] #occViewerCard .occ-sim-btn {
+  background: #fff;
+  border-color: #a2bedb;
+  color: #193c64;
+}
+[data-theme="anime_sky"] #occViewerCard .occ-sim-btn:hover {
+  background: #e6f2ff;
+  border-color: #5b93d1;
+  color: #133969;
+}
+[data-theme="anime_sky"] #occTopoVfracInput {
+  background: #fff;
+  border-color: var(--border);
+  color: #172f4b;
+}
+
+[data-theme="anime_sky"] .ai-dialog {
+  background: #ffffff;
+  border: 1.5px solid rgba(30, 58, 95, 0.24);
+  box-shadow: 0 20px 54px rgba(15, 36, 62, 0.22), 0 4px 16px rgba(37, 99, 235, 0.12);
+}
+
+[data-theme="anime_sky"] .ai-dialog::backdrop {
+  background: rgba(15, 36, 62, 0.48);
+  backdrop-filter: blur(4px);
+}
+
+[data-theme="anime_sky"] :is(.task-entry, .recent-task):hover {
+  border-color: #79a9dc;
+  background: #eff7ff;
+}
+
+[data-theme="anime_sky"] .button {
+  border-color: #a2bedb;
+  background: #fff;
+  color: #193c64;
+}
+[data-theme="anime_sky"] .button:hover { background: #edf6ff; }
+[data-theme="anime_sky"] .button.primary {
+  background: linear-gradient(122deg, #194eb0, #1969a6);
+  border-color: #194f9b;
+  color: #fff;
+  box-shadow: inset 0 1px rgba(255, 249, 234, .45), 0 4px 10px rgba(30, 89, 171, .18);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+[data-theme="anime_sky"] .button.primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px rgba(255, 249, 234, .60), 0 6px 13px rgba(30, 89, 171, .25);
+}
+[data-theme="anime_sky"] .theme-toggle { background: #eff7ff; }
+[data-theme="anime_sky"] :is(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid #2874c6;
+  outline-offset: 3px;
+}
+
+[data-theme="anime_sky"] :is(.case-pill.tone-ok, .environment-badge[data-state="ready"]) {
+  background: #e0f5ee;
+  color: #155a4e;
+}
+[data-theme="anime_sky"] :is(.case-pill.tone-warn, .environment-badge[data-state="notice"]) {
+  background: #fff0ce;
+  color: #754709;
+}
+[data-theme="anime_sky"] .case-pill.tone-bad { background: #ffe5ee; color: #8f254f; }
+
+[data-theme="anime_sky"] :is(textarea, pre, .drawing-paper, .task-table) { color: #182e48; }
+[data-theme="anime_sky"] :is(textarea, pre, .task-table) { background-color: #fff; }
+
+@media (max-width: 640px) {
+  [data-theme="anime_sky"] :is(.task-home-header, .workbench-header) {
+    background-image: linear-gradient(90deg, #f5fbff, rgba(243, 250, 255, .91) 48%, rgba(231, 244, 255, .12)),
+                      url("/workbench-static/hero-anime.jpg");
+  }
+  [data-theme="anime_sky"] .workbench-header { margin-inline: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="anime_sky"] .button.primary { transition: none; }
+  [data-theme="anime_sky"] .button.primary:hover:not(:disabled) { transform: none; }
+}

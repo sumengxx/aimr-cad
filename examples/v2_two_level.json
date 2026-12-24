@@ -1,0 +1,26 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "v2-两级台阶-120x60x25",
+  "features": [
+    {
+      "id": "F1",
+      "op": "extrude",
+      "plane": "front",
+      "start_offset": 0,
+      "profile": {"type": "rect", "x": 0, "y": 0, "w": 120, "h": 60},
+      "depth": 10,
+      "merge": false
+    },
+    {
+      "id": "F2",
+      "op": "extrude",
+      "plane": "front",
+      "start_offset": 10,
+      "profile": {"type": "rect", "x": 26, "y": 5, "w": 68, "h": 50},
+      "depth": 15,
+      "merge": true
+    }
+  ],
+  "drawing": {"paper": "A4", "material": "HT150", "drawing_no": "V2-01"}
+}

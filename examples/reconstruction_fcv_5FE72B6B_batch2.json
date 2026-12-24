@@ -1,0 +1,145 @@
+{
+  "schema_version": 2,
+  "id": "fcv_5FE72B6B_batch2_complete_v1",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "unseen_drawing_trial",
+  "items": [
+    {
+      "id": "P5_VALVE",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p5_valve_requirements.json",
+      "instruction": {
+        "version": "2.0", "unit": "mm", "name": "FCV_P5_VALVE",
+        "features": [
+          {"id": "Q_POS_X", "op": "extrude", "plane": "front", "merge": true,
+           "profile": {"type": "path", "start": [3, -36.8782], "segments": [
+             {"type": "arc", "to": [3, 36.8782], "center": [0, 0], "clockwise": false},
+             {"type": "line", "to": [3, -36.8782]}
+           ]}, "depth": 34},
+          {"id": "Q_NEG_X", "op": "extrude", "plane": "front", "merge": true,
+           "profile": {"type": "path", "start": [-3, 36.8782], "segments": [
+             {"type": "arc", "to": [-3, -36.8782], "center": [0, 0], "clockwise": false},
+             {"type": "line", "to": [-3, 36.8782]}
+           ]}, "depth": 34},
+          {"id": "Q_POS_Y", "op": "extrude", "plane": "front", "merge": true,
+           "profile": {"type": "path", "start": [-36.8782, 3], "segments": [
+             {"type": "arc", "to": [36.8782, 3], "center": [0, 0], "clockwise": true},
+             {"type": "line", "to": [-36.8782, 3]}
+           ]}, "depth": 34},
+          {"id": "Q_NEG_Y", "op": "extrude", "plane": "front", "merge": true,
+           "profile": {"type": "path", "start": [36.8782, -3], "segments": [
+             {"type": "arc", "to": [-36.8782, -3], "center": [0, 0], "clockwise": true},
+             {"type": "line", "to": [36.8782, -3]}
+           ]}, "depth": 34},
+          {"id": "CHAMFER_CONE", "op": "revolve", "plane": "front", "merge": true,
+           "profile": {"type": "polygon", "points": [[34, 0], [34, 37], [38, 41.5], [38, 0]]},
+           "axis": "x", "angle": 360},
+          {"id": "DISC", "op": "extrude", "plane": "front",
+           "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 41.5}, "depth": 2, "start_offset": 38},
+          {"id": "BOSS", "op": "extrude", "plane": "front",
+           "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 16}, "depth": 3, "start_offset": 40}
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p5_valve_audit.json"
+    },
+    {
+      "id": "P6_GLAND",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p6_gland_requirements.json",
+      "instruction": {
+        "version": "2.0", "unit": "mm", "name": "FCV_P6_GLAND",
+        "features": [
+          {"id": "PLATE", "op": "extrude", "plane": "front", "depth": 13,
+           "profile": {"type": "path", "start": [12, 21.9317], "segments": [
+             {"type": "arc", "to": [-12, 21.9317], "center": [0, 0], "clockwise": false},
+             {"type": "line", "to": [-31.24, 11.4045]},
+             {"type": "arc", "to": [-31.24, -11.4045], "center": [-25, 0], "clockwise": false},
+             {"type": "line", "to": [-12, -21.9317]},
+             {"type": "arc", "to": [12, -21.9317], "center": [0, 0], "clockwise": false},
+             {"type": "line", "to": [31.24, -11.4045]},
+             {"type": "arc", "to": [31.24, 11.4045], "center": [25, 0], "clockwise": false},
+             {"type": "line", "to": [12, 21.9317]}
+           ]}},
+          {"id": "HOLES10", "op": "cut", "on": "PLATE.front",
+           "profile": {"type": "circle", "cx": 25, "cy": 0, "r": 5}, "depth": 13},
+          {"id": "HOLES10B", "op": "cut", "on": "PLATE.front",
+           "profile": {"type": "circle", "cx": -25, "cy": 0, "r": 5}, "depth": 13},
+          {"id": "BOSS", "op": "extrude", "plane": "front",
+           "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 22},
+           "depth": 31, "start_offset": 13},
+          {"id": "HOLE22", "op": "cut", "on": "BOSS.front",
+           "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 11}, "depth": 44}
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p6_gland_audit.json"
+    },
+    {
+      "id": "P3_HAND_WHEEL",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p3_hand_wheel_requirements.json",
+      "instruction": {
+        "version": "2.0", "unit": "mm", "name": "FCV_P3_HAND_WHEEL",
+        "features": [
+          {"id": "RIM", "op": "revolve", "plane": "front",
+           "profile": {"type": "path", "start": [70, -11.5], "segments": [
+             {"type": "line", "to": [70, 11.5]},
+             {"type": "arc", "to": [68.5, 13], "center": [68.5, 11.5], "clockwise": false},
+             {"type": "line", "to": [59.5, 13]},
+             {"type": "arc", "to": [58, 11.5], "center": [59.5, 11.5], "clockwise": false},
+             {"type": "line", "to": [58, -11.5]},
+             {"type": "arc", "to": [59.5, -13], "center": [59.5, -11.5], "clockwise": false},
+             {"type": "line", "to": [68.5, -13]},
+             {"type": "arc", "to": [70, -11.5], "center": [68.5, -11.5], "clockwise": false}
+           ]},
+           "axis": {"kind": "y"}, "angle": 360, "merge": false},
+          {"id": "HUB", "op": "revolve", "plane": "front",
+           "profile": {"type": "polygon", "points": [[13, -12], [13, 12], [6, 12], [6, -12]]},
+           "axis": {"kind": "y"}, "angle": 360, "merge": true},
+          {"id": "SPOKE1", "op": "extrude", "plane": "top", "depth": 12, "start_offset": -6,
+           "profile": {"type": "polygon", "points": [[13, 4], [13, -4], [58, -4], [58, 4]]}},
+          {"id": "SPOKE2", "op": "extrude", "plane": "top", "depth": 12, "start_offset": -6,
+           "profile": {"type": "polygon", "points": [[3.0359, 13.2583], [9.9641, 9.2583], [32.4641, 48.2295], [25.5359, 52.2295]]}},
+          {"id": "SPOKE3", "op": "extrude", "plane": "top", "depth": 12, "start_offset": -6,
+           "profile": {"type": "polygon", "points": [[-9.9641, 9.2583], [-3.0359, 13.2583], [-25.5359, 52.2295], [-32.4641, 48.2295]]}},
+          {"id": "SPOKE4", "op": "extrude", "plane": "top", "depth": 12, "start_offset": -6,
+           "profile": {"type": "polygon", "points": [[-13, -4], [-13, 4], [-58, 4], [-58, -4]]}},
+          {"id": "SPOKE5", "op": "extrude", "plane": "top", "depth": 12, "start_offset": -6,
+           "profile": {"type": "polygon", "points": [[-3.0359, -13.2583], [-9.9641, -9.2583], [-32.4641, -48.2295], [-25.5359, -52.2295]]}},
+          {"id": "SPOKE6", "op": "extrude", "plane": "top", "depth": 12, "start_offset": -6,
+           "profile": {"type": "polygon", "points": [[9.9641, -9.2583], [3.0359, -13.2583], [25.5359, -52.2295], [32.4641, -48.2295]]}}
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p3_hand_wheel_audit.json"
+    },
+    {
+      "id": "P10_NUT_M10",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p10_nut_m10_requirements.json",
+      "instruction": {
+        "version": "2.0", "unit": "mm", "name": "FCV_P10_NUT_M10",
+        "features": [
+          {"id": "BODY", "op": "extrude", "plane": "front", "depth": 8.4,
+           "profile": {"type": "polygon", "points": [[9.2376, 0], [4.6188, 8], [-4.6188, 8], [-9.2376, 0], [-4.6188, -8], [4.6188, -8]]}},
+          {"id": "BORE", "op": "cut", "on": "BODY.front",
+           "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 4.2}, "through_all": true}
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p10_nut_m10_audit.json"
+    },
+    {
+      "id": "P11_NUT_M16",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p11_nut_m16_requirements.json",
+      "instruction": {
+        "version": "2.0", "unit": "mm", "name": "FCV_P11_NUT_M16",
+        "features": [
+          {"id": "BODY", "op": "extrude", "plane": "front", "depth": 12.8,
+           "profile": {"type": "polygon", "points": [[13.8564, 0], [6.9282, 12], [-6.9282, 12], [-13.8564, 0], [-6.9282, -12], [6.9282, -12]]}},
+          {"id": "BORE", "op": "cut", "on": "BODY.front",
+           "profile": {"type": "circle", "cx": 0, "cy": 0, "r": 6.9}, "through_all": true}
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p11_nut_m16_audit.json"
+    }
+  ]
+}

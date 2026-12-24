@@ -1,0 +1,91 @@
+{
+  "schema_version": 2,
+  "id": "pilot_cswa_1_1_20261105",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "unseen_drawing_trial",
+  "items": [
+    {
+      "id": "CSWA11",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/cswa_1_1_20261105/requirements.json",
+      "drawing_audit_file": "requirements/reconstruction/cswa_1_1_20261105/drawing_audit.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "CSWA11-阶梯件-名义几何",
+        "features": [
+          {
+            "id": "BASE",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "rect",
+              "x": 0,
+              "y": 0,
+              "w": 60,
+              "h": 30
+            },
+            "depth": 28,
+            "merge": false
+          },
+          {
+            "id": "UPPER",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  0,
+                  30
+                ],
+                [
+                  48,
+                  30
+                ],
+                [
+                  48,
+                  38
+                ],
+                [
+                  32,
+                  38
+                ],
+                [
+                  32,
+                  50
+                ],
+                [
+                  20,
+                  50
+                ],
+                [
+                  20,
+                  75
+                ],
+                [
+                  0,
+                  75
+                ]
+              ]
+            },
+            "depth": 20,
+            "merge": true
+          },
+          {
+            "id": "HOLE",
+            "op": "cut",
+            "plane": "front",
+            "profile": {
+              "type": "circle",
+              "cx": 44,
+              "cy": 16,
+              "r": 6
+            },
+            "through_all": true
+          }
+        ]
+      }
+    }
+  ]
+}

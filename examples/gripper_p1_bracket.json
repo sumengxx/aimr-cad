@@ -1,0 +1,95 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "GRIPPER_P1_BRACKET",
+  "features": [
+    {
+      "id": "BODY",
+      "op": "extrude",
+      "plane": "front",
+      "profile": {
+        "type": "rect",
+        "x": -52.5,
+        "y": -40,
+        "w": 105,
+        "h": 80
+      },
+      "depth": 40,
+      "merge": false
+    },
+    {
+      "id": "SLOT",
+      "op": "cut",
+      "plane": "front",
+      "start_offset": 40,
+      "profile": {
+        "type": "rect",
+        "x": -5,
+        "y": -25,
+        "w": 10,
+        "h": 50
+      },
+      "depth": 25
+    },
+    {
+      "id": "BORE24_BACK",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 40,
+      "diameter": 24,
+      "positions": [
+        [
+          0,
+          0
+        ]
+      ],
+      "depth": 10
+    },
+    {
+      "id": "BORE10",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 30,
+      "diameter": 10,
+      "positions": [
+        [
+          0,
+          0
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "MOUNT",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 40,
+      "diameter": 8,
+      "positions": [
+        [
+          -40,
+          -28
+        ],
+        [
+          40,
+          -28
+        ],
+        [
+          -40,
+          28
+        ],
+        [
+          40,
+          28
+        ]
+      ],
+      "through": true
+    },
+    {
+      "id": "R8",
+      "op": "fillet",
+      "target": "BODY.vertical_corners",
+      "radius": 8
+    }
+  ]
+}

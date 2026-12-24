@@ -1,0 +1,67 @@
+name: AIMR Workbench CI (Zero-COM)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-windows:
+    name: Windows Zero-COM Test & Release Gate
+    runs-on: windows-latest
+    env:
+      AIMR_OFFLINE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-workbench.txt
+
+      - name: Check JS & CJS syntax
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem web/workbench/*.js) + @(Get-ChildItem tests/test_workbench_*.cjs)
+          foreach ($f in $files) {
+            node --check $f.FullName
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          Write-Host "Checked $($files.Count) JS/CJS files successfully."
+
+      - name: Run Node UI unit tests
+        shell: pwsh
+        run: |
+          $cjs = Get-ChildItem tests/test_workbench_*.cjs | Sort-Object Name
+          node --test $cjs.FullName
+
+      - name: Run Python zero-COM regression suite
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p "test_workbench_*.py"
+
+      - name: Run portable packager security gate & clean-room boot test
+        shell: pwsh
+        run: |
+          python tools/package_release.py --verify-boot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/build_windows_installer.py --check

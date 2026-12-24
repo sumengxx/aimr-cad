@@ -1,0 +1,19 @@
+{
+  "name": "aimr-cad-marketplace",
+  "owner": {
+    "name": "AIMR Contributors"
+  },
+  "metadata": {
+    "description": "AIMR Mechanical Engineering CAD & Verification Plugin for AI Agents",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "aimr-cad",
+      "source": "./",
+      "description": "Industrial mechanical CAD, anti-guess drawing reconstruction, editable SolidWorks & OpenCASCADE modeling, independent B-rep metrology, GB/T standards, DFM, drawings, and C3D10 FEA.",
+      "version": "1.0.0",
+      "license": "GPL-3.0"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+# AIMR Mechanical CAD Agent Plugin (`aimr-cad`)
+
+> **Turn any AI coding/chat agent (Antigravity, Codex, Claude Code, Cursor, Windsurf) into a rigorous mechanical CAD engineer — no separate AI API key or standalone CAD UI required.**
+>
+> **让任何常用 AI Agent（Antigravity / Codex / Claude Code / Cursor）直接具备「防瞎猜读图 + 可编辑 SolidWorks/OpenCASCADE 建模 + 独立 B-rep 验收 + 可编辑装配 + 国标出图/DFM/3D 有限元」能力，无需单独配中转 Key。**
+
+---
+
+## Why This Plugin Exists / 为什么做成 Agent 插件
+
+General-purpose multimodal AI agents are great at conversing and writing code, yet fail reliably on real mechanical CAD tasks because they:
+- Guess missing dimensions or miss dense details on multi-part drawings,
+- Emit fragile one-shot SolidWorks COM scripts without process guards or reopen checks,
+- Lock assembly components as `Fixed` and discard editable mates,
+- Skip independent B-rep geometry metrology, GB/T standards, and DFM checks.
+
+**`aimr-cad`** packages AIMR's battle-tested **Engineering Skills + Anti-Guess Rules + Unified Dual-Core MCP Server** into a single drop-in plugin:
+
+| Layer | What Your AI Agent Gains |
+| :--- | :--- |
+| **Rules (`rules/AGENTS.md`)** | 7 non-negotiable mechanical engineering red lines (zero silent guessing, zoom-crop before claiming missing, independent B-rep + reopen audit, editable mates only, honest material/scope provenance). |
+| **Skills (`skills/`)** | 3 distilled workflows: `cad-drawing-reconstruction` (with v3 contract & R1–R12 pitfalls), `cad-editable-assembly`, and `cad-gb-standards-and-verify`. |
+| **Unified MCP Server (`--profile full`)** | **Zero-COM Cross-Platform Kernel** (21 tools: OpenCASCADE 3D CAD, direct B-rep editing, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reading, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA) **+** **Guarded SolidWorks Native Suite** (drawing zoom-crop, v3 draft scaffold, rational dimension closure preflight, guarded single-PID async build, read-only reopen audit, editable `.SLDASM` assembly). |
+
+---
+
+## 3-Minute Quick Start / 三分钟接入
+
+### 1. Install Dependencies / 安装依赖
+
+```bash
+git clone https://github.com/sumengxx/aimr-cad.git
+cd aimr-cad
+python -m venv .venv
+
+# Windows (PowerShell)
+.\.venv\Scripts\python.exe -m pip install -r requirements-plugin.txt
+
+# macOS / Linux (Zero-COM OpenCASCADE + DFM + FEA + Drawings)
+./.venv/bin/python -m pip install -r requirements-plugin.txt
+```
+
+### 2. Verify Your Environment / 一键环境体检
+
+```bash
+python tools/install_agent_plugin.py --check
+```
+
+### 3. Install Into Your AI Agent / 一键安装到对应客户端
+
+Use `--profile full` (default: OpenCASCADE + SolidWorks), `--profile open` (pure cross-platform zero-COM), or `--profile solidworks` (SolidWorks-only minimal toolset). Optionally bind `--workspace-dir <your-cad-project>` so drawings and deliverables stay inside your own project folder!
+
+```bash
+# Antigravity (~/.gemini/config/plugins/aimr-cad/)
+python tools/install_agent_plugin.py --target antigravity --profile full
+
+# Codex (~/.codex/skills/ + prints MCP config snippet for ~/.codex/config.toml)
+python tools/install_agent_plugin.py --target codex --profile full
+
+# Claude Code (prints plugin/MCP config or installs project .mcp.json)
+python tools/install_agent_plugin.py --target claude --profile full
+
+# Cursor (writes/prints .cursor/mcp.json + .cursor/rules/aimr-cad.mdc)
+python tools/install_agent_plugin.py --target cursor --profile full
+
+# Preview changes safely without writing anything
+python tools/install_agent_plugin.py --target antigravity --dry-run
+```
+
+---
+
+## Recommended First Prompts / 推荐首条提示词
+
+- **From an Engineering Drawing (Image / PDF / DXF)**:
+  > "Crop and inspect every BOM region on `./drawings/bracket.png`, list explicit vs derived vs missing dimensions, and rebuild an editable SolidWorks part with independent B-rep verification."
+- **Editable Multi-Part Assembly**:
+  > "Assemble the verified parts in `./parts/` into an editable SolidWorks `.SLDASM` keeping coaxial and coincident mates (base fixed only), verify zero interference and reopen mate health."
+- **Cross-Platform Pure Open-Source CAD + Drawing + FEA**:
+  > "Build a 120×70×12 mm Q235B mounting plate with 4×Ø9 mounting holes (96×48 spacing) and a Ø36 center bore, run CNC DFM audit, export GB A3 PDF + 8-layer DXF, and verify deflection under 2 kN with C3D10 FEA."
+
+---
+
+## Security & Workspace Safety / 安全与路径边界
+
+- **100% Local-First & Zero Telemetry**: No remote API keys or cloud uploads are performed by the plugin itself — your host AI Agent provides the intelligence while the plugin executes locally.
+- **Strict Sandbox**: Path traversal (`..`) and sensitive files (`.env`, `settings.bin`, `*.key`, `*.pem`, `*.pfx`, `*.p12`, `*.bin`) are blocked across all MCP tools.
+- **External Workspace Isolation**: When `--workspace-dir` (or `AIMR_USER_WORKSPACE`) is set, all crops, preflight drafts, run logs, and delivered models stay strictly inside your project folder without modifying the plugin repository.
+- **SolidWorks COM Session Note (Windows)**: Attaching to a live SolidWorks instance (`GetActiveObject`) requires the MCP server and SolidWorks to run in the same interactive Windows desktop session and UAC privilege level; in headless/CI shells or on Linux/macOS, use `--profile open`.
+
+---
+
+## License
+
+Licensed under **GNU GPL v3.0** (`../LICENSE`).

@@ -1,0 +1,16 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "球-S7",
+  "features": [
+    {
+      "id": "S1",
+      "op": "sphere",
+      "plane": "front",
+      "center": [0, 0],
+      "diameter": 7,
+      "merge": false
+    }
+  ],
+  "drawing": {"paper": "A4", "material": "45", "drawing_no": "SPH-7"}
+}

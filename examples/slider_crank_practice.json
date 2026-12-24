@@ -1,0 +1,15 @@
+{
+  "name": "简单曲柄滑块运动学练习",
+  "authorization": "2026-10-29用户明确要求此独立机构建模与SolidWorks内置运动仿真；本例外仅此练习，不接管另一AI既有研究",
+  "dimension_source": "练习设计值，无输入图纸；不冒充图纸标注或实际设备设计",
+  "crank_radius_mm": 25,
+  "rod_center_distance_mm": 100,
+  "offset_mm": 0,
+  "rpm": 30,
+  "duration_s": 2,
+  "initial_angle_deg": 45,
+  "expected_stroke_mm": 50,
+  "drive_direction": "所选旋转电机参考轴的正向，先以两点原生结果标定其相对全局Z符号，再固定全部周期验算",
+  "acceptance": {"position_abs_mm": 0.05, "velocity_abs_mm_s": 1, "loop_closure_mm": 0.02, "reopened_dimensions_mm": 0.01},
+  "scope": "四个原生零件、固定机架/三个转动副/一个移动副、单主动输入、完整一周期、运动曲线独立核对；不作接触、载荷、结构承载或制造验收"
+}

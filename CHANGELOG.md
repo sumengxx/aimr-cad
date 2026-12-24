@@ -1,0 +1,275 @@
+# Changelog · 版本变更日志
+
+All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
+
+---
+
+## [Plugin 1.0.0 / 4.9.0] - 2026-12-24 — 面向任意 AI Agent 的跨端机械工程 CAD 插件正式版（GitHub 发布就绪）
+
+### Added — 跨端 Agent 插件包与经验沉淀层 (`plugin/` + `.claude-plugin/`)
+- **标准跨端插件清单元数据**：新增 Antigravity 插件清单（`plugin/plugin.json`、`plugin/mcp_config.json`、`plugin/assets/logo.png`）、Claude Code 插件与市场清单（`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`）、跨平台依赖清单（`requirements-plugin.txt`，Linux/macOS 自动跳过 `pywin32`）以及双语插件主页（`plugin/README.md`）。
+- **工程红线与 3 套渐进式技能（Skills）**：将 R1–R12 及实机建模经验系统提炼为常驻红线规则（`plugin/rules/AGENTS.md`）与 3 套技能（`cad-drawing-reconstruction` 含 v3 契约速查与踩坑库、`cad-editable-assembly`、`cad-gb-standards-and-verify`）。
+- **零第三方依赖跨端一键安装器与环境体检**（`tools/install_agent_plugin.py`）：支持 `--check` 体检与 `--target antigravity|codex|claude|cursor|print`、`--profile full|open|solidworks`、`--workspace-dir`、`--dry-run` 安全接入。
+- **跨平台插件 CI 与脱敏护栏**（`.github/workflows/plugin-ci.yml`、`tests/test_agent_plugin_packaging.py`）：在 `ubuntu-latest` 与 `windows-latest` 自动验证插件元数据、4 端安装器、三档 MCP 工具清单、stdio 冒烟与零个人路径/密钥泄漏。
+
+### Added — 统一双核 MCP 服务与 SolidWorks 守卫工作流升级 (`tools/mcp_server.py`, `src/core/solidworks_agent_mcp.py`, `src/core/reconstruction.py`)
+- **统一三档 MCP Profile**：保留默认 `open`（21 个零 COM 纯开源工具）与 `--solidworks-agent`（等价 `--profile solidworks`，8 工具），新增 `--profile full`（`aimr-cad-plugin v1.0.0`），聚合 **29 工具 · 9 MCP 资源 · 5 Prompt** 并做启动期唯一性冲突校验。
+- **3 个高价值 Agent 易用性新工具 + 长任务防超时**：
+  - `cad_crop_drawing_region`：纯离线 PNG/JPG/BMP/TIFF/PDF 网格与框选高清放大裁切（防大图漏读，附原图 SHA-256 与像素炸弹保护）；
+  - `solidworks_init_reconstruction_draft`：一键生成原图 SHA 绑定的 v3 四件套脚手架（未闭合项自动挂 `unconfirmed/manual` 诚实阻断防瞎猜）；
+  - `solidworks_assemble_editable`：将工作台已修复的「仅固定基座 + 静态件保留可编辑同轴/贴合配合 + 只读重开复核配合树与零干涉」能力正式接入 MCP；
+  - `solidworks_build_reconstruction` 新增 `async_mode=true` 后台异步防超时与 `agent_job.json` 轮询；支持 `--workspace-dir` / `AIMR_USER_WORKSPACE` 外部用户工程目录与 `@workspace/` 隔离边界。
+
+### Fixed — 原生装配可编辑性与子特征螺纹验收
+- 修复 `src/core/workbench_assembly.py` / `src/assembly/declarative_runner.py` 静态件被自动设成固定并丢弃配合的缺陷，只固定基座并保留可编辑原生配合与重开核验。
+- 修复 `src/core/drawing_audit.py` 仅扫描顶层特征树导致回转体子特征装饰螺纹误报缺失的问题，并补齐回归单测。
+
+---
+
+## [4.8.0] - 2026-12-19 — 五大代差突破合集完整封板：闭环机构 3D 几何约束求解器与耦合仿真、3D SIMP 轻量拓扑优化与 `run_web.py` 模块化架构拆分
+
+### Added — 突破 4 · 闭环机构三维几何约束求解器（3D GCS）与多自由度耦合运动仿真
+- **无万向节死锁 6-DOF `SE(3)` 闭环几何约束求解器**（`src/core/occ_kinematics_gcs.py`）：基于 Rodrigues 旋转向量 + `scipy.optimize.least_squares` 与分支连续同伦延拓，原生支持 7 类 3D 约束（`fixed`/`revolute`/`prismatic`/`spherical`/`point_distance`/`plane_coincident`/`gear_ratio` 连续角展开）与不可达死点诚实诊断（`KINEMATIC_UNREACHABLE`）；37 站曲柄滑块与解析解偏差 `0.000046 mm`，Grashof 四杆全周期收敛，`-16/24` 齿轮副 360° 精准转角 `120.000°`。
+- **全周期 OpenCASCADE 3D 布尔碰撞扫掠与 WebGL 6-DOF 动画播放器**（`src/core/occ_mechanism_sim.py`、`web/workbench/viewer-3d.js`、`web/workbench/index.html`）：通过 `occ.affineTransform` + `occ.intersect` 对闭环轨迹多刚体逐站扫掠并提取 3D 红体/红框 `clash_overlays`，内置 `slider_crank`、`four_bar` 与真实 16×24 齿直齿轮副 `gear_train` 三类零额度预设；升级 GLSL ES 1.00 兼容 `uPartMat4` 着色器、Gram–Schmidt 正交旋转插值与 60 FPS 循环播放控件。
+
+### Added — 突破 5 · 纯开源 3D SIMP 轻量拓扑优化引擎 + 21 工具 MCP v2
+- **3D `HEX8` SIMP 轻量化寻优与 OpenCASCADE 水密 STEP 重构**（`src/core/occ_topology_opt.py`、`web/workbench/viewer-3d.js`、`web/workbench/index.html`）：基于 `numpy` + `scipy.sparse` (`spsolve`) + `gmsh` 实现 2×2×2 高斯积分精确 3D 六面体单元刚度、锥形灵敏度滤波、OC 二分精确体积约束、非设计保形接口区（`passive_boxes`）、任意外部 `.STEP` OpenCASCADE 体素化（`gmsh.model.isInside`）、6 邻域 BFS 连通性检查与零软材料作弊的 0/1 实模二值 FEA 二次复核；经 3D 最大盒体合并与 `occ.fuse` 快速导出单实体水密 `.STEP`（体积误差 `0.00e+00`），内置 `cantilever_beam`（减重 55.0%，比刚度增益 `1.19×`）、`mbb_bridge`（减重 57.81%，增益 `1.40×`）、`l_bracket`（减重 54.81%，增益 `1.34×`）零额度预设与 3D 视窗一键体验。
+- **MCP v2 扩展至 21 工具**（`src/core/mcp_cad_engine.py`、`tools/mcp_smoke_client.py`）：新增 `solve_mechanism_gcs`、`build_mechanism_simulation`、`list_topology_presets` 与 `run_topology_optimization_3d`（共 **17 个零 COM 纯开源工具 + 4 个向后兼容旧工具 + 5 资源 + 3 Prompt**）。
+
+### Changed — `run_web.py` 模块化架构拆分（`-71.3%` 瘦身，100% 兼容）
+- **外置静态模板 + 4 个领域 FastAPI `APIRouter`**（`web/workbench/index.html`、`src/api/runtime_bridge.py`、`router_occ_cad.py`、`router_manufacturing.py`、`router_workspace.py`、`router_case_language.py`、`run_web.py`）：将 3,443 行内联 HTML 与 89 条核心路由按领域彻底解耦，`run_web.py` 由 **7,535 行** 降至 **2,162 行**，保留全部 159 条原有路由与单测 monkeypatch 钩子 100% 兼容，总挂载路由扩展至 **162 条**。
+
+## [4.7.0] - 2026-12-19 — 三大代差突破合集：矢量 PDF/DXF 原生读图、工业级 CAD+CAE MCP v2 服务、全局参数方程与 3D 选面/选边直接建模
+
+### Added — 突破 1 · 矢量 PDF / DXF 原生几何读图引擎
+- **零新增依赖原生几何解析与 0-LLM 离线重建**（`src/core/vector_drawing_parser.py`、`workbench_drawings.py`、`drawing_planner.py`、`run_web.py`、`web/workbench/drawing.js`）：直读 ASCII/GBK `.DXF`（含 `BLOCKS`/`INSERT`/`bulge`/`DIMENSION` 与 8 图层 DXF R12）及 `pymupdf` 矢量 `.PDF` 几何图元，输出结构化 `aimr.vector_drawing_ir.v1`；对几何唯一确定的孔板、圆法兰、盲沉孔、盲腔与通槽件实现零云端额度离线确定性 2D→3D 重建（DXF/PDF 闭环体积与包络误差 `0.000000`），缺厚度/缺单位/跨视图矛盾严格拦截拒猜；工作台新增 `.dxf` 全入口拖放、免密钥 `POST /api/workbench/drawing-reads/{read_id}/vector-plan` 及「📐 离线矢量读图（零额度）」按钮。
+
+### Added — 突破 2 · 工业级纯开源 CAD + CAE MCP v2 服务（零 SolidWorks COM）
+- **标准化 Agent 工程基础设施**（`src/core/mcp_cad_engine.py`、`tools/mcp_server.py` v2.0.0、`tools/mcp_smoke_client.py`、`tools/package_release.py`）：基于 MCP 2024-11-05 / JSON-RPC 2.0 / `stdio` 开放 **17 个工具**（13 个零 COM 纯开源工具：`occ_validate_and_autofix`、`occ_build_part`、`occ_measure_and_accept_step`、`occ_assemble_and_check_clash`、`vector_read_drawing`、`render_gb_drawing`、`dfm_audit_part`、`import_external_step`、`generate_cots_standard_part`、`build_factory_release_pack`、`run_fea_c3d10`、`occ_inspect_step_topology`、`occ_direct_edit_step`，加 4 个 100% 向后兼容旧工具）、**5 个结构化资源**（`aimr://spec/schema-v2` 等）与 **3 个工程闭环 Prompt**；启动时通过 OS `fd=1 → fd=2` 管道隔离彻底消除 Gmsh/OpenCASCADE C++ 原生日志污染协议流，支持 `--print-config` / `--list-tools` 并纳入正式发布包白名单。
+
+### Added — 突破 3 · 全局参数联动方程 + 3D 视窗直接选面/选边建模
+- **AST 安全沙箱零件与装配级参数方程**（`src/core/parametric_equations.py`、`schema.py`、`occ_builder.py`、`occ_assembly.py`、`run_web.py`）：零 `eval` 纯 AST 白名单求解器支持拓扑排序、循环依赖路径拦截、上下限校核及零件/多件装配跨件参数传播（`POST /api/workbench/params/evaluate`），修改主尺寸自动联动配对件与 `pos_mm`/配合再生。
+- **B-rep `face_id`/`edge_id` 射线拾取与任意/外部 `.STEP` 直接编辑**（`src/core/occ_direct_edit.py`、`occ_builder.py`、`web/workbench/interactive-cad.js`、`viewer-3d.js`、`run_web.py`）：网格提取直出逐面 `faces`（`F1..Fn`）与逐边 `edges_meta`（`E1..Em`）；新增 `/api/workbench/step-topology` 与 `/api/workbench/occ-direct-edit`，支持对自建件或外部导入 `.STEP` 直接 **选面打孔、拉伸凸台、挖矩形槽、选边圆角 R、倒角 C、圆柱孔扩缩径**；3D 视窗新增 Möller–Trumbore 射线选面与像素线段选边、零额外 GPU 缓冲 WebGL 高亮、`🎯 选面` / `✏️ 选边` / `↩ 撤销直接编辑` 与 `📐 全局参数联动方程` 实时面板。
+
+## [4.6.1] - 2026-12-19 — OpenCASCADE 扫描切除与圆角/倒角实测验收标注、3D 干涉红区高亮与高清截图、核心模块职责解耦
+
+### Added — OpenCASCADE 内核能力与 3D 视窗体验升级 (P1)
+- **原生扫掠切除与螺纹标注数据流**（`src/core/occ_builder.py`）：实现 `op == "cut_sweep"`（支持直段与三点切向圆弧组合路径扫掠切除及切除前后体积差防空切守卫）；原生承接 `op == "cosmetic_thread"` 与螺纹孔元数据并统一输出 `thread_annotations`；扩充 `fillet` / `chamfer` 选边目标支持 `hole_rims` 与 `shoulder`。
+- **圆角（R）与 45° 倒角（C）真实 B-rep 实测验收与工程图自动标注**（`src/core/occ_step_measurement.py`、`occ_acceptance.py`、`nl_constraint_parser.py`、`part_dim_extractor.py`、`production_drawing.py`）：底层 OpenCASCADE B-rep 直接识别局部扫角圆角圆柱/环面及 45° 平面/圆锥倒角，支持显式结构化验收与自然语言数值偏差拦截（`FILLET_MISSING`、`FILLET_RADIUS_MISMATCH`、`CHAMFER_MISSING`、`CHAMFER_SIZE_MISMATCH`）并保持未倒角平光板人工复核兼容；自动将实测圆角、倒角与螺纹规格写入 GB A3 矢量 PDF（零重叠）及 8 图层 CAD `.dxf`。
+- **装配体 3D 干涉红区高亮与 2× 高清 PNG 合成截图**（`src/core/occ_assembly.py`、`web/workbench/viewer-3d.js`、`run_web.py`）：仅在存在静态或运动工位干涉时提取真实 3D 布尔交集网格写入 `clash_overlays`（干净装配零开销），3D 视窗以半透明深红实体 + 穿透深度常显红框高亮隐蔽内部碰撞并显示 HUD 红色体积告警徽标，工具栏新增 `🔴 干涉高亮` 开关与 `📸 截图 PNG` 一键 2× 分辨率合成导出（含坐标轴/测距/干涉层）。
+
+### Changed — 超大核心模块按职责拆分与开源文档同步 (P2)
+- **三大超大模块职责解耦（100% 门面向后兼容，零循环依赖）**：
+  - `src/core/occ_acceptance.py`（3,319 → 1,485 行）抽离 `occ_step_measurement.py`、`occ_req_parser.py`、`occ_completeness_audit.py`；
+  - `src/drawing/gdt_engine.py`（2,648 → 698 行）抽离 `gb_tolerance_standards.py`、`part_dim_extractor.py`；
+  - `src/core/workbench_language_design.py`（2,384 → 985 行）抽离 `language_design_facts.py`、`language_design_search.py`、`language_design_delivery.py`。
+- **开源文档与架构导览同步**：全面刷新 `docs/项目现状与下一步.md` 至 2026-12-19 能力矩阵与模块化架构，更新 `README.md`、`README_WORKBENCH.md` 并在 `CONTRIBUTING.md` 补齐模块职责导览表。
+
+## [4.6.0] - 2026-12-19 — R9–R12 工程严谨性体系 + 外部 STEP 离线导入、本地模型自动发现、真实 A-A 剖视图、可编辑 DXF 与装配工程图
+
+### Added — 零云端额度离线实用能力与 2D CAD 工程图全面升级 (P0)
+- **外部 `.STEP/.STP` 一键导入与离线体检/出图闭环**（`src/core/step_importer.py`、`run_web.py`、`web/workbench/viewer-3d.js`）：新增 `POST /api/workbench/import-step`（支持原始字节流与 Base64/文本 JSON，零 `python-multipart` 依赖、严格校验 ISO-10303-21 结构、50 MB 上限与防路径穿越）及 3D 视窗拖拽/点击导入，导入后直接联动 3D 剖切测距、离线 OpenCASCADE B-rep DFM 体检与一键 A3 工程图导出。
+- **本机免费大模型（Ollama / LM Studio）一键自动发现**（`src/core/model_adapters.py`、`run_web.py`、`web/workbench/ai-settings.js`）：新增免 Key `lmstudio` 服务商与 `GET /api/workbench/ai-local-models`，严格限制本机回环地址并绕过系统代理探测 Ollama (`/api/tags`) 与 LM Studio (`/v1/models`)，支持 1 键套用本地模型及 429 云端限流时的离线切换引导。
+- **真实 OpenCASCADE `A-A` 截面剖视图 + 可编辑分层 AutoCAD `.dxf` 导出**（`src/drawing/dxf_drawing.py`、`src/drawing/production_drawing.py`、`web/workbench/gdt-drawing.js`）：通过 OpenCASCADE 实时平面切片与旋转 45° 半开区间扫描线裁剪，自动生成绝不侵入通孔/沉孔/盲腔的精确 GB/T 17453 剖面线与零重叠 `A-A` 剖视图；同步输出 8 标准图层（`BORDER`/`OUTLINE`/`CENTER`/`SECTION_CUT`/`SECTION_HATCH`/`DIM`/`GDT`/`TEXT`）可编辑 ASCII DXF R12 工程图及 `GET /api/workbench/production-drawings/{drawing_id}/dxf` 下载与结构自检。
+- **多零件 GB A3 装配工程图 + 爆炸序号引出 + BOM 明细栏**（`src/drawing/production_drawing.py`、`src/core/factory_release_pack.py`、`run_web.py`）：新增 `render_assembly_drawing_pdf()` 与 `POST /api/workbench/assembly-drawing`，一键输出含主视图、爆炸等轴测序号引出、GB/T 10609.2 明细栏与装配检验状态的 A3 PDF 与可编辑 DXF，并支持随工厂 6 件套 ZIP 同步打包及 DXF 完整性核验。
+
+### Added & Fixed — R9–R12.8 四轮系统级工程严谨性与跨结构泛化升级（完整封入桌面版）
+- **R9 工程质量与独立真值**：补齐孔阵绝对坐标/起点/中心线/对称验收（`occ_acceptance.py`）、实测工程图孔距/中心线/坐标表标注、未确认制造工艺阻断正式放行、零依赖 Gmsh 3D 布尔对称差独立真值器（`benchmark_oracle.py`），以及永久反例回归库扩充。
+- **R10 加工方向与材料真源**：消除未知/空材料静默回退 `Q235`、补齐非等距孔组链式实距标注防编造、六向盲孔/沉孔/型腔进刀方向硬拦截（`*_DIRECTION_MISMATCH`）、统一自然语言工程约束解析器（`nl_constraint_parser.py`）与未授权修饰特征拦截（`UNREQUESTED_MODIFIER_FEATURE`）。
+- **R11 通用工程约束体系**：无损拆解复合牌号与五字段独立签审/工艺冲突拦截、统一约束 IR 原文偏移溯源（`aimr.constraint_ir.v1`）、GB/T 1804 工程图精度与公差联动、正反面/多方向孔槽独立分组标注不混并。
+- **R12.1–R12.7 + Stage 2 通用收口**：`schema.py`/`instruction_autofix.py` 原生支持绕全局 Z 轴回转保向自动修复与阶梯轴逐段外径/段长/轴向区间/同轴度验收；`references.py`/`occ_builder.py`/`compiler.py` 补齐跨平面支座局部坐标系、悬空合并拦截（`DISJOINT_MERGED_BODY`）与多向孔轴；`nl_constraint_parser.py` 检出未识别尺寸；`gdt_engine.py` 实测 B-rep 几何优先零件分类与按精密公差作用域分流孔/轴段分组；Stage 2 修复等长阶梯轴子句偏移冲突、双立墙同轴孔逐壁段 `span_mm` 绑定（`HOLE_SPAN_MISMATCH`）、中英文沉孔与盲腔深度统一解析及 Windows 评测工作目录工具（`tools/benchmark_workspace.py`）。
+
+## [4.5.1] - 2026-12-14 — R8.1–R8.6 孔阵/特征完整性验收、全入口 AI 统一、来源管理、交付一致性与七模型实测
+
+### Added & Fixed — R8.1–R8.6
+- **R8.1 普通孔组、阵列数量及特征完整性验收**（`src/core/occ_acceptance.py`、`occ_builder.py`、`ai_protocol.py`、`drawing_planner.py`）：新增 2D 矩形/四角孔阵（`rect_grid`）、1D 线性孔阵（`linear_array`）、普通计数孔组（`hole_group`）、同轴沉头阶梯孔（`counterbore`）及 `audit_instruction_completeness`（展开 `hole`/`pattern`/`mirror` 同独立 STEP B-rep 逐径比对，拦截 `FEATURE_COMPLETENESS_MISMATCH` 与 `FEATURE_SKIPPED`）。
+- **R8.2 AI 运行错误修复与全入口配置统一**（`src/core/model_adapters.py`、`part_intake.py`、`workbench_ai_settings.py`、`workbench_open_domain.py`、`workbench_drawings.py`、`workbench_assembly_layout.py`、`stl_views.py`、`run_web.py`）：补齐 `provider_requires_key`，修复零 Key `ollama` 请求头与误拒缺陷及非标准 `{"error": ...}` JSON 解析崩溃，建立唯一 `_resolve_ai_config` 统一接管全部 11 个 AI 入口并强化 `custom` 主机密钥隔离。
+- **R8.3 工程图尺寸完整性与设计参数来源管理**（`src/core/drawing_planner.py`、`workbench_drawings.py`、`workbench_language_design.py`、`ai_protocol.py`）：新增 `audit_drawing_dimension_completeness` 拦截缺失关键尺寸（`DRAWING_DIMENSION_MISSING`），统一 5 级参数来源台账（`user_explicit`/`drawing_explicit`/`derived_exact`/`handbook_default`/`ai_inferred`）并阻断未确认推测参数。
+- **R8.4 交付包完整性与版本一致性复核**（`src/core/factory_release_pack.py`、`run_web.py`、`web/workbench/project-workspace.js`）：新增未登记文件拦截（`unlisted_files`）、6 目录/BOM/DFM 交叉复核、ZIP ↔ 目录索引 ↔ SQLite 不可变版本 ↔ SQLite 产物台账四方校验，以及 `GET /api/workbench/projects/{project_id}/deliveries/verify`。
+- **R8.5 错误模型反向测试库 & R8.6 七模型真实 CAD 横向评测**：新增冻结 16 类缺陷模型库（`tests/fixtures/bad_models_r85.json`，16/16 精确拦截、0% 误放行 + 3/3 正向对照全通）；完成 7 模型真实 CAD 横评（`Sage-S2.1-Flash`/`Sage-A1.5`/`intern-s2`/`Agents-A1` 均 4/4 全过，`qwen3.8-27b` 文本 3/3 全过，0 例静默错件放行）。
+
+## [4.5.0] - 2026-12-13 — R1–R7 全链路工程工作台（版本库、一键交付闭环、11 服务商多模型故障转移与铸件轮廓升级）
+
+### Added — R6 工程交付闭环 & R7 多模型适配层
+- **R6 工程交付闭环**（`src/core/factory_release_pack.py`、`run_web.py`、`web/workbench/project-workspace.js`、`web/workbench/release-pack.js`）：
+  - 新增 `POST /api/workbench/projects/{project_id}/versions/{version}/deliver`、`GET /api/workbench/projects/{project_id}/deliveries` 与 `GET /api/workbench/release-packages/{package_id}/verify`。
+  - 直接从 R5 SQLite 不可变 `design_versions` 的 STEP BLOB 导出交付（即使磁盘原始 `output/occ_builds/.../*.step` 已删仍可交付），自动生成 GB A3 矢量工程图 PDF、OpenCASCADE B-rep DFM 体检、ERP EBOM/MBOM、`DELIVERY_TRACEABILITY.json` 溯源回执与脱敏 `INSTRUCTION_V{n}.json`，并写入项目 `artifacts` 交付记录。
+  - 落盘自动重开执行 `verify_release_package_zip`（CRC-32 + `RELEASE_MANIFEST.json` 逐文件字节数/SHA-256 + `.step`/`.pdf`/`.csv` 文件头自检）；`DRAFT`/`DAMAGED` 版本硬拒，非 `PASS` 版本绝不误标为 `READY_FOR_MANUFACTURING`。
+- **R7 多模型统一适配层**（`src/core/model_adapters.py`、`src/core/workbench_ai_settings.py`、`src/core/part_intake.py`、`src/core/drawing_planner.py`、`web/workbench/ai-settings.js`）：
+  - 内置 11 个 OpenAI 兼容服务商（`discovery` 含 7 个多模态预设、`deepseek`、`qwen`、`moonshot`、`zhipu`、`siliconflow`、`openai`、`gemini`、`openrouter`、`ollama`、`custom`）及 `GET /api/workbench/ai-providers` 能力目录。
+  - 内置 SSRF 与回环/HTTPS `base_url` 守卫、按模型请求方言（`o1/o3/o4-mini/gpt-5`、`deepseek-reasoner`、`qwen3`、`ollama` 零 Key）、HTTP 400/422 安全参数自动降级、`reasoning_content` 兜底解析，以及 HTTP 429/5xx/404/超时跨模型自动故障转移（HTTP 401/403 严格不切换），并保持旧版 3 字段 DPAPI 加密文件 100% 向下兼容。
+- **R1–R5 全链路整合**（`occ_acceptance.py`、`workbench_language_design.py`、`project_store.py`、`language-design.js`、`project-workspace.js`）：
+  - 建后 STEP 验收修模防过期状态、语言设计短答引导与无效输入保留纠错、SQLite 不可变版本库（保存/比对/回滚/派生分支/防篡改）全部合入工作台主线。
+
+### Added & Fixed — 复杂铸件工程图轮廓与内核对齐
+- 草图求解器新增 `arc(radius)`、`rounded_polygon`、`tangent_hull` 与反向圆弧自愈（`heal_inverted_path_arcs`），修复 OpenCASCADE float64 弦中垂线圆心投影精度及传统 `plane="front", start_offset=0` 顶面切除方向对齐，补充跨视图内腔壁厚偏移识别规则（不误判为矛盾尺寸）。
+
+## [4.4.4] - 2026-12-13 — 高阶工厂工程图泛化升级（逐体空切拦截、沉孔门禁、跨视图矛盾拒猜与键槽轴向验收）
+
+### Fixed — 高阶工程图 L1 拦截与基准面提示纠偏
+- **逐体 L1 空槽区切空拦截**（`src/core/compiler.py`）：`datum_cut_envelopes` 改为逐一核对每个增材实体的独立 3D 包围盒（`body_boxes`），在不增加误报的前提下精准拦截落入 U/L 型凹槽空腔内的切空孔与切空槽。
+- **锥形沉孔深度冲突拦截**（`src/core/instruction_autofix.py`）：新增 `COUNTERSINK_DEPTH_CONFLICT`，禁止在 `countersink`（锥形沉孔）上静默丢弃 `cs_depth`/`cb_depth`，直接拦截并指引圆柱平底阶梯沉头孔改用 `type="counterbore"`。
+- **全局轴向与沉孔提示纠偏**（`src/core/llm_client.py`、`src/core/drawing_planner.py`）：修正 `SYSTEM_PROMPT_V2` 中易把 `+Z` 顶面键槽与竖直孔误写成 `plane="top"` 的提示，按 X/Y/Z 轴向给出清晰映射；`BLUEPRINT_SYSTEM_PROMPT` 优先遵照图纸显式坐标系。
+
+### Added — 跨视图尺寸链矛盾拒猜守卫 & 平键槽独立 STEP 验收
+- **跨视图尺寸链矛盾拒猜守卫**（`src/core/drawing_planner.py`）：`BLUEPRINT_SYSTEM_PROMPT`、`normalize_blueprint` 与 `fast_mode` 新增跨视图算术一致性校验（`dimension_conflicts`），发现矛盾尺寸（如主视总高 56 vs 侧视 12+40=52）直接返回 `features: []` 与 `review_reasons` 暂停建模、绝不猜测。
+- **平键槽/矩形槽跨轴与槽底绝对高程验收**（`src/core/occ_acceptance.py`、`src/core/drawing_planner.py`）：`blueprint_to_geometry_requirements` 自动提取平键槽的切入轴向、平面范围与槽底高程 `level_mm`；`evaluate_step_acceptance` 跨轴检出 90° 错面键槽并反馈精准修模指引。
+- **高阶工厂工程图实测与全新留出盲测**：冻结 5 题 Round-2 工厂图（沉头孔底板、平键槽阶梯轴、双耳 U 座、全剖视液压阀块、尺寸矛盾图）回归中，`kimi-k3.1-pro` 3/3 修复收敛（几何均 `0.0 mm³`、矛盾图 `asked`），`qwen3.8-27b` 沉头板与键槽轴均 `0.0 mm³`；全新未见过 3 题 Round-3 留出集（SHA-256 `f8b46bda...`）上 `kimi-k3.1-pro` **3/3 全过**（倒 T 沉头+侧孔支座 `0.0 mm³`、右轴段键槽轴经新验收 1 轮多模态修模至 `0.0 mm³`、阶梯法兰 `40 vs 15+20` 矛盾精确拒猜），`qwen3.8-27b` 键槽轴亦由新验收 1 轮修模归零。
+
+## [4.4.3] - 2026-12-13 — 前端建后 STEP 验收修模面板 + 读图 L1 拦截与多模态闭环修复
+
+### Fixed — OpenCASCADE 跨面坐标与 L1 空切/遮挡通孔拦截
+- 修复 `src/core/occ_builder.py` 的 `_make_mapper_for_feature` 忽略 `from_plane=True` 的坐标映射缺陷：`top` 平面 `from_plane=True` 严格映射 `(u, v, w) -> (u, start+w, v)`（世界 `(X, Y, +Z)`），`right` 平面映射 `(start+w, u, v)`（世界 `(X, Y, Z)`），与 SolidWorks `cut_profile_from_plane` 及 `compiler.py` 完全一致，彻底消除 L 型立板侧孔误切至 `-Z` 空气的问题。
+- 在 `src/core/compiler.py` 新增两项 L1 静态几何拦截：
+  - `DATUM_HOLE_NO_INTERSECTION`：拦截无面引用基准面孔朝实体外空切；`instruction_autofix.py` 仅对几何等价的贯穿通孔（`through=True`）自动翻转 `reverse`，盲孔空切严格保留为 L1 硬错误不猜顶/底面。
+  - `THROUGH_HOLE_BURIED_BY_UPPER_BOSS`：拦截放置在较低台阶面（如 `on="F1.top"`）却被上层凸台覆盖的同轴通孔，直接指引改用最高顶面（如 `on="F2.top"`）。
+
+### Added — 自由零件工坊前端 STEP 验收修模卡片 & 读图多模态验收闭环
+- 新增前端纯逻辑与 XSS 安全渲染模块 `web/workbench/occ-acceptance.js` 并接入 `viewer-3d.js`、`run_web.py` 与 `style.css`：默认勾选建后自动重开 STEP 验收（零额外 AI 消耗），可选自动偏差修模（上限 2 轮），直观展示实体数/主轴/三向外形/孔与盲腔/剩余壁厚、每条偏差修正指引、初版 vs 修模后并排对比及一键「按实测偏差 AI 修模」「重新验收 STEP」按钮。
+- 新增 `drawing_planner.blueprint_to_geometry_requirements()`，将工程图 Stage-1 视觉蓝图自动转为结构化 `geometry_requirements` 并随 `/api/llm` 返回前端；`POST /api/workbench/occ-build-verify` 支持传入 `read_id` / `page`，在建后 STEP 实测不符时自动调取原工程图与实测偏差驱动多模态视觉修模（`drawing_planner.repair_instruction_multimodal`）。
+- 4 厂商多模型横向文字盲测（`deepseek-chat` 8/8、`kimi-k3.1-pro` 8/8、`qwen3.8-27b` 6/8、`intern-s2` 5/8，32 次 0 静默错件）及冻结 5 图 GB 工程图盲测后，针对 `kimi-k3.1-pro` 读图失败的 `D2_SteppedFlange` 与 `D4_LBracket` 进行独立目录定向回归（`output/regression_drawing_v443_20261213`），两题均收敛至独立 OpenCASCADE 布尔对称差 `0.0 mm³`。
+
+## [4.4.2] - 2026-12-13 — 盲孔/盲槽深度精度修复 + 独立 STEP 自动验收与偏差修模闭环
+
+### Fixed — 盲切/盲孔几何精度与语义修复
+- 正式修复开源 OpenCASCADE 内核（`src/core/occ_builder.py`）盲孔、盲槽、切除阵列及斜向非贯穿切削的 0.5 mm 过切缺陷：非贯穿切削均按给定 `depth` 精确截断（`lead = 0.0`），仅贯穿切削保留余量。
+- 放宽浅锥形沉孔（`countersink`）最小锥高钳位（`0.5 → 0.05 mm`），消除浅锪窝过切。
+- 修复 `src/core/schema.py` 中 `op:"hole"` 显式指定 `depth` 却省略 `through` 时默认按通孔打穿的历史语义问题（未显式传 `through` 时按 `depth is None` 推导）。
+
+### Added — 建后独立 STEP 几何验收与有界 AI 修模闭环
+- 新增独立 B-rep 几何验收模块 `src/core/occ_acceptance.py`：不依赖 AI 特征树，直接重开导出的 `.STEP` 实体，基于 3D 体点内外探测与外法向射线检测实测实体数、主轴方向、外包络、外圆台阶、矩形盲腔深度与底厚、孔位/孔径/通盲性/穿底/盲深、最小剩余底厚、孔边距、孔间壁厚与盲腔侧壁厚；未覆盖项（圆角/倒角/真实牙型/斜孔等）诚实标入 `review_items`。
+- 建后验收硬门禁接入 `occ_builder.build_part_occ` 与 `POST /api/workbench/occ-build`：实测几何不符时强制 `accepted = false`，绝不静默通过。
+- 新增 `ai_protocol.build_and_verify_with_repair`、独立复验接口 `POST /api/workbench/occ-accept` 与偏差驱动修模接口 `POST /api/workbench/occ-build-verify`（上限 2 轮，完整保留原始需求、初版失败记录与每轮修模回执）。
+- 第二轮全新冻结盲测集（8 题，`DeepSeek / deepseek-chat`）8/8 全部通过，5 个导出 `.STEP` 经独立 OpenCASCADE 布尔对称差校验均为 `0 mm³`（含 `R2_F3` 初版穿底偏差 `1745.94 mm³` 经 1 轮实测偏差修模归零）；首轮旧题 `F2` / `F3` 专项回归均达 `0 mm³`。
+
+## [4.4.1] - 2026-12-13 — 建模确认与装配检查修复
+
+- AI 方案仍需确认时，工坊保留原草稿，暂停手动、全自动和批量建模。文字追问会拒绝把孔径、否定句或范围条件写成确定板厚。
+- 合并嵌套方案时保留外层单位、缺失尺寸与复核要求。未明确毫米或存在冲突时暂停建模。
+- 工作台和工厂交付包同时检查初始姿态、运动工位与配合。行程中的碰撞、布尔计算失败和未检查工位会阻止通过。报告新增 `motion_status` 和 `overall_status`，原 `interference_status` 仍只描述初始姿态。
+- 同轴和螺栓圆配合从装配后的圆柱面测量轴线位置及夹角。无法取得唯一轴线时标为待复核。
+
+## [4.4.0] - 2026-12-12 — 零 Python 一键安装包 + 跨模型统一建模协议 + 多轴装配/运动行程/宏模板
+
+### Added — 三大核心软件工程与建模能力跃升
+- **零 Python 真正软件化交付（阶段 A）**：
+  - `tools/build_windows_installer.py` 升级支持一键拉取 Python `3.13.6` 嵌入式运行时与 `cp313-win_amd64` ABI 锁定离线 wheelhouse，自动生成 `python-embed/sitecustomize.py` 并同步 `gmsh-4.15.dll`（修复 `.data/data/lib/` 在 `--target` 下缺失问题），内置清空 `PATH` 零 Python 端到端验机门禁（`--verify-standalone`）。
+  - 正式产出非管理员一键安装程序 `AIMR_Setup_v4.4.0_win64.exe`（`lzma2/max`）、免安装独立包 `AIMR_Standalone_v4.4.0_win64.zip` 及轻量便携包与 `SHA256SUMS_v4.4.0.txt`。
+- **跨模型统一 AI 建模协议漏斗（阶段 B）**：
+  - 新增 `src/core/ai_protocol.py` 固化 `INTAKE_PARSE → CLARIFY → SPEC_CONFIRM → AUDIT_REPAIR (≤2 轮) → BUILD` 5 阶段状态机与规格确认卡；对非毫米单位、字段单位混写、缺参 `review_reasons` 与 `out_of_scope` 严格拦截不猜数。
+  - 加固 `src/ai/instruction_schema.py` 的 `parse_json_object()`（剥离 DeepSeek/QwQ `<think>/<reasoning>` 推理标签、`//` 与 `/* */` 注释、围栏优先与截断拒收），统一收敛 `part_intake.py`、`src/ai/llm_client.py`、`src/core/llm_client.py` 与 `/api/llm`，新增离线诊断接口 `/api/workbench/ai-protocol/normalize` 及 18 组跨模型离线黄金回放套件。
+- **复杂零件多体布尔、多轴配合、运动行程扫掠与跨结构宏模板（阶段 C）**：
+  - `src/core/schema.py` + `src/core/occ_builder.py` 新增显式多体布尔原语 `subtract_body` / `intersect_body`、三轴/相交边圆角选择及 `fillet_diagnostics` 诊断。
+  - `src/core/occ_assembly.py` 新增多轴参数化配合求解器（`axis_align` / `face_coincident` / `bolt_circle_align` + `mate_report` 残差回执）与多工位刚体运动行程干涉扫掠（`motion_joints`），内置 24 件截止止回阀支持 `0–12 mm` 5 工位行程扫掠（`CLEARANCE_OK`）及 WebGL 3D 视窗实时行程滑块（`#occMotionSlider`）。
+  - 新增 `src/core/parametric_macros.py`（`/api/workbench/macros`），提供 4 套可跨结构复用的工业宏模板（标准法兰连接组、阶梯轴-轴承座-退刀槽配合组、填料函压盖密封组、带加强筋安装凸台特征宏）。
+
+### Fixed
+- 修复 `part_intake.py` 追问字段名防串写校验（HTTP 422 拦截不同字段名回答并保留原草稿）及 SSE 流式解析遇非 JSON 心跳块崩溃问题。
+- 修复 `启动桌面版.bat` / `启动工作台.bat` / `workbench_doctor.py` 未优先识别嵌入式 Python 运行时的问题，并封堵 `INSTALLER_STAGE_MANIFEST.json` 的构建机绝对路径泄漏。
+- 合并 2026-12-12 前置稳定性加固（薄层干涉检出、螺纹声明几何复核、跳过圆角门禁、启动器安全复用、全屏预览与隔离数据目录文字建模闭环）。
+
+## 2026-12-12 · v4.3.0 本地维护（已并入 v4.4.0）
+
+- 文字建模支持将已确认的安装板和圆法兰直接生成 STEP、在 3D 视窗检查并带入工坊继续编辑。修复用户数据目录独立时的确认错误。
+- 修复薄层重叠漏检。单独报告未检查、失败、待复核、已声明的螺纹配合和实际干涉。交付包核对建模回执和可制造性检查结果。
+- 修复连续生成时旧下载链接或旧预览串到新任务、长文件名挤出视窗的问题，增加全屏预览。
+- 启动器根据工作区和代码指纹复用服务，保留旧进程。打包验证覆盖解压后启动 HTTP 服务、追问、确认、导出、校验下载及关闭服务。
+
+## [4.3.0] - 2026-12-10 — 「晴空绘境」二次元插画风双主题 + 卡通小机器人吉祥物 + 引导与启动闪屏精修
+
+### Added — 全离线零 CDN 视觉体验全面升级
+- **原创二次元晴空海岸·卡通建模小机器人视觉资产** (`web/workbench/hero-anime.jpg`, `assets/hero_anime.jpg`)：
+  - 结合明朗晴空钴蓝、白云碧海、窗边粉花与手握绘图笔、托举青色全息齿轮的珍珠白卡通小机器人吉祥物，全程本地离线加载，无外部 CDN。
+- **双主题一键切换体系** (`web/workbench/theme-anime.css`, `web/workbench/theme-switcher.js`)：
+  - 默认启用 **「🎨 晴空绘境 · 二次元插画风」**（深海蓝干净线稿、微玻璃卡片、柔和天蓝投影、深海蓝侧栏+暖金选中条、晴空渐变主按钮），并支持顶栏一键切回 **「📐 经典工业蓝图」**（持久化至 `localStorage['aimr_theme']`）；
+  - WebGL 3D 视窗 (`web/workbench/viewer-3d.js`) 监听 `aimr:themechange` 自动同步柔和晴空浅蓝清屏底色。
+- **首次启动 3 步引导弹窗 & 桌面启动闪屏精修** (`web/workbench/onboarding.js`, `tools/desktop_shell.py`, `run_web.py`)：
+  - 引导弹窗新增小机器人晴空横幅、3 步圆点进度胶囊、无中转站 AI 额度离线畅玩提示，以及第 3 步 **「🔥 一键体验 24 件截止止回阀 3D 装配」** 快捷按钮；
+  - 桌面壳启动闪屏离线 base64 嵌入卡通小机器人晴空横幅（缺图自动回退晴空 CSS 渐变）。
+
+### Fixed
+- 修复 Windows 下 `mimetypes` 将 `.js` 注册为 `text/plain` 的静态 MIME 偏差（`run_web.py` 显式注册 `application/javascript` 与 `text/css`）。
+- 修复全新数据目录并发请求 `/api/workbench/projects` 时 SQLite `PRAGMA journal_mode=WAL` 并发初始化导致的 `database is locked` 500 错误（`src/core/project_store.py` 改为带锁单次初始化 + 15s `busy_timeout`，10 线程并发零报错）。
+- 优化引导弹窗不透明度、背景高斯模糊 `::backdrop`、底部按钮水平排布及工坊顶部吸顶栏防遮挡留白。
+
+---
+
+## [4.2.0] - 2026-12-10 — 截止止回阀 24 件全装实战驱动 7 项核心升级
+
+### Fixed & Added — 来自真实 11 种零件 / 24 实例截止止回阀实战的 7 项硬修复与升级
+- **#1 修复 OpenCASCADE 圆截面 360° 旋转体 C++ 崩溃与吞体缺陷 (`src/core/occ_builder.py`, `opencascade_gmsh_v4.2`)**：
+  - 非放样圆形截面改用原生解析 `occ.addCircle(..., zAxis=...)`（替代 4 段圆弧拼圆），彻底消除手轮圆环 `revolve 360°` 后融合轮毂触发 C++ 空指针访问崩溃 (`0x00000010`) 及融合辐条吞噬环体的缺陷；`_fuse_into_solids` 新增 3D 包围盒预判跳过不相交实体，避免无效 BOP。
+- **#2 多零件合图「多框同件合组 + 2× 高清切片拼图 + COTS 国标直出」 (`src/core/workbench_drawings.py`, `web/workbench/batch-parts.js`, `run_web.py`)**：
+  - `crop-batch` 支持单件最多 6 个分散视图框 (`boxes: [...]`) 合并拼成一张带边界框的 2× Lanczos 高清多视图合页（专治 L 形分散排布的阀体/阀盖及 8–12 px 极小尺寸字号）。
+  - 自动识别 BOM 中的标准紧固件/轴承 (`detect_cots_shortcut` / `detectCotsShortcut`)，标记可直接调用内置国标标准件库。
+- **#3 阵列特征全面升级 (`src/core/occ_builder.py`, `src/core/schema.py`)**：
+  - `op: "pattern"` 新增支持**加料实体阵列**（如手轮 6 根辐条、阀瓣 4 片十字导向翼），且圆周阵列自动沿源特征所在基准面法向（`X / Y / Z` 或显式 `axis`）旋转，支持侧法兰 `+X` 孔阵一步生成。
+- **#4 `revolve` 自动注册参考面状态 (`src/core/occ_builder.py`, `src/core/schema.py`)**：
+  - Schema v2 与 OpenCASCADE 内核允许 `"on": "REV1.top"` 直接引用旋转体端面，告别手算绝对 Z 偏移；`fillet`/`chamfer` 新增 `z=<高度>`、`circular_edges`/`seam` 与 `edge_kind` 选边，并改为失败安全保留原实体 (`removeVolume=False`)。
+- **#5 螺纹副感知布尔干涉分级引擎 (`src/core/occ_assembly.py`, `web/workbench/viewer-3d.js`)**：
+  - 自动区分「真实结构碰撞（红灯阻断）」与「正常螺纹副啮合（蓝标提示，如螺柱↔底孔、M25 阀杆↔阀盖、螺柱↔螺母）」；24 件截止止回阀精确报告 `CLEARANCE_OK`（`0` 结构干涉 + `18` 处螺纹啮合），同时仍能捕获真实内部穿墙碰撞。
+- **#6 分层同轴爆炸图与声明式轴向贴面 (`mate_to`) (`src/core/occ_assembly.py`)**：
+  - 取消对 `explode_dir` 的强制单位化，新增 `explode_mm` 与同轴自动分层爆炸，多层装配体不再粘连；新增 `mate_to` (`on_top`/`under_bottom`/`same_bottom`/`same_top`/`center_z`) 辅助隐蔽内部件精确堆叠。
+- **#7 内置「🔥 24 件截止止回阀」一键纯开源 3D 装配演示**：
+  - 在 3D 视窗工具栏新增一键加载 `feed_check_valve` 预设（24 实例，31.54 kg，零 SolidWorks 依赖），直接体验分层爆炸、XYZ 剖切看内部阀座/阀瓣/阀杆与 3D 测距。
+
+---
+
+## [4.1.0] - 2026-12-10 — 纯开源 3D CAD 全特征补齐 + 开源多件装配干涉 + 专业 3D 工程视窗
+
+### Added — 零 SolidWorks 日常机械建模能力跃升至 90%+ 工程覆盖
+- **全 18 类 OpenCASCADE 高级特征 100% 补齐** (`src/core/occ_builder.py`, `opencascade_gmsh_v4.1`)：
+  - 新增 `shell`（原生 `addThickSolid` 抽壳与智能开口面匹配）、`mirror`（面引用/三基准面镜像并融合）、`loft`（多截面放样 + 薄壁空心管道/方圆过渡）、`sweep`（3D 直线+圆弧空间脊线扫描 + 空心管弯头）、`rib`（斜向三角形/多边形加强筋）、`helix`（3D B 样条螺旋扫描，支持弹簧加料与螺纹切除）、`angled`（任意倾角斜基准面拉伸/切除），以及邻面精确解析的原生 `chamfer` 倒角。
+- **纯开源多零件 3D 装配与精确布尔干涉检测引擎** (`src/core/occ_assembly.py`)：
+  - 支持将多件 `.STEP` 与 Schema v2 JSON 零件按刚体位姿 (`pos_mm`, `rot_deg`) 在纯开源 OpenCASCADE 中装配合并，导出组合 `.STEP` 与分件着色 WebGL 网格（含爆炸向量）。
+  - 内置基于 `occ.intersect` 的两两 B-rep 精确布尔干涉检测，返回零干涉 (`CLEARANCE_OK`) 或精确干涉体积 (`mm³`) 与碰撞包络。
+  - 新增 REST 接口 `POST /api/workbench/occ-assembly/build` 与 `GET /api/workbench/occ-assembly/{asm_id}/file/{step|mesh}`，内置「45# 阶梯轴 + 6208 轴承 + 6061 轴承法兰座」3 件套一键演示装配。
+- **专业工程 3D 交互视窗升级** (`web/workbench/viewer-3d.js`, `run_web.py`)：
+  - 新增片元着色器实时 **XYZ 剖切平面**（剖面滑块 + 暖红内部背面高亮着色）。
+  - 新增 **3D 顶点/棱边吸附点选测距**（双点投影拾取、屏幕虚线标尺、实时 `D / ΔX / ΔY / ΔZ` 读数）。
+  - 新增叠加 HUD 层 **实时旋转 3D XYZ 坐标轴 (Triad Gizmo)**。
+  - 新增 **60 FPS GPU 多零件爆炸视图滑块 (`0–150%`)**、零件彩色图例点击高亮及干涉告警徽标。
+
+### Fixed
+- 修复 Windows `pythonw.exe` 无控制台模式下启动桌面快捷方式触发 Uvicorn `sys.stdout.isatty()` 为 `None` 的闪退问题（`tools/desktop_shell.py` 增加 `ensure_stdio_for_gui()` + `log_config=None` 并在回归测试中锁死验证）。
+- 新增专属钛合金齿轮 + 3D 线框立体软件图标（`assets/workbench.ico` 7 档尺寸、`web/workbench/favicon.ico`、`web/workbench/icon.svg`、`assets/aimr_icon_256.png` / `512.png`）。
+
+---
+
+## [4.0.0] - 2026-12-09 — 免费开源公开发布版 (GPL-3.0 Public Release)
+
+### Added — 开源桌面化与零商业软件门槛全面落地
+- **阶段 A（纯开源 3D CAD 内核与零 CDN 3D 视窗）**：
+  - 新增 `src/core/occ_builder.py`（基于 Gmsh OpenCASCADE 7.x），实现零 SolidWorks 依赖的 Schema v1/v2 三维建模（拉伸/切除/旋转/球体/折弯钣金含 1:1 K 因子展开 DXF/GB/T 6403.5 退刀槽/沉头孔/阵列/圆角倒角），45# 阶梯轴体积与 SolidWorks 2024 实测误差 `0.00 mm³`。
+  - 新增 `web/workbench/viewer-3d.js` 零 CDN 纯 WebGL 1.0 交互 3D CAD 视窗（双光源金属着色 + B-rep 棱边叠加 + 2D Canvas 自动回退 + ISO/前/俯/左视图切换）。
+- **阶段 B（应用/数据分离 + SQLite 项目库 + 可视化选择器 + 脱敏诊断包）**：
+  - 新增 `src/core/app_paths.py`，支持 `AIMR_DATA_DIR`、便携工作区与只读安装目录自动回退 `%LOCALAPPDATA%\AIMR`。
+  - 新增 `src/core/project_store.py` 与 `web/workbench/project-workspace.js`：内置 SQLite WAL 项目库、按最新时间倒序分类产物索引、全站 5 处可视化下拉文件选择器，以及带防泄漏门禁的一键脱敏诊断包。
+- **阶段 C（Windows 原生桌面窗口壳 + 3 步新手引导 + 3 个内置开源示例）**：
+  - 新增 `tools/desktop_shell.py` / `tools/desktop_shell.pyw` / `启动桌面版.bat`：3 级自适应桌面窗口（PyWebView WebView2 → 零依赖 Edge/Chrome `--app=` 独立窗 → 系统浏览器），自动避让端口、关闭窗口自动释放后台服务。
+  - 新增 `src/core/onboarding_demos.py` 与 `web/workbench/onboarding.js`：首次启动 3 步新手引导 + 3 个开箱即用开源示例（45# 阶梯轴、Q235 折弯支架、6061 伺服安装板）。
+- **阶段 D（SolidWorks 2020–2025 中英文兼容 + 隐私安全更新检查 + 零 Python 安装包体系）**：
+  - 新增 `src/bridge/sw_compat.py`：完整兼容 SolidWorks `2020 (v28)` ~ `2025 (v33)` 中英文安装探测、基准面别名自适应与 GB/ISO/ANSI 图纸模板分级回退。
+  - 新增 `src/core/update_checker.py` 与 `web/workbench/update-badge.js`：按需触发的 SemVer GitHub Releases 更新检查（零遥测、支持 `AIMR_OFFLINE=1`、仅允许 `https://github.com/` 官方链接）。
+  - 新增 `installer/AIMR_Setup.iss` 与 `tools/build_windows_installer.py`：免管理员单用户 Inno Setup 6 脚本与零 Python 嵌入式运行时打包流水线。
+- **阶段 E（开源治理、隐私门禁与 GitHub Actions 自动发版）**：
+  - 新增 `LICENSE`（GNU GPL v3.0）、中英双语 `README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`、强化 `.gitignore` 与发布包个人路径隐私过滤门禁。
+  - 新增 `.github/workflows/ci.yml`（全量零 COM Python + Node UI + 安全门禁 CI）与 `.github/workflows/release.yml`（打 Tag 自动在 Windows Runner 编译 Inno Setup `.exe` 安装包与便携 ZIP 并生成 SHA-256 校验清单）。
+
+---
+
+## [3.9.0] - 2026-12-08 — 车间级生产工程图与 GB/T 1800.2 GD&T 引擎
+- 新增 `src/drawing/gdt_engine.py`（ISO 286-2 / GB/T 1800.2-2020 Ø3–500 mm 精确公差表、3-2-1 基准体系与防重叠 A3 排布）与 `src/drawing/production_drawing.py`（零 COM GB A3 矢量 PDF 三视图投影 + 矢量 ISO 1101 形位公差框格 + 5:1 越程槽/1:1 DXF 附图；同步支持 SolidWorks 关联 `.SLDDRW`）。
+- 工厂 6 件套打包新增 `auto_generate_drawings=True` 闭环，自动补齐车间级生产 PDF。
+
+## [3.8.0] - 2026-12-08 — 真实国标 COTS 标准件库与一键工厂 6 件套发布包
+- 新增 `src/core/cots_standard_parts.py`（7 大国标紧固件/轴承/平键/挡圈家族与夹紧长度自动配对）与 `src/core/factory_release_pack.py`（标准 `01_Native_CAD`~`06_DFM_Receipt` 6 目录 ZIP + Excel 无乱码 EBOM/MBOM + 自动 B-rep DFM + SHA-256 清单）。
+
+## [3.7.0] - 2026-12-08 — 生产级 SolidWorks 制造原语（实机双件验收 2/2）
+- 新增 `src/core/manufacturing_primitives.py` 及 Schema v2 `sheet_metal_base` / `shaft_undercut` 与顶层 `manufacturing` 制造元数据；在 SolidWorks 2024 实机验证 45# 阶梯轴（2.9249 kg + 19 项自定义属性）与 Q235 折弯支架（原生 `CreateDefinition(swFmBaseFlange)` + 1:1 展开 DXF `100.461 mm` 零误差）。
+
+## [3.6.0] - 2026-12-08 — 5 工艺工业级 DFM 体检引擎
+- 新增 `src/validation/dfm_audit.py` 与 `web/workbench/dfm-audit.js`，支持 CNC / 钣金 / 车磨 / 注塑 / 3D 打印 5 类工艺规则预检与 OpenCASCADE STEP B-rep 三维几何扫描。
+
+## [3.5.0] - 2026-12-06 — 独立 3D 静力+模态有限元 (C3D10) 与 FEA 驱动自动改模闭环
+- 新增零 SolidWorks Simulation 调用的 Gmsh + SciPy 3D 二阶四面体静力与前 3 阶模态分析引擎、3 级网格收敛门控及 FEA 驱动自动升规重算闭环。

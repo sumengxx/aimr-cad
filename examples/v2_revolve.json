@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "回转-轴套",
+  "features": [
+    {
+      "id": "R1",
+      "op": "revolve",
+      "plane": "front",
+      "profile": {"type": "rect", "x": 0, "y": 10, "w": 20, "h": 20},
+      "axis": "x",
+      "angle": 360,
+      "merge": false
+    }
+  ],
+  "drawing": {"paper": "A4", "material": "45", "drawing_no": "REV-1"}
+}

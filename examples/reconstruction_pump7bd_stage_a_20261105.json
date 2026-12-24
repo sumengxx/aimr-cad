@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "id": "pump7bd_stageA_reference_transfer",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "PUMP7BD_A",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/pump7bd_stage_a/requirements.json",
+      "drawing_audit_file": "requirements/reconstruction/pump7bd_stage_a/audit.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "PUMP7BD_STAGE_A_FLANGE_REVIEW",
+        "review_reasons": [
+          "StageA flange datum only; whole pump body unfinished",
+          "Prior contact sheet exposure; not strict blind"
+        ],
+        "features": [
+          {
+            "id": "FLANGE",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "circle",
+              "cx": 0,
+              "cy": 0,
+              "r": 74
+            },
+            "depth": 8
+          },
+          {
+            "id": "BOLT_HOLES",
+            "op": "hole",
+            "on": "FLANGE.top",
+            "diameter": 11,
+            "positions": [
+              [
+                -38.96073145655812,
+                50.77461377863905
+              ],
+              [
+                38.96073145655812,
+                50.77461377863905
+              ],
+              [
+                -38.96073145655812,
+                -50.77461377863905
+              ],
+              [
+                38.96073145655812,
+                -50.77461377863905
+              ]
+            ],
+            "depth": 8,
+            "through": true
+          }
+        ]
+      }
+    }
+  ]
+}

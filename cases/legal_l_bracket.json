@@ -1,0 +1,12 @@
+{
+  "version": "1.0", "unit": "mm", "name": "L型支架-120x60x8",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "polygon", "points": [[0, 0], [120, 0], [120, 20], [20, 20], [20, 60], [0, 60]] },
+    "holes": [
+      { "spec": "M8", "pos": [10, 10] }, { "spec": "M8", "pos": [110, 10] }, { "spec": "M8", "pos": [10, 50] }
+    ],
+    "feature": "boss_extrude", "depth": 8
+  },
+  "fillets": [ { "edges": "vertical_corners", "radius": 3 } ]
+}

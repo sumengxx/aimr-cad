@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "aimr-cad-plugin": {
+      "command": "python",
+      "args": [
+        "-B",
+        "-X",
+        "utf8",
+        "<AIMR_ROOT>/tools/mcp_server.py",
+        "--profile",
+        "full"
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "AIMR_OFFLINE": "1"
+      }
+    }
+  }
+}

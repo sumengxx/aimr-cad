@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "instruction": "examples/m2_loads_instruction.json",
+  "mechanical": "examples/m2_loads_mechanics.json",
+  "requirements_id": "m2_sleeve_load_c",
+  "scope": "controlled_drawing_pilot",
+  "mesh_sizes_mm": [
+    3.0,
+    2.0,
+    1.5
+  ],
+  "targets": {
+    "end_a": {
+      "axis": "z",
+      "coordinate_m": 0.0,
+      "normal": [
+        0,
+        0,
+        -1
+      ],
+      "area_m2": 0.00023561944901923445,
+      "center_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radii_m": [
+        0.005,
+        0.01
+      ]
+    },
+    "end_b": {
+      "axis": "z",
+      "coordinate_m": 0.06,
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "area_m2": 0.00023561944901923445,
+      "center_m": [
+        0.0,
+        0.0,
+        0.06
+      ],
+      "radii_m": [
+        0.005,
+        0.01
+      ]
+    }
+  },
+  "moment_balance_abs_Nm": 0.001,
+  "simulation_session_policy": "reload_when_no_documents"
+}

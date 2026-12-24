@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "id": "cut_revolve_analytic_v1",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "R01_step",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/revolve_cut/step_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "回转切除解析-step",
+        "features": [
+          {
+            "id": "BLOCK",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "rect",
+              "x": 0,
+              "y": -20,
+              "w": 40,
+              "h": 40
+            },
+            "depth": 50
+          },
+          {
+            "id": "CAVITY",
+            "op": "cut_revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  20,
+                  5
+                ],
+                [
+                  25,
+                  5
+                ],
+                [
+                  25,
+                  20
+                ],
+                [
+                  30,
+                  25
+                ],
+                [
+                  30,
+                  35
+                ],
+                [
+                  34,
+                  35
+                ],
+                [
+                  34,
+                  45
+                ],
+                [
+                  20,
+                  45
+                ]
+              ]
+            },
+            "axis": {
+              "from": [
+                20,
+                -5
+              ],
+              "to": [
+                20,
+                55
+              ]
+            },
+            "verification_checks": [
+              "VOLUME",
+              "SECTIONS"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "R02_torus",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/revolve_cut/torus_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "回转切除解析-torus",
+        "features": [
+          {
+            "id": "BLOCK",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "rect",
+              "x": 0,
+              "y": -20,
+              "w": 40,
+              "h": 40
+            },
+            "depth": 50
+          },
+          {
+            "id": "CAVITY",
+            "op": "cut_revolve",
+            "plane": "front",
+            "profile": {
+              "type": "circle",
+              "cx": 30,
+              "cy": 25,
+              "r": 3
+            },
+            "axis": {
+              "from": [
+                20,
+                -5
+              ],
+              "to": [
+                20,
+                55
+              ]
+            },
+            "verification_checks": [
+              "VOLUME",
+              "SECTIONS"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "R03_wrong_major_radius",
+      "role": "negative_control",
+      "requirements_file": "requirements/reconstruction/revolve_cut/torus_v1.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "回转切除负对照-主半径11却要求10",
+        "features": [
+          {
+            "id": "BLOCK",
+            "op": "extrude",
+            "plane": "top",
+            "profile": {
+              "type": "rect",
+              "x": 0,
+              "y": -20,
+              "w": 40,
+              "h": 40
+            },
+            "depth": 50
+          },
+          {
+            "id": "CAVITY",
+            "op": "cut_revolve",
+            "plane": "front",
+            "profile": {
+              "type": "circle",
+              "cx": 31,
+              "cy": 25,
+              "r": 3
+            },
+            "axis": {
+              "from": [
+                20,
+                -5
+              ],
+              "to": [
+                20,
+                55
+              ]
+            },
+            "verification_checks": [
+              "VOLUME",
+              "SECTIONS"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

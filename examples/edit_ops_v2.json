@@ -1,0 +1,8 @@
+{
+  "ops": [
+    {"op": "set_feature", "id": "F1", "values": {"depth": 12}},
+    {"op": "set_hole", "id": "H1", "cb_depth": 4, "cb_diameter": 34},
+    {"op": "set_chamfer", "id": "C1", "distance": 2},
+    {"op": "set_pattern", "id": "P1", "count": 3, "spacing": 45}
+  ]
+}

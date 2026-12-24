@@ -1,0 +1,117 @@
+{
+  "schema_version": 2,
+  "id": "fcv_5FE72B6B_batch1_turned_v1",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "unseen_drawing_trial",
+  "items": [
+    {
+      "id": "P8_STUD_M10",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p8_stud_m10_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "FCV_P8_STUD_M10",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 4.5], [0.3004, 5], [75.6996, 5], [76, 4.5], [76, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p8_stud_m10_audit.json"
+    },
+    {
+      "id": "P9_STUD_M16",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p9_stud_m16_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "FCV_P9_STUD_M16",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 8], [52, 8], [52, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p9_stud_m16_audit.json"
+    },
+    {
+      "id": "P7_SPINDLE",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p7_spindle_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "FCV_P7_SPINDLE",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 16], [10, 16], [10, 11], [13, 11], [13, 12.5], [63, 12.5],
+                [63, 11], [241, 11], [241, 6], [265, 6], [265, 5], [279, 5], [279, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p7_spindle_audit.json"
+    },
+    {
+      "id": "P4_VALVE_SEAT",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/fcv_5FE72B6B/p4_valve_seat_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "FCV_P4_VALVE_SEAT",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [40, 31.5], [34, 37.5], [0, 37.5], [0, 44], [37, 44], [37, 51], [40, 51]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/fcv_5FE72B6B/p4_valve_seat_audit.json"
+    }
+  ]
+}

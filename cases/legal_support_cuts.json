@@ -1,0 +1,16 @@
+{
+  "version": "1.0", "unit": "mm", "name": "支座-140x80x10-开槽",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 140, "h": 80 },
+    "holes": [
+      { "spec": "M6", "pos": [15, 15] }, { "spec": "M6", "pos": [125, 15] },
+      { "spec": "M6", "pos": [15, 65] }, { "spec": "M6", "pos": [125, 65] }
+    ],
+    "feature": "boss_extrude", "depth": 10
+  },
+  "cuts": [
+    { "profile": { "type": "rect", "x": 50, "y": 34, "w": 40, "h": 12 }, "through_all": true }
+  ],
+  "fillets": [ { "edges": "vertical_corners", "radius": 4 } ]
+}

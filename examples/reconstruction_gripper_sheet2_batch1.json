@@ -1,0 +1,188 @@
+{
+  "schema_version": 2,
+  "id": "gripper_sheet2_batch1_turned_small_v1",
+  "scope": "nominal_drawing_geometry",
+  "assessment": "known_reference_transfer",
+  "items": [
+    {
+      "id": "P6_SHAFT",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/gripper_sheet2/p6_shaft_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_P6_SHAFT",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 9], [4, 9], [4, 5], [84, 5], [84, 12],
+                [86, 12], [86, 5], [150, 5], [150, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/gripper_sheet2/p6_shaft_audit.json"
+    },
+    {
+      "id": "P10_PIN",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/gripper_sheet2/p10_pin_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_P10_PIN",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 6], [1, 7], [3, 7], [3, 4], [27.75, 4], [27.75, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/gripper_sheet2/p10_pin_audit.json"
+    },
+    {
+      "id": "P11_PIN3",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/gripper_sheet2/p11_pin3_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_P11_PIN3",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 6], [1, 7], [3, 7], [3, 4], [51, 4], [51, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/gripper_sheet2/p11_pin3_audit.json"
+    },
+    {
+      "id": "P8_PIN2",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/gripper_sheet2/p8_pin2_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_P8_PIN2",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "revolve",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [0, 0], [0, 6.5], [1, 7.5], [3, 7.5], [3, 4], [46, 4], [46, 0]
+              ]
+            },
+            "axis": "x",
+            "angle": 360,
+            "merge": false
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/gripper_sheet2/p8_pin2_audit.json"
+    },
+    {
+      "id": "P5_CONNECTOR",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/gripper_sheet2/p5_connector_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_P5_CONNECTOR",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "path",
+              "start": [0, -7],
+              "segments": [
+                {"type": "line", "to": [20, -7]},
+                {"type": "arc", "to": [20, 7], "center": [20, 0], "clockwise": false},
+                {"type": "line", "to": [0, 7]},
+                {"type": "arc", "to": [0, -7], "center": [0, 0], "clockwise": false}
+              ]
+            },
+            "depth": 5
+          },
+          {
+            "id": "BORES",
+            "op": "hole",
+            "on": "BODY.top",
+            "diameter": 8,
+            "positions": [[0, 0], [20, 0]],
+            "through": true
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/gripper_sheet2/p5_connector_audit.json"
+    },
+    {
+      "id": "P9_NUT",
+      "role": "reference",
+      "requirements_file": "requirements/reconstruction/gripper_sheet2/p9_nut_requirements.json",
+      "instruction": {
+        "version": "2.0",
+        "unit": "mm",
+        "name": "GRIPPER_P9_NUT",
+        "features": [
+          {
+            "id": "BODY",
+            "op": "extrude",
+            "plane": "front",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [7, 4.04145], [0, 8.0829], [-7, 4.04145],
+                [-7, -4.04145], [0, -8.0829], [7, -4.04145]
+              ]
+            },
+            "depth": 3
+          },
+          {
+            "id": "BORE",
+            "op": "hole",
+            "on": "BODY.top",
+            "diameter": 8,
+            "positions": [[0, 0]],
+            "through": true
+          }
+        ]
+      },
+      "drawing_audit_file": "requirements/reconstruction/gripper_sheet2/p9_nut_audit.json"
+    }
+  ]
+}

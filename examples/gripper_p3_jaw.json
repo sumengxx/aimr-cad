@@ -1,0 +1,89 @@
+{
+  "version": "2.0",
+  "unit": "mm",
+  "name": "GRIPPER_P3_JAW",
+  "features": [
+    {
+      "id": "BODY",
+      "op": "extrude",
+      "plane": "front",
+      "profile": {
+        "type": "polygon",
+        "points": [
+          [
+            8,
+            0
+          ],
+          [
+            0,
+            8
+          ],
+          [
+            0,
+            44
+          ],
+          [
+            4,
+            52
+          ],
+          [
+            12,
+            55
+          ],
+          [
+            115,
+            36
+          ],
+          [
+            120,
+            30
+          ],
+          [
+            114,
+            24
+          ],
+          [
+            100,
+            22
+          ],
+          [
+            80,
+            18
+          ],
+          [
+            70,
+            18
+          ],
+          [
+            30,
+            16
+          ],
+          [
+            12,
+            10
+          ]
+        ]
+      },
+      "depth": 40,
+      "merge": false
+    },
+    {
+      "id": "HOLES",
+      "op": "hole",
+      "plane": "front",
+      "start_offset": 40,
+      "diameter": 8,
+      "positions": [
+        [
+          7.33,
+          27
+        ],
+        [
+          7.33,
+          51.87
+        ]
+      ],
+      "through": true
+    }
+  ]
+}

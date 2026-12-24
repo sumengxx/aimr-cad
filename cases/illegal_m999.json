@@ -1,0 +1,9 @@
+{
+  "version": "1.0", "unit": "mm", "name": "违规-不存在的螺纹规格",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "holes": [ { "spec": "M999", "pos": [20, 20] } ],
+    "feature": "boss_extrude", "depth": 8
+  }
+}

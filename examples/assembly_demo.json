@@ -1,0 +1,14 @@
+{
+  "version": "1.0", "unit": "mm", "name": "底座-盖板装配体",
+  "components": [
+    { "part": "output/底座-120x60x10-M8x4.sldprt", "at": [0, 0, 0], "fixed": true, "role": "底座" },
+    { "part": "output/盖板-80x60x6-M8x2.sldprt", "at": [0, 0, 30], "role": "盖板" }
+  ],
+  "mates": [
+    { "type": "coincident", "a": { "component": 0, "face": "top" }, "b": { "component": 1, "face": "bottom" } },
+    { "type": "concentric", "a": { "component": 0, "hole": 0 }, "b": { "component": 1, "hole": 0 } },
+    { "type": "concentric", "a": { "component": 0, "hole": 3 }, "b": { "component": 1, "hole": 1 } }
+  ],
+  "explode": false,
+  "drawing": { "paper": "A3", "bom": true, "material": "Q235", "designer": "AI" }
+}

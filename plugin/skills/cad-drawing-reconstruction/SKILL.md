@@ -1,0 +1,66 @@
+---
+name: cad-drawing-reconstruction
+description: >-
+  Reconstruct editable 3D CAD parts (native SolidWorks .SLDPRT or pure OpenCASCADE .STEP)
+  from mechanical engineering drawings (images, PDFs, DXF) with mandatory zoom-cropping,
+  zero-guess dimension closure, preflight fingerprinting, and independent B-rep verification.
+  Use whenever the user asks to model a part from a drawing, photo, PDF, or DXF.
+---
+
+# Engineering Drawing → Verified Editable 3D CAD
+
+Follow this deterministic 7-step workflow so your first native CAD commit has minimal errors and verifiable B-rep accuracy.
+
+## Step 1: Triage & Zoom-Crop the Drawing First
+- If the source is a vector **DXF or vector PDF**, call `vector_read_drawing` first to extract deterministic 2D geometry (`0` vision guessing).
+- If the source is a **raster image, scanned PDF, or dense multi-part sheet**, ALWAYS call `cad_crop_drawing_region` first:
+  1. Start with `mode="grid"` (`rows=2, cols=2, overlap_pct=12`) or zoom specific BOM regions with `mode="box"` (`scale=2.0..3.0`).
+  2. Read the title block (units, projection angle, general tolerance) AND every BOM row before deciding which parts are fully defined.
+  3. **Never assume a title block label like "Sheet 3 of 3" means parts are missing** — check every detail view on the page first!
+  4. Separate **custom machined/cast parts** from **standard COTS fasteners/bearings** (which can be generated directly with `generate_cots_standard_part`).
+
+## Step 2: Build an Independent Dimension & Feature Ledger
+Before writing CAD instructions, classify every dimension into one of three buckets:
+1. **Explicitly dimensioned**: value + exact source view (e.g. `Ø21`, Front Detail 6).
+2. **Uniquely derived**: exact formula from explicit dimensions + visible geometric relation (e.g. step height `36 - 23 = 13 mm`, concentric/tangent/symmetric).
+3. **Unconfirmed / Conflicting**: unclear callout, missing depth, or conflict between detail view and BOM (e.g. `57/25` vs `55/22`). Keep BOTH values recorded and mark `status: "ambiguous"` or `manual` + `critical: true` so preflight blocks until the user clarifies.
+
+## Step 3: Scaffold the v3 Reconstruction Contract
+- Read `aimr://solidworks/v3-batch-contract` and `aimr://solidworks/minimal-v3-example` if you need exact JSON fields (or consult [references/v3_contract_cheatsheet.md](references/v3_contract_cheatsheet.md)).
+- Call `solidworks_init_reconstruction_draft` with `source_path`, `part_id`, `part_name`, and `known_dimensions`. It automatically computes `source_sha256` and creates valid linked v3 files (`batch.json`, `requirements.json`, `drawing_audit.json`, `task_requirements.json`).
+- Populate the modeling features in dependency order:
+  1. Main body / datum base (`extrude` or `revolve`)
+  2. Secondary bosses / ribs / flanges (prefer semantic face references `on: "F1.top"`)
+  3. Internal cavities / blind cuts / stepped holes / `cut_revolve` / `cut_sweep`
+  4. Threads (`cosmetic_thread`), chamfers, and edge fillets last.
+- Populate `requirements.json` with **independent checks** transcribed from the drawing (`dims_mm`, `body_count`, `cylinder`, `ray_group` with origins strictly OUTSIDE the solid envelope, analytical `volume_mm3`, `thread` / `edge_blend_group`).
+
+## Step 4: Offline Zero-COM Preflight (Mandatory Gate)
+- For **native SolidWorks**: call `solidworks_preflight_reconstruction(batch_path=...)`.
+  - Fix every reported issue (`DRAWING_AUDIT_INCOMPLETE`, `TASK_REQUIREMENTS_NOT_CLOSED`, `AMBIGUOUS_DIMENSIONS`, `FEATURE_PLAN_INVALID`, `RAY_ORIGIN_IN_ESTIMATED_BODY_ENVELOPE`).
+  - Only when `status == "ready_for_native"` do you receive the cryptographic `preflight_sha256`. Any edit to the drawing, recipe, audit, or requirements invalidates the digest — re-run preflight after every edit!
+- For **zero-SolidWorks / cross-platform OpenCASCADE**: call `occ_validate_and_autofix` → `occ_build_part` → `occ_measure_and_accept_step`.
+
+## Step 5: Guarded Native Build (With Async Support for Complex Parts)
+1. Call `solidworks_get_native_host` (zero COM). Verify:
+   - Exactly **one** idle SolidWorks PID (`len(solidworks_pids) == 1`),
+   - `solver_processes == []`,
+   - `pending_guards == []`.
+2. Call `solidworks_build_reconstruction` with `batch_path`, `preflight_sha256`, `native_pid`, and a fresh `run_id`.
+   - For simple parts (< 40 s), synchronous call (`async_mode=false`) returns directly.
+   - For complex multi-feature castings/housings (60–150 s), pass `async_mode=true` to avoid MCP client timeouts, then poll `solidworks_read_reconstruction_result(run_id=...)` until `status != "running"`.
+   - If resuming from a verified checkpoint, pass the same `resume_checkpoint` to BOTH preflight and build.
+
+## Step 6: Independent Verification & Read-Only Reopen Audit
+- Inspect `solidworks_read_reconstruction_result(run_id=...)`:
+  - Confirm `native_geometry_verified == true`, `read_only_reopen_verified == true`, and all critical checks passed on BOTH `observed` and `reopened` phases.
+  - Visually inspect the generated `preview.png` if available.
+  - If any critical check fails (`drawing_mismatch` / `needs_review`), diagnose the exact geometric delta from `observed.actual` and `critical_checks` — NEVER relax tolerances or fabricate expected values to force a pass!
+
+## Step 7: Honest Handover
+Report to the user:
+- Delivered `.SLDPRT` / `.STEP` path + SHA-256 + preview image,
+- Verified nominal scope (number of critical checks passed, reopen status),
+- Explicit list of any remaining unconfirmed dimensions, conflicts, or out-of-scope details.
+
+For hard-won CAD traps (plane coordinate signs, blind cut depths, C1 seam rays, sub-feature threads, revolved half-profiles), read [references/pitfalls_r1_r12.md](references/pitfalls_r1_r12.md).

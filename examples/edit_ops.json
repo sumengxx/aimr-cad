@@ -1,0 +1,5 @@
+[
+  { "op": "set", "path": "base_feature.depth", "value": 10 },
+  { "op": "set", "path": "name", "value": "底板-120x60x10-M6x4-R5" },
+  { "op": "set_hole", "index": 0, "pos": [20, 20] }
+]

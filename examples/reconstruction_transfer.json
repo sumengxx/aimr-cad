@@ -1,0 +1,27 @@
+{
+  "schema_version":1,
+  "id":"cross_structure_transfer_20261026",
+  "scope":"nominal_drawing_geometry",
+  "assessment":"known_reference_transfer",
+  "items":[
+    {"id":"G01_washer","role":"reference","requirements_file":"requirements/reconstruction/washer13.json","instruction":{
+      "version":"2.0","unit":"mm","name":"通用重建-G01-13号垫圈",
+      "features":[{"id":"OUTER","op":"extrude","profile":{"type":"circle","cx":0,"cy":0,"r":8},"depth":2},
+                  {"id":"BORE","op":"cut","profile":{"type":"circle","cx":0,"cy":0,"r":5.25},"through_all":true}]}},
+    {"id":"G02_pin","role":"reference","requirements_file":"requirements/reconstruction/pin5.json","instruction":{
+      "version":"2.0","unit":"mm","name":"通用重建-G02-5号销",
+      "features":[{"id":"BODY","op":"extrude","profile":{"type":"circle","cx":0,"cy":0,"r":2},"depth":10},
+                  {"id":"TOP","op":"chamfer","target":"BODY.top_edges","distance":1,"angle":45},
+                  {"id":"BOTTOM","op":"chamfer","target":"BODY.bottom_edges","distance":1,"angle":45}]}},
+    {"id":"G03_ball","role":"reference","requirements_file":"requirements/reconstruction/ball15.json","instruction":{
+      "version":"2.0","unit":"mm","name":"通用重建-G03-15号钢球",
+      "features":[{"id":"BALL","op":"sphere","plane":"front","center":[0,0],"diameter":7,"merge":false}]}},
+    {"id":"G04_missing","role":"negative_control","requirements_file":"requirements/reconstruction/missing_control.json","instruction":{
+      "version":"2.0","unit":"mm","name":"通用重建-缺关键约束负对照",
+      "features":[{"id":"BODY","op":"extrude","profile":{"type":"circle","cx":0,"cy":0,"r":2},"depth":10}]}},
+    {"id":"G05_wrong_bore","role":"negative_control","requirements_file":"requirements/reconstruction/washer13.json","instruction":{
+      "version":"2.0","unit":"mm","name":"通用重建-错误内径负对照",
+      "features":[{"id":"OUTER","op":"extrude","profile":{"type":"circle","cx":0,"cy":0,"r":8},"depth":2},
+                  {"id":"BORE","op":"cut","profile":{"type":"circle","cx":0,"cy":0,"r":5.5},"through_all":true}]}}
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "scope": "benchmark",
+  "accepted": false,
+  "purpose": "Source-bound API characterization and independent numerical audit; not formal M3 workflow acceptance",
+  "parts_from": "output/m3_bolt_probe/bb5e4bc31899",
+  "mesh_sizes_mm": [2.5, 1.8, 1.2],
+  "cases": [
+    {"id": "preload", "ux": 0.0, "mu": 0.3, "preload": 1000.0},
+    {"id": "small_displacement", "ux": 0.00000001, "mu": 0.3, "preload": 1000.0},
+    {"id": "positive_displacement", "ux": 0.00001, "mu": 0.3, "preload": 1000.0},
+    {"id": "negative_displacement", "ux": -0.00001, "mu": 0.3, "preload": 1000.0},
+    {"id": "zero_friction", "ux": 0.00001, "mu": 0.0, "preload": 1000.0}
+  ],
+  "policy": {
+    "preload_relative": 0.02,
+    "force_balance_N": 0.1,
+    "moment_balance_Nm": 0.001,
+    "load_path_N": 1.0,
+    "zero_shear_N": 2.0,
+    "penetration_m": 0.00000002,
+    "drive_error_m": 0.0000000001,
+    "large_drive_m": 0.000001,
+    "minimum_slip_fraction": 0.5,
+    "jacobian_max": 10.0,
+    "convergence_relative": 0.02,
+    "convergence_force_abs_N": 2.0,
+    "solid_stress_limit_Pa": 125000000.0,
+    "bolt_stress_limit_Pa": 400000000.0
+  },
+  "strength_scope": "Plate synthetic yield250MPa, allowable125MPa. Bolt independent section stress upper bound allowable400MPa (synthetic yield800MPa, no actual commercial grade or thread certification).",
+  "limits": ["Common-position and four-corner displacement monitors do not prove every interface point sticks or slides.", "Coulomb resultant bound does not prove a full-slip plateau.", "Saved connector source/target and unit API limitations must be resolved or independently evidenced before formal acceptance."]
+}

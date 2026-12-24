@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "unit": "mm",
+  "name": "底板-120x60x8-M6x4-R5",
+  "base_feature": {
+    "plane": "front",
+    "profile": { "type": "rect", "x": 0, "y": 0, "w": 120, "h": 60 },
+    "holes": [
+      { "spec": "M6", "pos": [15, 15] },
+      { "spec": "M6", "pos": [105, 15] },
+      { "spec": "M6", "pos": [15, 45] },
+      { "spec": "M6", "pos": [105, 45] }
+    ],
+    "feature": "boss_extrude",
+    "depth": 8
+  },
+  "fillets": [
+    { "edges": "vertical_corners", "radius": 5 }
+  ],
+  "drawing": {
+    "paper": "A4",
+    "material": "Q235",
+    "designer": "AI",
+    "drawing_no": "DWG-001"
+  }
+}
