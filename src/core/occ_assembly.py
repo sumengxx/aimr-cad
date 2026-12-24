@@ -983,10 +983,12 @@ def build_occ_assembly(
             # Generate surface mesh for WebGL multi-part viewport
             all_bb = gmsh.model.getBoundingBox(-1, -1)
             diag = max(10.0, math.hypot(all_bb[3] - all_bb[0], all_bb[4] - all_bb[1], all_bb[5] - all_bb[2]))
-            gmsh.option.setNumber("Mesh.CharacteristicLengthMin", max(0.8, diag / 55.0))
-            gmsh.option.setNumber("Mesh.CharacteristicLengthMax", max(2.2, diag / 20.0))
-            gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 12)
-            gmsh.model.mesh.generate(2)
+            occ_builder.generate_surface_mesh_safe(
+                gmsh,
+                max(0.8, diag / 55.0),
+                max(2.2, diag / 20.0),
+                curv_pts=12,
+            )
 
             asm_center = [
                 0.5 * (all_bb[0] + all_bb[3]),
@@ -1129,9 +1131,12 @@ def build_occ_assembly(
                         occ.synchronize()
                         cbb = gmsh.model.getBoundingBox(-1, -1)
                         cdiag = max(2.0, math.hypot(cbb[3] - cbb[0], cbb[4] - cbb[1], cbb[5] - cbb[2]))
-                        gmsh.option.setNumber("Mesh.CharacteristicLengthMin", max(0.3, cdiag / 30.0))
-                        gmsh.option.setNumber("Mesh.CharacteristicLengthMax", max(1.0, cdiag / 12.0))
-                        gmsh.model.mesh.generate(2)
+                        occ_builder.generate_surface_mesh_safe(
+                            gmsh,
+                            max(0.3, cdiag / 30.0),
+                            max(1.0, cdiag / 12.0),
+                            curv_pts=12,
+                        )
                         ctags, ccoords, _ = gmsh.model.mesh.getNodes()
                         ccoord_map = {int(t): tuple(map(float, ccoords[3 * i:3 * i + 3])) for i, t in enumerate(ctags)}
                         for c_idx, (cs, cvols) in enumerate(created_clash_groups, 1):

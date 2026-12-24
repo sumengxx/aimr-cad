@@ -155,7 +155,7 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
 
 
 def _sessions_root(sessions_dir: Path | None = None) -> Path:
-    return Path(sessions_dir).resolve() if sessions_dir is not None else DEFAULT_SESSIONS_DIR
+    return (Path(sessions_dir) if sessions_dir is not None else Path(DEFAULT_SESSIONS_DIR)).resolve()
 
 
 def _safe_session_dir(session_id: str, sessions_dir: Path | None = None) -> Path:

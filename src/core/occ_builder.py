@@ -786,6 +786,48 @@ def _fit_circle_radius_3pts(p0: list[float], p1: list[float], p2: list[float]) -
     return (a * b * c) / (2.0 * area2)
 
 
+def generate_surface_mesh_safe(
+    gmsh_mod,
+    lc_min: float,
+    lc_max: float,
+    curv_pts: int = 16,
+) -> None:
+    """Generate a 2D surface mesh with progressive fallback for Gmsh 5.0+ periodic-surface checks.
+
+    Gmsh 5.0+ enforces stricter duplicate-triangle validation on periodic cylinders/toruses where a
+    large CharacteristicLengthMin clamps curvature refinement. On failure, clear and retry with
+    lc_min unclamped (0.0), higher curvature/circle point density, and alternate 2D algorithms.
+    """
+    attempts = (
+        (float(lc_min), float(lc_max), int(curv_pts), None, None),
+        (0.0, max(float(lc_max) * 0.55, 0.25), max(int(curv_pts) + 8, 24), max(int(curv_pts), 16), 6),
+        (0.0, max(float(lc_max) * 0.30, 0.15), 36, 24, 1),
+    )
+    last_exc: Exception | None = None
+    for idx_m, (c_min, c_max, c_pts, min_circle, algo_2d) in enumerate(attempts):
+        try:
+            if idx_m > 0:
+                gmsh_mod.model.mesh.clear()
+            gmsh_mod.option.setNumber("Mesh.CharacteristicLengthMin", c_min)
+            gmsh_mod.option.setNumber("Mesh.CharacteristicLengthMax", c_max)
+            gmsh_mod.option.setNumber("Mesh.MeshSizeFromCurvature", c_pts)
+            if min_circle is not None:
+                try:
+                    gmsh_mod.option.setNumber("Mesh.MinimumCirclePoints", min_circle)
+                except Exception:
+                    pass
+            if algo_2d is not None:
+                gmsh_mod.option.setNumber("Mesh.Algorithm", algo_2d)
+            gmsh_mod.model.mesh.generate(2)
+            return
+        except Exception as exc:
+            last_exc = exc
+            if idx_m + 1 >= len(attempts):
+                raise
+    if last_exc is not None:
+        raise last_exc
+
+
 def _extract_current_mesh_json(gmsh_mod, *, samples_per_edge: int = 16) -> dict[str, Any]:
     """Generate clean 2D surface triangulation + sharp CAD edge polylines + B-rep face_id/edge_id topology."""
     vols = gmsh_mod.model.getEntities(3)
@@ -801,11 +843,8 @@ def _extract_current_mesh_json(gmsh_mod, *, samples_per_edge: int = 16) -> dict[
     else:
         xmin, ymin, zmin, xmax, ymax, zmax = gmsh_mod.model.getBoundingBox(-1, -1)
     diag = math.hypot(xmax - xmin, ymax - ymin, zmax - zmin)
-    lc = max(diag / 28.0, 0.4)
-    gmsh_mod.option.setNumber("Mesh.CharacteristicLengthMin", lc * 0.4)
-    gmsh_mod.option.setNumber("Mesh.CharacteristicLengthMax", lc)
-    gmsh_mod.option.setNumber("Mesh.MeshSizeFromCurvature", 16)
-    gmsh_mod.model.mesh.generate(2)
+    lc_base = max(diag / 28.0, 0.4)
+    generate_surface_mesh_safe(gmsh_mod, lc_base * 0.4, lc_base, curv_pts=16)
 
     node_tags, coords, _ = gmsh_mod.model.mesh.getNodes()
     tag_to_idx = {int(t): i for i, t in enumerate(node_tags)}

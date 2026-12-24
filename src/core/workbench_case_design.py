@@ -66,7 +66,7 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
 
 
 def _designs_root(designs_dir: Path | None = None) -> Path:
-    return Path(designs_dir).resolve() if designs_dir is not None else DEFAULT_DESIGNS_DIR
+    return (Path(designs_dir) if designs_dir is not None else Path(DEFAULT_DESIGNS_DIR)).resolve()
 
 
 def _safe_design_dir(design_id: str, designs_dir: Path | None = None) -> Path:

@@ -695,10 +695,12 @@ def build_occ_mechanism_assembly(
             # Mesh reference station-0 assembly once for 60 FPS WebGL 6-DOF animation
             all_bb = gmsh.model.getBoundingBox(-1, -1)
             diag = max(20.0, math.hypot(all_bb[3] - all_bb[0], all_bb[4] - all_bb[1], all_bb[5] - all_bb[2]))
-            gmsh.option.setNumber("Mesh.CharacteristicLengthMin", max(0.8, diag / 55.0))
-            gmsh.option.setNumber("Mesh.CharacteristicLengthMax", max(2.2, diag / 20.0))
-            gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 12)
-            gmsh.model.mesh.generate(2)
+            occ_builder.generate_surface_mesh_safe(
+                gmsh,
+                max(0.8, diag / 55.0),
+                max(2.2, diag / 20.0),
+                curv_pts=12,
+            )
             tags, coords, _ = gmsh.model.mesh.getNodes()
             coord_map = {int(tag): (float(coords[3 * i]), float(coords[3 * i + 1]), float(coords[3 * i + 2])) for i, tag in enumerate(tags)}
 
