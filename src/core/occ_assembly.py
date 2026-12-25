@@ -1388,7 +1388,7 @@ def _build_feed_check_valve_demo(*, project_root: Path | None = None, check_inte
         "features": [
             {"id": "DISC", "op": "revolve", "plane": "right", "axis": {"from": [0, 0], "to": [-10, 0]}, "angle": 360,
              "profile": {"type": "polygon", "points": [[-z, rad] for z, rad in [
-                 (43.0, 0.01), (43.0, 38.5), (46.0, 41.5), (49.0, 41.5), (49.0, 16.0), (52.0, 16.0), (52.0, 0.01),
+                 (43.0, 0.0), (43.0, 38.5), (46.0, 41.5), (49.0, 41.5), (49.0, 16.0), (52.0, 16.0), (52.0, 0.0),
              ]]}},
             {"id": "WING1", "op": "extrude", "plane": "top", "start_offset": -3.0, "depth": 6.0,
              "profile": {"type": "polygon", "points": [[x, -z] for x, z in wing_half]}},
@@ -1398,9 +1398,9 @@ def _build_feed_check_valve_demo(*, project_root: Path | None = None, check_inte
 
     # 9. Spindle & 10. Hand Wheel (native analytic circle torus + 1 spoke patterned x6!)
     spindle_rz = [
-        (0.0, 0.01), (0.0, 16.0), (10.0, 16.0), (10.0, 11.0), (13.0, 11.0),
+        (0.0, 0.0), (0.0, 16.0), (10.0, 16.0), (10.0, 11.0), (13.0, 11.0),
         (13.0, 12.5), (63.0, 12.5), (63.0, 11.0), (241.0, 11.0),
-        (241.0, 6.0), (265.0, 6.0), (265.0, 5.0), (278.5, 5.0), (279.0, 4.5), (279.0, 0.01),
+        (241.0, 6.0), (265.0, 6.0), (265.0, 5.0), (278.5, 5.0), (279.0, 4.5), (279.0, 0.0),
     ]
     spindle_instr = {
         "version": "2.0", "unit": "mm", "name": "FCV_09_Spindle",
@@ -1427,7 +1427,7 @@ def _build_feed_check_valve_demo(*, project_root: Path | None = None, check_inte
 
     def _stud(name: str, diam: float, length: float) -> dict[str, Any]:
         rad, ch = diam * 0.5, 0.6
-        pts = [[-z, rv] for z, rv in [(0.0, 0.01), (0.0, rad - ch), (ch, rad), (length - ch, rad), (length, rad - ch), (length, 0.01)]]
+        pts = [[-z, rv] for z, rv in [(0.0, 0.0), (0.0, rad - ch), (ch, rad), (length - ch, rad), (length, rad - ch), (length, 0.0)]]
         return {
             "version": "2.0", "unit": "mm", "name": name, "manufacturing": {"material": "45钢"},
             "features": [{"id": "ST", "op": "revolve", "plane": "right", "axis": {"from": [0, 0], "to": [-10, 0]}, "angle": 360,

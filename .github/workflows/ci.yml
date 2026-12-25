@@ -14,9 +14,11 @@ jobs:
   verify-windows:
     name: Windows Zero-COM Test & Release Gate
     runs-on: windows-latest
+    timeout-minutes: 25
     env:
       AIMR_OFFLINE: "1"
       PYTHONUTF8: "1"
+      PYTHONUNBUFFERED: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

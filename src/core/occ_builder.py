@@ -795,13 +795,16 @@ def generate_surface_mesh_safe(
     """Generate a 2D surface mesh with progressive fallback for Gmsh 5.0+ periodic-surface checks.
 
     Gmsh 5.0+ enforces stricter duplicate-triangle validation on periodic cylinders/toruses where a
-    large CharacteristicLengthMin clamps curvature refinement. On failure, clear and retry with
-    lc_min unclamped (0.0), higher curvature/circle point density, and alternate 2D algorithms.
+    large CharacteristicLengthMin clamps curvature refinement. On failure, clear and retry with a
+    finer (strictly positive, never 0.0 to avoid sliver blowup) lc_min, higher curvature/circle
+    point density, and alternate 2D algorithms.
     """
+    lc_min_f = float(lc_min)
+    lc_max_f = float(lc_max)
     attempts = (
-        (float(lc_min), float(lc_max), int(curv_pts), None, None),
-        (0.0, max(float(lc_max) * 0.55, 0.25), max(int(curv_pts) + 8, 24), max(int(curv_pts), 16), 6),
-        (0.0, max(float(lc_max) * 0.30, 0.15), 36, 24, 1),
+        (lc_min_f, lc_max_f, int(curv_pts), None, None),
+        (max(min(lc_min_f * 0.35, 0.25), 0.08), max(lc_max_f * 0.55, 0.35), max(int(curv_pts) + 6, 20), 14, 6),
+        (max(min(lc_min_f * 0.20, 0.12), 0.05), max(lc_max_f * 0.35, 0.25), 24, 18, 1),
     )
     last_exc: Exception | None = None
     for idx_m, (c_min, c_max, c_pts, min_circle, algo_2d) in enumerate(attempts):
