@@ -853,6 +853,11 @@ def audit_step_brep_dfm(
             zero_draft_area_mm2 = 0.0
             zero_draft_faces = 0
             side_wall_area_mm2 = 0.0
+            a_side_draft_faces = 0
+            b_side_draft_faces = 0
+            side_draft_angles_deg: list[float] = []
+            undercut_faces: list[dict[str, Any]] = []
+            undercut_area_mm2 = 0.0
 
             for _, st in surfs:
                 ftype = str(gmsh.model.getType(2, st))
@@ -877,6 +882,8 @@ def audit_step_brep_dfm(
                 curv = abs(float(gmsh.model.getCurvature(2, st, [u_mid, v_mid])[0]))
                 rad_est = (1.0 / curv) if curv > 1e-6 else None
 
+                signed_dot = float(np.clip(np.dot(nrm_mid, pull_vec), -1.0, 1.0))
+                signed_draft_deg = math.degrees(math.asin(signed_dot))
                 face_info[st] = {
                     "type": ftype,
                     "area": area,
@@ -887,17 +894,24 @@ def audit_step_brep_dfm(
                     "nrm_mid": nrm_mid,
                     "sign": sign,
                     "radius_mm": rad_est,
+                    "signed_dot": signed_dot,
+                    "signed_draft_deg": signed_draft_deg,
                 }
 
                 # Draft angle check on side walls (exclude faces nearly perpendicular to pull_axis)
-                ndot = abs(float(np.dot(nrm_mid, pull_vec)))
+                ndot = abs(signed_dot)
                 if ndot < 0.707:  # steeper than 45° -> side wall relative to pull direction
                     side_wall_area_mm2 += area
-                    draft_deg_est = math.degrees(math.asin(min(1.0, ndot)))
+                    draft_deg_est = abs(signed_draft_deg)
+                    side_draft_angles_deg.append(draft_deg_est)
                     draft_thresh = 0.5 if mat_family == "plastic" else 1.0
                     if draft_deg_est < draft_thresh - 1e-3:
                         zero_draft_faces += 1
                         zero_draft_area_mm2 += area
+                    elif signed_draft_deg > 0.0:
+                        a_side_draft_faces += 1
+                    else:
+                        b_side_draft_faces += 1
 
                 # Classify cylindrical surfaces: internal hole vs external shaft vs small fillet blend
                 if ftype == "Cylinder" and rad_est is not None and 0.1 < rad_est < 500.0:
@@ -992,6 +1006,120 @@ def audit_step_brep_dfm(
                         })
                 except Exception:
                     continue
+
+            # S13: Exact 3D B-rep die-lock undercut detection along ±pull_axis for casting/molding!
+            # Classifies each face to A-side (+pull if n·pull > 0) or B-side (-pull if n·pull < 0),
+            # then fires vectorized Möller-Trumbore visibility rays from its real exposed surface
+            # triangles along that half's mold opening direction. Any solid hit => true die-lock undercut!
+            if proc == "casting_molding":
+                try:
+                    diag_len = max(math.sqrt(lx * lx + ly * ly + lz * lz), 10.0)
+                    gmsh.option.setNumber("Mesh.CharacteristicLengthMin", max(0.5, diag_len / 60.0))
+                    gmsh.option.setNumber("Mesh.CharacteristicLengthMax", max(2.0, diag_len / 14.0))
+                    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 10)
+                    gmsh.model.mesh.generate(2)
+                    node_tags, node_coords, _ = gmsh.model.mesh.getNodes()
+                    if len(node_tags) >= 3:
+                        xyz = np.asarray(node_coords, dtype=np.float64).reshape(-1, 3)
+                        tag_idx = {int(t): idx for idx, t in enumerate(node_tags)}
+                        tri_v0_list, tri_v1_list, tri_v2_list, tri_st_list = [], [], [], []
+                        face_tris: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+                        for _, st in surfs:
+                            etypes, _, enodes = gmsh.model.mesh.getElements(2, st)
+                            st_v0, st_v1, st_v2 = [], [], []
+                            for et, nds in zip(etypes, enodes):
+                                if et != 2:
+                                    continue
+                                arr = np.asarray([tag_idx[int(n)] for n in nds], dtype=np.int64).reshape(-1, 3)
+                                st_v0.append(xyz[arr[:, 0]])
+                                st_v1.append(xyz[arr[:, 1]])
+                                st_v2.append(xyz[arr[:, 2]])
+                            if st_v0:
+                                v0s = np.vstack(st_v0)
+                                v1s = np.vstack(st_v1)
+                                v2s = np.vstack(st_v2)
+                                face_tris[st] = (v0s, v1s, v2s)
+                                tri_v0_list.append(v0s)
+                                tri_v1_list.append(v1s)
+                                tri_v2_list.append(v2s)
+                                tri_st_list.append(np.full(len(v0s), st, dtype=np.int64))
+                        if tri_v0_list:
+                            all_v0 = np.vstack(tri_v0_list)
+                            all_v1 = np.vstack(tri_v1_list)
+                            all_v2 = np.vstack(tri_v2_list)
+                            all_st = np.concatenate(tri_st_list)
+                            edge1 = all_v1 - all_v0
+                            edge2 = all_v2 - all_v0
+                            draft_thresh = 0.5 if mat_family == "plastic" else 1.0
+                            sin_thresh = math.sin(math.radians(draft_thresh))
+
+                            def _ray_hits_other_face(orig: np.ndarray, ray_dir: np.ndarray, skip_st: int) -> bool:
+                                h = np.cross(np.broadcast_to(ray_dir, edge2.shape), edge2)
+                                a = np.einsum("ij,ij->i", edge1, h)
+                                valid = (np.abs(a) > 1e-9) & (all_st != skip_st)
+                                if not np.any(valid):
+                                    return False
+                                f_inv = np.zeros_like(a)
+                                f_inv[valid] = 1.0 / a[valid]
+                                s = orig[None, :] - all_v0
+                                u = f_inv * np.einsum("ij,ij->i", s, h)
+                                valid &= (u >= -1e-6) & (u <= 1.0 + 1e-6)
+                                if not np.any(valid):
+                                    return False
+                                q = np.cross(s[valid], edge1[valid])
+                                v = f_inv[valid] * np.einsum("ij,ij->i", np.broadcast_to(ray_dir, q.shape), q)
+                                sub_ok = (v >= -1e-6) & (u[valid] + v <= 1.0 + 1e-6)
+                                if not np.any(sub_ok):
+                                    return False
+                                t_hit = f_inv[valid][sub_ok] * np.einsum("ij,ij->i", edge2[valid][sub_ok], q[sub_ok])
+                                return bool(np.any(t_hit > 0.15))
+
+                            for st, fi in face_info.items():
+                                if fi["area"] < 0.5 or st not in face_tris:
+                                    continue
+                                sdot = fi["signed_dot"]
+                                # Only test faces assigned to A-side (+pull) or B-side (-pull);
+                                # vertical zero-draft walls are already caught by DFM-BREP-ZERODRAFT!
+                                if abs(sdot) < sin_thresh * 0.85:
+                                    continue
+                                ray_dir = pull_vec if sdot > 0.0 else -pull_vec
+                                v0s, v1s, v2s = face_tris[st]
+                                # Pick up to 3 well-spaced triangles (largest areas) on this face
+                                areas_t = 0.5 * np.linalg.norm(np.cross(v1s - v0s, v2s - v0s), axis=1)
+                                order = np.argsort(areas_t)[::-1]
+                                sample_idxs = order[: min(3, len(order))]
+                                blocked_cnt = 0
+                                tested_cnt = 0
+                                for ti in sample_idxs:
+                                    if areas_t[ti] < 1e-4:
+                                        continue
+                                    cent = (v0s[ti] + v1s[ti] + v2s[ti]) / 3.0
+                                    # Evaluate true outward face normal at centroid
+                                    try:
+                                        uv_c = gmsh.model.getParametrization(2, st, cent.tolist())
+                                        _, n_c = _eval_face_point_and_normal(gmsh, st, uv_c[0], uv_c[1], fi["sign"])
+                                    except Exception:
+                                        n_c = fi["nrm_mid"]
+                                    # Check signed dot locally on curved faces (e.g., torus/cylinder/cone)
+                                    local_dot = float(np.dot(n_c, pull_vec))
+                                    if abs(local_dot) < sin_thresh * 0.5:
+                                        continue
+                                    local_dir = pull_vec if local_dot > 0.0 else -pull_vec
+                                    orig = cent + 0.06 * n_c
+                                    tested_cnt += 1
+                                    if _ray_hits_other_face(orig, local_dir, st):
+                                        blocked_cnt += 1
+                                if tested_cnt > 0 and blocked_cnt >= max(1, (tested_cnt + 1) // 2):
+                                    undercut_faces.append({
+                                        "face_tag": st,
+                                        "type": fi["type"],
+                                        "area_mm2": round(fi["area"], 2),
+                                        "signed_draft_deg": round(fi["signed_draft_deg"], 2),
+                                        "mold_half": "A_side(+pull)" if sdot > 0.0 else "B_side(-pull)",
+                                    })
+                                    undercut_area_mm2 += fi["area"]
+                except Exception:
+                    pass
         finally:
             try:
                 gmsh.clear()
@@ -1057,6 +1185,17 @@ def audit_step_brep_dfm(
             ))
 
     elif proc == "casting_molding":
+        if undercut_faces:
+            uc_pct = (undercut_area_mm2 / max(total_area_mm2, 1e-6)) * 100.0
+            findings.append(_make_finding(
+                "DFM-BREP-UNDERCUT", "FAIL", proc,
+                f"B-rep 实测检出 {len(undercut_faces)} 处开模倒扣 / 死锁面（面积 {undercut_area_mm2:.1f} mm²）",
+                f"沿 ±{pull_axis} 开模方向做 3D 射线遮挡检测，发现 {len(undercut_faces)} 个面（占比 {uc_pct:.1f}%）在脱模路径上被实体遮挡（反向拔模或侧向悬挑），常规两板模无法直脱。",
+                standard_ref="OpenCASCADE B-rep Parting & Die-Lock Ray Audit", path="brep.undercut",
+                actual=f"{len(undercut_faces)} 处倒扣（{undercut_area_mm2:.1f} mm²）", limit="0 处（无倒扣直脱，或增设侧抽芯滑块/斜顶）",
+                fix_suggestion=f"修正反向拔模斜度方向（确保 A 侧沿 +{pull_axis}、B 侧沿 -{pull_axis} 畅通无遮挡），或为侧向特征增设滑块/斜顶并调整分型面。",
+                cost_impact="high",
+            ))
         if zero_draft_faces > 0 and zero_draft_pct > 5.0:
             findings.append(_make_finding(
                 "DFM-BREP-ZERODRAFT", "FAIL", proc,
@@ -1161,6 +1300,12 @@ def audit_step_brep_dfm(
             "concave_sharp_plane_corners": len(sharp_plane_plane),
             "zero_draft_face_count": zero_draft_faces,
             "zero_draft_wall_pct": round(zero_draft_pct, 1),
+            "a_side_draft_face_count": a_side_draft_faces,
+            "b_side_draft_face_count": b_side_draft_faces,
+            "min_side_draft_deg": round(min(side_draft_angles_deg), 2) if side_draft_angles_deg else None,
+            "undercut_face_count": len(undercut_faces),
+            "undercut_area_mm2": round(undercut_area_mm2, 2),
+            "undercut_faces": undercut_faces[:12],
         },
         **summary,
         "findings": findings,

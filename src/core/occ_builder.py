@@ -256,39 +256,283 @@ def _add_profile_surface(occ, profile: dict[str, Any], mapper, w_offset: float =
     return occ.addPlaneSurface([loop])
 
 
-def _inset_profile(profile: dict[str, Any], wall_mm: float) -> dict[str, Any] | None:
-    """Shrink a 2D closed profile inward by `wall_mm` for thin-walled loft/sweep shells."""
-    t = float(wall_mm)
-    if t <= 0.0:
+def _polygon_signed_area(pts: list[tuple[float, float]]) -> float:
+    area = 0.0
+    n = len(pts)
+    for i in range(n):
+        u0, v0 = pts[i]
+        u1, v1 = pts[(i + 1) % n]
+        area += u0 * v1 - u1 * v0
+    return 0.5 * area
+
+
+def _offset_polygon_2d(pts: list[tuple[float, float]], inset_mm: float) -> list[list[float]] | None:
+    """Exact mitered parallel offset of a simple 2D polygon (`inset_mm > 0` shrinks inward, `< 0` expands)."""
+    clean: list[tuple[float, float]] = []
+    for p in pts:
+        if not clean or math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 1e-6:
+            clean.append((float(p[0]), float(p[1])))
+    if len(clean) >= 2 and math.hypot(clean[0][0] - clean[-1][0], clean[0][1] - clean[-1][1]) <= 1e-6:
+        clean.pop()
+    n = len(clean)
+    if n < 3:
         return None
+    ccw = _polygon_signed_area(clean) >= 0.0
+    shifted: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    for i in range(n):
+        u0, v0 = clean[i]
+        u1, v1 = clean[(i + 1) % n]
+        du, dv = u1 - u0, v1 - v0
+        L = math.hypot(du, dv)
+        if L < 1e-9:
+            return None
+        # Inward normal for CCW polygon is (-dv/L, +du/L); flip for CW
+        nu, nv = (-dv / L, du / L) if ccw else (dv / L, -du / L)
+        shifted.append(((u0 + nu * inset_mm, v0 + nv * inset_mm), (du / L, dv / L)))
+    out_pts: list[list[float]] = []
+    for i in range(n):
+        (p1u, p1v), (d1u, d1v) = shifted[(i - 1) % n]
+        (p2u, p2v), (d2u, d2v) = shifted[i]
+        det = d1u * d2v - d1v * d2u
+        if abs(det) < 1e-8:
+            # Nearly collinear adjacent edges -> offset original vertex directly along normal
+            out_pts.append([round(p2u, 6), round(p2v, 6)])
+        else:
+            rhs_u, rhs_v = p2u - p1u, p2v - p1v
+            t = (rhs_u * d2v - rhs_v * d2u) / det
+            out_pts.append([round(p1u + t * d1u, 6), round(p1v + t * d1v, 6)])
+    # Reject self-collapsed polygon (orientation flipped or degenerate area)
+    new_area = _polygon_signed_area([(p[0], p[1]) for p in out_pts])
+    orig_area = _polygon_signed_area(clean)
+    if abs(new_area) < 1e-3 or (new_area * orig_area) <= 0.0:
+        return None
+    return out_pts
+
+
+def _offset_profile_2d(profile: dict[str, Any], inset_mm: float) -> dict[str, Any] | None:
+    """Exact parallel offset of a closed 2D profile (`inset_mm > 0` inward, `< 0` outward).
+
+    Supports `circle`, `rect`, `polygon`, and `path` (lines + concentric tangent arcs).
+    """
+    t = float(inset_mm)
+    if abs(t) <= 1e-9:
+        return dict(profile)
     ptype = str(profile.get("type") or "").lower()
     if ptype == "circle":
-        r_in = float(profile["r"]) - t
-        if r_in <= 0.15:
+        r_new = float(profile["r"]) - t
+        if r_new <= 0.05:
             return None
-        return {"type": "circle", "cx": float(profile["cx"]), "cy": float(profile["cy"]), "r": r_in}
+        return {"type": "circle", "cx": float(profile["cx"]), "cy": float(profile["cy"]), "r": r_new}
     if ptype == "rect":
-        w_in = float(profile["w"]) - 2.0 * t
-        h_in = float(profile["h"]) - 2.0 * t
-        if w_in <= 0.3 or h_in <= 0.3:
+        w_new = float(profile["w"]) - 2.0 * t
+        h_new = float(profile["h"]) - 2.0 * t
+        if w_new <= 0.1 or h_new <= 0.1:
             return None
-        return {"type": "rect", "x": float(profile["x"]) + t, "y": float(profile["y"]) + t, "w": w_in, "h": h_in}
+        return {
+            "type": "rect",
+            "x": float(profile["x"]) + t,
+            "y": float(profile["y"]) + t,
+            "w": w_new,
+            "h": h_new,
+        }
     if ptype == "polygon":
         pts = [(float(p[0]), float(p[1])) for p in profile["points"]]
-        if len(pts) < 3:
+        off_pts = _offset_polygon_2d(pts, t)
+        if not off_pts:
             return None
-        cu = sum(p[0] for p in pts) / len(pts)
-        cv = sum(p[1] for p in pts) / len(pts)
-        out_pts = []
-        for u, v in pts:
-            du, dv = u - cu, v - cv
-            dist = math.hypot(du, dv)
-            if dist <= t + 0.15:
-                return None
-            scale = (dist - t) / dist
-            out_pts.append([cu + du * scale, cv + dv * scale])
-        return {"type": "polygon", "points": out_pts}
+        return {"type": "polygon", "points": off_pts}
+    if ptype == "path":
+        norm_p = paths.normalize_path(profile)
+        segs = list(paths.segments(norm_p))
+        if not segs:
+            return None
+        # Estimate winding using dense polygon approximation (endpoints + arc midpoints)
+        sample_pts: list[tuple[float, float]] = []
+        for seg in segs:
+            sample_pts.append((float(seg["start"][0]), float(seg["start"][1])))
+            if seg["type"] == "arc":
+                cu, cv = float(seg["center"][0]), float(seg["center"][1])
+                r0 = math.hypot(float(seg["start"][0]) - cu, float(seg["start"][1]) - cv)
+                a0 = math.atan2(float(seg["start"][1]) - cv, float(seg["start"][0]) - cu)
+                am = a0 + 0.5 * float(seg["sweep"])
+                sample_pts.append((cu + r0 * math.cos(am), cv + r0 * math.sin(am)))
+        ccw = _polygon_signed_area(sample_pts) >= 0.0
+
+        # Offset each primitive analytically
+        shifted_prims: list[dict[str, Any]] = []
+        for seg in segs:
+            u0, v0 = float(seg["start"][0]), float(seg["start"][1])
+            u1, v1 = float(seg["end"][0]), float(seg["end"][1])
+            if seg["type"] == "line":
+                du, dv = u1 - u0, v1 - v0
+                L = math.hypot(du, dv)
+                if L < 1e-9:
+                    return None
+                nu, nv = (-dv / L, du / L) if ccw else (dv / L, -du / L)
+                shifted_prims.append({
+                    "type": "line",
+                    "p0": (u0 + nu * t, v0 + nv * t),
+                    "p1": (u1 + nu * t, v1 + nv * t),
+                    "dir": (du / L, dv / L),
+                })
+            else:
+                cu, cv = float(seg["center"][0]), float(seg["center"][1])
+                r0 = math.hypot(u0 - cu, v0 - cv)
+                if r0 < 1e-6:
+                    return None
+                sweep = float(seg["sweep"])
+                is_convex = (sweep > 0.0) == ccw
+                r_new = (r0 - t) if is_convex else (r0 + t)
+                if r_new <= 0.05:
+                    return None
+                s_ratio = r_new / r0
+                r1 = math.hypot(u1 - cu, v1 - cv) or r0
+                e_ratio = r_new / r1
+                shifted_prims.append({
+                    "type": "arc",
+                    "center": (cu, cv),
+                    "r": r_new,
+                    "sweep": sweep,
+                    "p0": (cu + (u0 - cu) * s_ratio, cv + (v0 - cv) * s_ratio),
+                    "p1": (cu + (u1 - cu) * e_ratio, cv + (v1 - cv) * e_ratio),
+                })
+
+        # Stitch consecutive vertices (exact line-line miter; tangent line-arc uses arc endpoint)
+        n_seg = len(shifted_prims)
+        joint_pts: list[tuple[float, float]] = []
+        for i in range(n_seg):
+            prev_s = shifted_prims[(i - 1) % n_seg]
+            curr_s = shifted_prims[i]
+            if prev_s["type"] == "line" and curr_s["type"] == "line":
+                p1u, p1v = prev_s["p0"]
+                d1u, d1v = prev_s["dir"]
+                p2u, p2v = curr_s["p0"]
+                d2u, d2v = curr_s["dir"]
+                det = d1u * d2v - d1v * d2u
+                if abs(det) < 1e-8:
+                    joint_pts.append(curr_s["p0"])
+                else:
+                    tt = ((p2u - p1u) * d2v - (p2v - p1v) * d2u) / det
+                    joint_pts.append((p1u + tt * d1u, p1v + tt * d1v))
+            elif curr_s["type"] == "arc":
+                joint_pts.append(curr_s["p0"])
+            else:
+                joint_pts.append(prev_s["p1"])
+
+        out_segs: list[dict[str, Any]] = []
+        for i, prim in enumerate(shifted_prims):
+            end_pt = joint_pts[(i + 1) % n_seg]
+            if prim["type"] == "line":
+                out_segs.append({"type": "line", "to": [round(end_pt[0], 6), round(end_pt[1], 6)]})
+            else:
+                cu, cv = prim["center"]
+                out_segs.append({
+                    "type": "arc",
+                    "center": [round(cu, 6), round(cv, 6)],
+                    "to": [round(end_pt[0], 6), round(end_pt[1], 6)],
+                    "clockwise": prim["sweep"] < 0.0,
+                })
+        return {
+            "type": "path",
+            "start": [round(joint_pts[0][0], 6), round(joint_pts[0][1], 6)],
+            "segments": out_segs,
+        }
     return None
+
+
+def _inset_profile(profile: dict[str, Any], wall_mm: float) -> dict[str, Any] | None:
+    """Shrink a 2D closed profile inward by `wall_mm` for thin-walled loft/sweep shells."""
+    if float(wall_mm) <= 0.0:
+        return None
+    return _offset_profile_2d(profile, float(wall_mm))
+
+
+def _extrude_profile_drafted(
+    occ,
+    profile: dict[str, Any],
+    mapper,
+    dir_vec: tuple[float, float, float],
+    w_start: float,
+    depth_mm: float,
+    draft_angle_deg: float,
+) -> list[tuple[int, int]]:
+    """Build a true analytical drafted solid (`draft_angle > 0` narrows inward along `dir_vec`).
+
+    - `circle`: exact analytical `occ.addCone` (true Cone B-rep surface).
+    - `rect` / `polygon` / `path`: exact ruled loft (`occ.addThruSections(..., makeSolid=True, makeRuled=True)`)
+      between start wire and exact parallel-offset end wire (true planar walls + conical corner blends!).
+    """
+    ang = float(draft_angle_deg or 0.0)
+    if abs(ang) <= 1e-6:
+        surf = _add_profile_surface(occ, profile, mapper, w_start)
+        return _extrude_surface(occ, surf, dir_vec, depth_mm)
+
+    inset = float(depth_mm) * math.tan(math.radians(ang))
+    ptype = str(profile.get("type") or "").lower()
+    if ptype == "circle":
+        r0 = float(profile["r"])
+        r1 = r0 - inset
+        if r1 <= 0.05:
+            raise ValueError(
+                f"圆轮廓拔模后顶面半径塌缩（r0={r0:.3f}, depth={depth_mm:.3f}, draft={ang:.2f}° -> r1={r1:.3f}）"
+            )
+        c0 = mapper(float(profile["cx"]), float(profile["cy"]), w_start)
+        dx, dy, dz = dir_vec[0] * depth_mm, dir_vec[1] * depth_mm, dir_vec[2] * depth_mm
+        cone_tag = occ.addCone(c0[0], c0[1], c0[2], dx, dy, dz, r0, r1)
+        return [(3, cone_tag)]
+
+    end_prof = _offset_profile_2d(profile, inset)
+    if end_prof is None:
+        raise ValueError(
+            f"轮廓拔模后顶面自交或塌缩（type={ptype}, depth={depth_mm:.3f}, draft={ang:.2f}°, inset={inset:.3f} mm）"
+        )
+
+    def _map_end(u: float, v: float, w: float = 0.0) -> tuple[float, float, float]:
+        bx, by, bz = mapper(u, v, w_start + w)
+        return (bx + dir_vec[0] * depth_mm, by + dir_vec[1] * depth_mm, bz + dir_vec[2] * depth_mm)
+
+    # For `rect` and `polygon`, build an exact analytical planar polyhedron (N+2 Plane faces)
+    # instead of `addThruSections` so downstream fillets & `addThickSolid` shells stay 100% analytical!
+    if ptype in ("rect", "polygon"):
+        if ptype == "rect":
+            rx, ry, rw, rh = float(profile["x"]), float(profile["y"]), float(profile["w"]), float(profile["h"])
+            bot_2d = [(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)]
+            ex, ey, ew, eh = float(end_prof["x"]), float(end_prof["y"]), float(end_prof["w"]), float(end_prof["h"])
+            top_2d = [(ex, ey), (ex + ew, ey), (ex + ew, ey + eh), (ex, ey + eh)]
+        else:
+            raw_b = [(float(p[0]), float(p[1])) for p in profile["points"]]
+            bot_2d = []
+            for pt in raw_b:
+                if not bot_2d or math.hypot(pt[0] - bot_2d[-1][0], pt[1] - bot_2d[-1][1]) > 1e-6:
+                    bot_2d.append(pt)
+            if len(bot_2d) >= 2 and math.hypot(bot_2d[0][0] - bot_2d[-1][0], bot_2d[0][1] - bot_2d[-1][1]) <= 1e-6:
+                bot_2d.pop()
+            top_2d = [(float(p[0]), float(p[1])) for p in end_prof["points"]]
+        if len(bot_2d) == len(top_2d) and len(bot_2d) >= 3:
+            n_v = len(bot_2d)
+            p_bot = [occ.addPoint(*mapper(u, v, w_start)) for u, v in bot_2d]
+            p_top = [occ.addPoint(*_map_end(u, v, 0.0)) for u, v in top_2d]
+            e_bot = [occ.addLine(p_bot[i], p_bot[(i + 1) % n_v]) for i in range(n_v)]
+            e_top = [occ.addLine(p_top[i], p_top[(i + 1) % n_v]) for i in range(n_v)]
+            e_side = [occ.addLine(p_bot[i], p_top[i]) for i in range(n_v)]
+            faces = [
+                occ.addPlaneSurface([occ.addCurveLoop(list(reversed([-e for e in e_bot])))]),
+                occ.addPlaneSurface([occ.addCurveLoop(e_top)]),
+            ]
+            for i in range(n_v):
+                j = (i + 1) % n_v
+                faces.append(occ.addPlaneSurface([occ.addCurveLoop([e_bot[i], e_side[j], -e_top[i], -e_side[i]])]))
+            sloop = occ.addSurfaceLoop(faces)
+            vtag = occ.addVolume([sloop])
+            return [(3, vtag)]
+
+    w0 = _add_profile_wire(occ, profile, mapper, w_start)
+    w1 = _add_profile_wire(occ, end_prof, _map_end, 0.0)
+    out = occ.addThruSections([w0, w1], makeSolid=True, makeRuled=True)
+    vols = [(d, t) for d, t in out if d == 3]
+    if not vols:
+        raise RuntimeError(f"OpenCASCADE 拔模放样未生成封闭实体（type={ptype}, draft={ang:.2f}°）")
+    return vols
 
 
 def _plane_basis(plane: str) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]:
@@ -572,10 +816,70 @@ def _build_rib_solids(occ, gmsh, f: dict[str, Any], solids: list[tuple[int, int]
         poly_pts = [[u, v] for u, v in pts]
 
     _, _, n_vec = _plane_basis(plane)
-    w0 = start_off - (thickness * 0.5 if side == "both" else (thickness if side == "right" else 0.0))
-    mapper = lambda u, v, w=0.0: _plane_uv_to_world(plane, u, v, w0 + w)
-    surf = _add_profile_surface(occ, {"type": "polygon", "points": poly_pts}, mapper, 0.0)
-    return _extrude_surface(occ, surf, n_vec, thickness)
+    draft_deg = float(f.get("draft_angle") or 0.0)
+    if abs(draft_deg) <= 1e-6:
+        w0 = start_off - (thickness * 0.5 if side == "both" else (thickness if side == "right" else 0.0))
+        mapper = lambda u, v, w=0.0: _plane_uv_to_world(plane, u, v, w0 + w)
+        surf = _add_profile_surface(occ, {"type": "polygon", "points": poly_pts}, mapper, 0.0)
+        return _extrude_surface(occ, surf, n_vec, thickness)
+
+    # S13: True analytical planar drafted rib polyhedron!
+    # Every vertex (u_i, v_i) narrows linearly in thickness along the rib height (v-axis)
+    # from `thickness` at root `v_root` to `thickness - 2 * h_i * tan(draft)` at tip,
+    # keeping BOTH side faces and ALL N rim faces 100% mathematically planar!
+    clean_poly: list[tuple[float, float]] = []
+    for p in poly_pts:
+        pt = (float(p[0]), float(p[1]))
+        if not clean_poly or math.hypot(pt[0] - clean_poly[-1][0], pt[1] - clean_poly[-1][1]) > 1e-6:
+            clean_poly.append(pt)
+    if len(clean_poly) >= 2 and math.hypot(clean_poly[0][0] - clean_poly[-1][0], clean_poly[0][1] - clean_poly[-1][1]) <= 1e-6:
+        clean_poly.pop()
+    vs = [p[1] for p in clean_poly]
+    v_min, v_max = min(vs), max(vs)
+    h_span = v_max - v_min
+    tan_d = math.tan(math.radians(draft_deg))
+    # Default root at v_min (rib stands upward in +v); if flip_material=True invert root to v_max
+    root_at_min = not bool(flip_mat is True)
+    # Ensure tip stays positive thickness
+    if side == "both":
+        w_mid = start_off
+        if thickness - 2.0 * h_span * tan_d <= 0.15:
+            raise ValueError(f"加强筋拔模后顶端厚度塌缩（thickness={thickness}, h={h_span:.2f}, draft={draft_deg}°）")
+    else:
+        if thickness - h_span * tan_d <= 0.15:
+            raise ValueError(f"单侧加强筋拔模后顶端厚度塌缩（thickness={thickness}, h={h_span:.2f}, draft={draft_deg}°）")
+        w_mid = start_off
+
+    pts_pos: list[int] = []
+    pts_neg: list[int] = []
+    for u, v in clean_poly:
+        h_i = (v - v_min) if root_at_min else (v_max - v)
+        if side == "both":
+            hw = 0.5 * thickness - h_i * tan_d
+            wp, wn = w_mid + hw, w_mid - hw
+        elif side == "right":
+            wp, wn = start_off, start_off - (thickness - h_i * tan_d)
+        else:
+            wp, wn = start_off + (thickness - h_i * tan_d), start_off
+        pts_pos.append(occ.addPoint(*_plane_uv_to_world(plane, u, v, wp)))
+        pts_neg.append(occ.addPoint(*_plane_uv_to_world(plane, u, v, wn)))
+
+    n_v = len(clean_poly)
+    e_pos = [occ.addLine(pts_pos[i], pts_pos[(i + 1) % n_v]) for i in range(n_v)]
+    e_neg = [occ.addLine(pts_neg[i], pts_neg[(i + 1) % n_v]) for i in range(n_v)]
+    e_cross = [occ.addLine(pts_neg[i], pts_pos[i]) for i in range(n_v)]
+
+    faces: list[int] = [
+        occ.addPlaneSurface([occ.addCurveLoop(e_pos)]),
+        occ.addPlaneSurface([occ.addCurveLoop(list(reversed([-e for e in e_neg])))]),
+    ]
+    for i in range(n_v):
+        j = (i + 1) % n_v
+        loop_rim = occ.addCurveLoop([e_neg[i], e_cross[j], -e_pos[i], -e_cross[i]])
+        faces.append(occ.addPlaneSurface([loop_rim]))
+    sloop = occ.addSurfaceLoop(faces)
+    vtag = occ.addVolume([sloop])
+    return [(3, vtag)]
 
 
 def _compute_oriented_loft_frames(
@@ -1755,7 +2059,10 @@ def build_part_occ(
                     if f.get("reverse"):
                         normal = (-normal[0], -normal[1], -normal[2])
                     prof_ext = f["profile"]
-                    if has_helix_cut and str(prof_ext.get("type") or "").lower() == "circle":
+                    draft_ang = float(f.get("draft_angle") or 0.0)
+                    if abs(draft_ang) > 1e-6:
+                        vols = _extrude_profile_drafted(occ, prof_ext, mapper, normal, 0.0, depth, draft_ang)
+                    elif has_helix_cut and str(prof_ext.get("type") or "").lower() == "circle":
                         # S10: True single-seam analytical Cylinder rotated +0.42 rad off 0°/90°/180°/270°
                         # so downstream 3D helical thread cuts (`occ.cut`) never hit 4-arc seam degeneracy!
                         c0 = mapper(float(prof_ext["cx"]), float(prof_ext["cy"]), 0.0)
@@ -1915,8 +2222,12 @@ def build_part_occ(
                     dn = (normal[0] * sgn, normal[1] * sgn, normal[2] * sgn)
                     lead = _THROUGH_LEAD_MM if through else 0.0
                     w_start = w_base - sgn * lead
-                    surf = _add_profile_surface(occ, f["profile"], mapper, w_start)
-                    tools = _extrude_surface(occ, surf, dn, depth + lead)
+                    cut_draft = float(f.get("draft_angle") or 0.0)
+                    if abs(cut_draft) > 1e-6:
+                        tools = _extrude_profile_drafted(occ, f["profile"], mapper, dn, w_start, depth + lead, cut_draft)
+                    else:
+                        surf = _add_profile_surface(occ, f["profile"], mapper, w_start)
+                        tools = _extrude_surface(occ, surf, dn, depth + lead)
                     _cut_from_solids(tools)
                     pattern_sources[fid] = (f, info)
                     built_ops.append(f"{fid}:cut")
@@ -2011,8 +2322,15 @@ def build_part_occ(
                                 dep = (diag + 40.0) if src_f.get("through") else float(src_f.get("depth") or diag)
                                 sgn = 1.0 if src_f.get("reverse") else -1.0
                                 lead = _THROUGH_LEAD_MM if src_f.get("through") else 0.0
-                                surf = _add_profile_surface(occ, src_f["profile"], mapper, -sgn * lead)
-                                inst_vols = _extrude_surface(occ, surf, (normal[0] * sgn, normal[1] * sgn, normal[2] * sgn), dep + lead)
+                                dn = (normal[0] * sgn, normal[1] * sgn, normal[2] * sgn)
+                                src_draft = float(src_f.get("draft_angle") or 0.0)
+                                if abs(src_draft) > 1e-6:
+                                    inst_vols = _extrude_profile_drafted(
+                                        occ, src_f["profile"], mapper, dn, -sgn * lead, dep + lead, src_draft
+                                    )
+                                else:
+                                    surf = _add_profile_surface(occ, src_f["profile"], mapper, -sgn * lead)
+                                    inst_vols = _extrude_surface(occ, surf, dn, dep + lead)
                             elif src_op == "cut_revolve":
                                 pl_s = str(src_f.get("plane") or "front").lower()
                                 m_s = lambda u, v, w=0.0, pl=pl_s: _plane_uv_to_world(pl, u, v, w)
@@ -2026,8 +2344,14 @@ def build_part_occ(
                                 dep = float(src_f["depth"])
                                 if src_f.get("reverse"):
                                     normal = (-normal[0], -normal[1], -normal[2])
-                                surf = _add_profile_surface(occ, src_f["profile"], mapper, 0.0)
-                                inst_vols = _extrude_surface(occ, surf, normal, dep)
+                                src_draft = float(src_f.get("draft_angle") or 0.0)
+                                if abs(src_draft) > 1e-6:
+                                    inst_vols = _extrude_profile_drafted(
+                                        occ, src_f["profile"], mapper, normal, 0.0, dep, src_draft
+                                    )
+                                else:
+                                    surf = _add_profile_surface(occ, src_f["profile"], mapper, 0.0)
+                                    inst_vols = _extrude_surface(occ, surf, normal, dep)
                             elif src_op == "revolve":
                                 pl_s = str(src_f.get("plane") or "front").lower()
                                 m_s = lambda u, v, w=0.0, pl=pl_s: _plane_uv_to_world(pl, u, v, w)
@@ -2171,7 +2495,12 @@ def build_part_occ(
                             elif face in ("all_edges", "all"):
                                 cand_edges.append(etag)
                             elif face in ("vertical_corners", "vertical"):
-                                if abs(eb[3] - eb[0]) < 0.05 and abs(eb[4] - eb[1]) < 0.05 and abs((ez1 - ez0) - abs(z1 - z0)) < 0.2:
+                                dz_e = ez1 - ez0
+                                dxy_e = math.hypot(eb[3] - eb[0], eb[4] - eb[1])
+                                if abs(dz_e - abs(z1 - z0)) < 0.5 and (
+                                    (abs(eb[3] - eb[0]) < 0.05 and abs(eb[4] - eb[1]) < 0.05)
+                                    or ("line" in ctype and dz_e > 1.0 and dxy_e < dz_e * 0.5)
+                                ):
                                     cand_edges.append(etag)
                             elif face in ("top_edges", "top", "outer_top_edges", "outer_top"):
                                 if abs(ez0 - z1) < 0.15 and abs(ez1 - z1) < 0.15:

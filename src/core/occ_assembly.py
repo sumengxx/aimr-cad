@@ -248,6 +248,56 @@ def _parse_face_spec(raw: Any, default_axis: int, default_side: str, field: str)
     raise ValueError(f"{field} 不支持面方向 {raw!r}（可选 min/max/+x/-x/+y/-y/+z/-z）。")
 
 
+def _rodrigues_rotate(
+    vec: tuple[float, float, float] | list[float],
+    axis: tuple[float, float, float] | list[float],
+    rad: float,
+) -> tuple[float, float, float]:
+    """Rotate 3D vector `vec` around unit `axis` by `rad` radians (right-hand rule)."""
+    vx, vy, vz = float(vec[0]), float(vec[1]), float(vec[2])
+    kx, ky, kz = float(axis[0]), float(axis[1]), float(axis[2])
+    c = math.cos(rad)
+    s = math.sin(rad)
+    dot = kx * vx + ky * vy + kz * vz
+    cx = ky * vz - kz * vy
+    cy = kz * vx - kx * vz
+    cz = kx * vy - ky * vx
+    return (
+        vx * c + cx * s + kx * dot * (1.0 - c),
+        vy * c + cy * s + ky * dot * (1.0 - c),
+        vz * c + cz * s + kz * dot * (1.0 - c),
+    )
+
+
+def _apply_drive_transform(occ, vols: list[tuple[int, int]], drive_spec: dict[str, Any], value: float) -> None:
+    """Apply a single motion drive (prismatic / revolute / eccentric_slider) in-place to OCC volumes."""
+    dval = float(value) * float(drive_spec.get("ratio", 1.0))
+    if abs(dval) <= 1e-12:
+        return
+    dtype = drive_spec["type"]
+    if dtype == "prismatic":
+        occ.translate(vols, *(v * dval for v in drive_spec["axis"]))
+    elif dtype == "eccentric_slider":
+        # Oldham / Scotch-yoke / Ternary-pump coupled slider:
+        # 1) Rotate around primary pivot by θ;
+        # 2) Slide along rotated slot unit vector u(θ) by (e·u(θ) - e·u(0)) so the slider
+        #    stays aligned with the rotor slot while tracking the fixed eccentric pin at pivot + e.
+        rad = math.radians(dval)
+        axis = drive_spec["axis"]
+        pivot = drive_spec["pivot_mm"]
+        occ.rotate(vols, *pivot, *axis, rad)
+        u0 = drive_spec["slot_dir"]
+        u_th = _rodrigues_rotate(u0, axis, rad)
+        ecc = drive_spec["eccentric_mm"]
+        s0 = ecc[0] * u0[0] + ecc[1] * u0[1] + ecc[2] * u0[2]
+        s1 = ecc[0] * u_th[0] + ecc[1] * u_th[1] + ecc[2] * u_th[2]
+        ds = s1 - s0
+        if abs(ds) > 1e-12:
+            occ.translate(vols, u_th[0] * ds, u_th[1] * ds, u_th[2] * ds)
+    else:
+        occ.rotate(vols, *drive_spec["pivot_mm"], *drive_spec["axis"], math.radians(dval))
+
+
 def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_ids: set[str]) -> list[dict[str, Any]]:
     """Validate declarative rigid-body motion joints for multi-station interference sweeping."""
     validated: list[dict[str, Any]] = []
@@ -286,8 +336,10 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
             if not isinstance(raw_c, dict):
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 必须是对象。")
             ctype = str(raw_c.get("type") or jtype).strip().lower()
-            if ctype not in ("prismatic", "revolute"):
-                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].type 仅支持 prismatic 或 revolute")
+            if ctype not in ("prismatic", "revolute", "eccentric_slider"):
+                raise ValueError(
+                    f"motion_joints[{idx}].coupled_drives[{c_idx}].type 仅支持 prismatic、revolute 或 eccentric_slider"
+                )
             c_raw_parts = raw_c.get("parts")
             if not isinstance(c_raw_parts, (list, tuple)) or not c_raw_parts:
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 必须指定至少 1 个联动零件 parts。")
@@ -300,18 +352,41 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 零件重复绑定：{overlap_p}")
             used_parts.update(c_moving)
             c_axis = _parse_axis_vec(raw_c.get("axis", raw.get("axis", "z")), f"motion_joints[{idx}].coupled_drives[{c_idx}].axis")
-            c_raw_pivot = raw_c.get("pivot_mm", [0.0, 0.0, 0.0])
+            c_raw_pivot = raw_c.get("pivot_mm", pivot if ctype == "eccentric_slider" else [0.0, 0.0, 0.0])
             if not isinstance(c_raw_pivot, (list, tuple)) or len(c_raw_pivot) != 3:
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].pivot_mm 必须是三维坐标 [x,y,z]。")
             c_pivot = [_finite(v, f"motion_joints[{idx}].coupled_drives[{c_idx}].pivot_mm[{k}]") for k, v in enumerate(c_raw_pivot)]
-            c_ratio = _finite(raw_c.get("ratio", -1.0), f"motion_joints[{idx}].coupled_drives[{c_idx}].ratio")
-            coupled_drives.append({
+            default_ratio = 1.0 if ctype == "eccentric_slider" else -1.0
+            c_ratio = _finite(raw_c.get("ratio", default_ratio), f"motion_joints[{idx}].coupled_drives[{c_idx}].ratio")
+            cd_entry: dict[str, Any] = {
                 "type": ctype,
                 "parts": c_moving,
                 "axis": [round(c, 6) for c in c_axis],
                 "pivot_mm": c_pivot,
                 "ratio": c_ratio,
-            })
+            }
+            if ctype == "eccentric_slider":
+                raw_ecc = raw_c.get("eccentric_mm")
+                if not isinstance(raw_ecc, (list, tuple)) or len(raw_ecc) != 3:
+                    raise ValueError(
+                        f"motion_joints[{idx}].coupled_drives[{c_idx}].eccentric_mm 必须是三维偏心向量 [ex,ey,ez]。"
+                    )
+                c_ecc = [
+                    _finite(v, f"motion_joints[{idx}].coupled_drives[{c_idx}].eccentric_mm[{k}]")
+                    for k, v in enumerate(raw_ecc)
+                ]
+                c_slot = _parse_axis_vec(
+                    raw_c.get("slot_dir", "y"),
+                    f"motion_joints[{idx}].coupled_drives[{c_idx}].slot_dir",
+                )
+                dot_ax = abs(c_slot[0] * c_axis[0] + c_slot[1] * c_axis[1] + c_slot[2] * c_axis[2])
+                if dot_ax > 1e-3:
+                    raise ValueError(
+                        f"motion_joints[{idx}].coupled_drives[{c_idx}].slot_dir 必须垂直于旋转轴 axis。"
+                    )
+                cd_entry["eccentric_mm"] = c_ecc
+                cd_entry["slot_dir"] = [round(c, 6) for c in c_slot]
+            coupled_drives.append(cd_entry)
         validated.append({
             "id": jid,
             "label": str(raw.get("label") or jid).strip(),
@@ -592,17 +667,12 @@ def _check_moved_pairs(gmsh, joint, value, moving_groups, fixed, volumes, boxes,
     results = []
     try:
         for g_idx, (drive_spec, part_indices) in enumerate(moving_groups):
-            dval = float(value) * float(drive_spec.get("ratio", 1.0))
             for i in sorted(part_indices):
                 group_of[i] = g_idx
                 copies[i] = [v for v in occ.copy(volumes[i]) if v[0] == 3]
                 if len(copies[i]) != len(volumes[i]):
                     raise RuntimeError("行程检查复制实体不完整，已停止检查。")
-                if abs(dval) > 1e-12:
-                    if drive_spec["type"] == "prismatic":
-                        occ.translate(copies[i], *(v * dval for v in drive_spec["axis"]))
-                    else:
-                        occ.rotate(copies[i], *drive_spec["pivot_mm"], *drive_spec["axis"], math.radians(dval))
+                _apply_drive_transform(occ, copies[i], drive_spec, value)
         occ.synchronize()
         for i, moved in copies.items():
             bounds = [gmsh.model.getBoundingBox(3, t) for _, t in moved]
@@ -1187,10 +1257,7 @@ def build_occ_assembly(
                                     continue
                                 src_v = left_v if side_key == "left" else right_v
                                 c_side = [v for v in occ.copy(src_v) if v[0] == 3]
-                                if drv["type"] == "prismatic":
-                                    occ.translate(c_side, *(vv * dval for vv in drv["axis"]))
-                                else:
-                                    occ.rotate(c_side, *drv["pivot_mm"], *drv["axis"], math.radians(dval))
+                                _apply_drive_transform(occ, c_side, drv, val_m)
                                 temp_copies_all.extend(c_side)
                                 if side_key == "left":
                                     left_v = c_side

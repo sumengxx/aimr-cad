@@ -165,7 +165,8 @@ def plan_execution_order(features: list) -> tuple:
         )
         if (f.get("op") == "mirror" and f.get("mirror_body")) or f.get("op") == "shell":
             for j in range(i):
-                if features[j].get("op") in _BARRIER_OPS:
+                j_op = features[j].get("op")
+                if j_op in _BARRIER_OPS or (f.get("op") == "shell" and j_op in ("fillet", "chamfer")):
                     deps[i].add(j)
             for k in range(i + 1, n):
                 if features[k].get("op") in _BARRIER_OPS:

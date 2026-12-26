@@ -406,6 +406,7 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
 
+
     def test_5_s4_multithickness_shell_angled_hole_and_capsule_ribs(self) -> None:
         """Verify S4 kernel upgrades end-to-end:
         1. Multi-thickness `op: "shell"` (`face_thicknesses`: 6mm base, 4mm back, 10mm floor)
@@ -650,6 +651,7 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
 
+
     def test_6_s3_path_fillet_r_dual_sided_pockets_and_outer_top_fillet(self) -> None:
         """Verify S3 kernel upgrades end-to-end:
         1. Universal analytical 2D `fillet_r` inside `profile: {type: "path"}` across line-line, line-arc,
@@ -820,6 +822,7 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
 
+
     def test_7_s6_oriented_3d_loft_parallel_transport_and_tapered_hook(self) -> None:
         """Verify S6 kernel upgrades end-to-end:
         1. 3D non-parallel oriented `op: "loft"` (`origin + normal`, twist-free parallel-transport frames, `maxDegree=3`)
@@ -961,6 +964,7 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         )
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
+
 
     def test_8_s7_swept_obround_passage_and_oblique_valve_body(self) -> None:
         """S7 kernel regression: `cut_sweep` with non-circular `path` obround/stadium + `trihedron`,
@@ -1168,6 +1172,7 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         )
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
+
 
     def test_9_s8_multipart_assembly_and_coupled_gear_motion(self) -> None:
         """S8 kernel regression:
@@ -1475,6 +1480,7 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
 
+
         # 2) Negative DFM test: hole too close to bend (< 2.5*t + R = 9.25 mm) -> MUST trigger HOLE_TOO_CLOSE_TO_BEND!
         instr_bad = {
             "version": "2.0",
@@ -1767,6 +1773,207 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         )
         self.assertEqual(sec["status"], "PASS", sec)
         self.assertEqual(sec["finding_count"], 0)
+
+    def test_13_s12_eccentric_slider_kinematics_and_dynamic_clash(self) -> None:
+        """S12 regression: `occ_assembly` native `coupled_drives` `"type": "eccentric_slider"`
+        1. Rejects non-orthogonal `slot_dir` at validation time.
+        2. 5-body Ternary Slider Pump core (Liner Ø48 H7, Rotor Ø48 f7 + 22 H7 slot,
+           Large Slider Ø38 / 22 f7 / 25 H7, Small Slider 25 f7 × 12 / Ø6 H9, Fixed Pin Ø6 f9 @ Y=+5)
+           passes full 360° (9-station) coupled Cardan-circle clash sweep (`CLEARANCE_OK`, 0 clashes).
+        3. Negative control with wrong eccentricity `e = 7.0 mm` MUST detect `INTERFERENCE_DETECTED`
+           and emit real 3D `clash_overlay_count >= 1`."""
+        from core import occ_assembly
+
+        work = self._work_dir("s12_eccentric_slider")
+
+        def _rect(cx: float, cy: float, w: float, h: float) -> dict:
+            return {"type": "rect", "x": cx - 0.5 * w, "y": cy - 0.5 * h, "w": w, "h": h}
+
+        def _circ(cx: float, cy: float, d: float) -> dict:
+            return {"type": "circle", "cx": cx, "cy": cy, "r": 0.5 * d}
+
+        specs = {
+            "LINER": {
+                "version": "2.0", "name": "S12_Liner", "unit": "mm",
+                "features": [
+                    {"id": "OD", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 28.0, "profile": _circ(0, 0, 60.0)},
+                    {"id": "ID", "op": "cut", "plane": "front", "start_offset": -0.5, "from_plane": True, "reverse": True, "depth": 29.0, "profile": _circ(0, 0, 48.02)},
+                ],
+            },
+            "ROTOR": {
+                "version": "2.0", "name": "S12_Rotor", "unit": "mm",
+                "features": [
+                    {"id": "CUP", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 26.0, "profile": _circ(0, 0, 47.95)},
+                    {"id": "SLOT", "op": "cut", "plane": "front", "start_offset": -0.5, "from_plane": True, "reverse": True, "depth": 22.5, "profile": _rect(0, 0, 22.02, 52.0)},
+                ],
+            },
+            "LARGE_SLIDER": {
+                "version": "2.0", "name": "S12_LargeSlider", "unit": "mm",
+                "features": [
+                    {"id": "CYL", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 21.8, "profile": _circ(0, 0, 37.94)},
+                    {"id": "FL", "op": "cut", "plane": "front", "start_offset": -0.5, "from_plane": True, "reverse": True, "depth": 23.0, "profile": _rect(-17.98, 0, 14.0, 44.0)},
+                    {"id": "FR", "op": "cut", "plane": "front", "start_offset": -0.5, "from_plane": True, "reverse": True, "depth": 23.0, "profile": _rect(17.98, 0, 14.0, 44.0)},
+                    {"id": "IN", "op": "cut", "plane": "front", "start_offset": -0.5, "from_plane": True, "reverse": True, "depth": 18.6, "profile": _rect(0, 0, 26.0, 25.02)},
+                ],
+            },
+            "SMALL_SLIDER": {
+                "version": "2.0", "name": "S12_SmallSlider", "unit": "mm",
+                "features": [
+                    {"id": "BLK", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 18.0, "profile": _rect(0, 0, 11.94, 24.96)},
+                    {"id": "BORE", "op": "cut", "plane": "front", "start_offset": -0.5, "from_plane": True, "reverse": True, "depth": 19.0, "profile": _circ(0, 0, 6.025)},
+                ],
+            },
+            "PIN": {
+                "version": "2.0", "name": "S12_EccPin", "unit": "mm",
+                "features": [
+                    {"id": "P", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 16.0, "profile": _circ(0, 0, 5.975)},
+                ],
+            },
+        }
+        steps = {}
+        for k, ins in specs.items():
+            r = occ_builder.build_part_occ(ins, out_dir=work / k, project_root=ROOT)
+            self.assertTrue(r["ok"] and r["bodies"] == 1)
+            steps[k] = r["step"]
+
+        # 1) Validation guard: slot_dir parallel to axis MUST be rejected
+        with self.assertRaises(ValueError):
+            occ_assembly._validate_motion_joints(
+                [{
+                    "id": "BAD_SLOT", "type": "revolute", "parts": ["ROTOR"], "axis": [1, 0, 0], "pivot_mm": [0, 0, 0],
+                    "coupled_drives": [{"type": "eccentric_slider", "parts": ["LARGE_SLIDER"], "axis": [1, 0, 0],
+                                        "pivot_mm": [0, 0, 0], "eccentric_mm": [0, 5, 0], "slot_dir": [1, 0, 0]}],
+                }],
+                {"ROTOR", "LARGE_SLIDER"},
+            )
+
+        instances = [
+            {"id": "LINER", "name": "Liner", "role": "base", "step_path": steps["LINER"], "pos_mm": [0.0, 0.0, 0.0], "rot_deg": [0.0, 90.0, 0.0]},
+            {"id": "ROTOR", "name": "Rotor", "role": "shaft", "step_path": steps["ROTOR"], "pos_mm": [1.0, 0.0, 0.0], "rot_deg": [0.0, 90.0, 0.0]},
+            {"id": "LARGE_SLIDER", "name": "LargeSlider", "role": "slider", "step_path": steps["LARGE_SLIDER"], "pos_mm": [1.05, 5.0, 0.0], "rot_deg": [0.0, 90.0, 0.0]},
+            {"id": "SMALL_SLIDER", "name": "SmallSlider", "role": "slider", "step_path": steps["SMALL_SLIDER"], "pos_mm": [1.08, 5.0, 0.0], "rot_deg": [0.0, 90.0, 0.0]},
+            {"id": "PIN", "name": "Pin", "role": "pin", "step_path": steps["PIN"], "pos_mm": [1.0, 5.0, 0.0], "rot_deg": [0.0, 90.0, 0.0]},
+        ]
+        good_joint = [{
+            "id": "J1", "type": "revolute", "parts": ["ROTOR"], "axis": [1.0, 0.0, 0.0], "pivot_mm": [0.0, 0.0, 0.0],
+            "min_val": 0.0, "max_val": 360.0, "steps": 9,
+            "coupled_drives": [
+                {"type": "revolute", "parts": ["SMALL_SLIDER"], "axis": [1.0, 0.0, 0.0], "pivot_mm": [0.0, 5.0, 0.0], "ratio": 1.0},
+                {"type": "eccentric_slider", "parts": ["LARGE_SLIDER"], "axis": [1.0, 0.0, 0.0], "pivot_mm": [0.0, 0.0, 0.0],
+                 "eccentric_mm": [0.0, 5.0, 0.0], "slot_dir": [0.0, 1.0, 0.0], "ratio": 1.0},
+            ],
+        }]
+        res_ok = occ_assembly.build_occ_assembly(
+            "S12_PumpCore_Good", instances, check_interference=True, motion_joints=good_joint,
+            out_dir=work / "asm_ok", project_root=ROOT,
+        )
+        self.assertEqual(res_ok["overall_status"], "CLEARANCE_OK", res_ok["interferences"])
+        self.assertTrue(res_ok["motion_sweeps"][0]["all_clear"])
+        self.assertEqual(res_ok["motion_sweeps"][0]["max_clash_count"], 0)
+
+        # 3) Negative control: wrong eccentricity e=7.0 mm MUST clash & emit 3D clash overlay!
+        bad_joint = [{
+            "id": "J1_BAD", "type": "revolute", "parts": ["ROTOR"], "axis": [1.0, 0.0, 0.0], "pivot_mm": [0.0, 0.0, 0.0],
+            "min_val": 0.0, "max_val": 360.0, "steps": 5,
+            "coupled_drives": [
+                {"type": "revolute", "parts": ["SMALL_SLIDER"], "axis": [1.0, 0.0, 0.0], "pivot_mm": [0.0, 5.0, 0.0], "ratio": 1.0},
+                {"type": "eccentric_slider", "parts": ["LARGE_SLIDER"], "axis": [1.0, 0.0, 0.0], "pivot_mm": [0.0, 0.0, 0.0],
+                 "eccentric_mm": [0.0, 7.0, 0.0], "slot_dir": [0.0, 1.0, 0.0], "ratio": 1.0},
+            ],
+        }]
+        res_bad = occ_assembly.build_occ_assembly(
+            "S12_PumpCore_Bad", instances, check_interference=True, motion_joints=bad_joint,
+            out_dir=work / "asm_bad", project_root=ROOT,
+        )
+        self.assertEqual(res_bad["overall_status"], "INTERFERENCE_DETECTED")
+        self.assertFalse(res_bad["motion_sweeps"][0]["all_clear"])
+        self.assertGreaterEqual(res_bad["clash_overlay_count"], 1)
+
+    def test_14_s13_draft_angle_extrude_rib_shell_and_dielock_undercut_audit(self) -> None:
+        """S13 regression: real OpenCASCADE `draft_angle` on `extrude`/`cut`/`rib` + pre-shell corner fillets
+        + uniform-wall `shell` + signed A/B-side ray-occlusion `DFM-BREP-UNDERCUT` detector."""
+        import json
+        import math
+        from validation import dfm_audit
+
+        work = self._work_dir("s13_draft_molding")
+
+        # 1) Valid drafted ABS enclosure: 2.0° outer -> R8 pre-shell corner fillet -> 2.5mm shell
+        #    -> embedded 1.5° drafted boss + 1.0° drafted screw core hole
+        good_instr = {
+            "version": "2.0", "name": "S13_DraftHousing", "unit": "mm", "material": "ABS",
+            "features": [
+                {"id": "OUTER", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 30.0, "draft_angle": 2.0,
+                 "profile": {"type": "rect", "x": -35.0, "y": -25.0, "w": 70.0, "h": 50.0}},
+                {"id": "CFIL", "op": "fillet", "target": "OUTER.vertical_corners", "radius": 8.0},
+                {"id": "SH", "op": "shell", "thickness": 2.5, "open_faces": ["OUTER.bottom"]},
+                {"id": "BOSS", "op": "extrude", "plane": "front", "start_offset": 28.5, "depth": 22.5, "reverse": True,
+                 "draft_angle": 1.5, "profile": {"type": "circle", "cx": 0.0, "cy": 0.0, "r": 4.2}},
+                {"id": "CORE", "op": "cut", "plane": "front", "start_offset": 5.8, "from_plane": True, "reverse": True,
+                 "depth": 20.0, "draft_angle": 1.0, "profile": {"type": "circle", "cx": 0.0, "cy": 0.0, "r": 2.0}},
+            ],
+        }
+        r_good = occ_builder.build_part_occ(good_instr, out_dir=work / "good", project_root=ROOT)
+        self.assertTrue(r_good["ok"] and r_good["bodies"] == 1)
+        self.assertEqual(r_good["warnings"], [])
+
+        d_good = dfm_audit.audit_step_brep_dfm(r_good["step"], process="casting_molding", material="ABS", pull_axis="Z")
+        gm_g = d_good["geometry_metrics"]
+        self.assertEqual(gm_g["zero_draft_face_count"], 0, gm_g)
+        self.assertEqual(gm_g["undercut_face_count"], 0, gm_g)
+        self.assertGreaterEqual(gm_g["min_side_draft_deg"], 0.95)
+        self.assertEqual(d_good["fail_count"], 0)
+
+        # Independent section metrology verifying exact 2.00° wall taper & 2.50mm uniform wall
+        sec = slicer.slice_step_sections(
+            r_good["step"],
+            slices=[{
+                "id": "WALL_X15", "origin": [15.0, 0.0, 0.0],
+                "u_axis": [0.0, 0.0, 1.0], "v_axis": [0.0, 1.0, 0.0], "u_step_mm": 0.5,
+            }],
+            out_dir=work / "sec", render_png=False, project_root=ROOT,
+        )
+        sec_full = json.loads(Path(sec["json_path"]).read_text(encoding="utf-8"))
+        scans = sec_full["slices"][0]["scanlines"]
+        r6 = min(scans, key=lambda r: abs(float(r["u"]) - 6.0))
+        r24 = min(scans, key=lambda r: abs(float(r["u"]) - 24.0))
+        draft_meas = math.degrees(math.atan2(r6["intervals"][-1][1] - r24["intervals"][-1][1], r24["u"] - r6["u"]))
+        wall_meas = (r6["intervals"][-1][1] - r6["intervals"][-1][0]) * math.cos(math.radians(2.0))
+        self.assertAlmostEqual(draft_meas, 2.0, delta=0.05)
+        self.assertAlmostEqual(wall_meas, 2.5, delta=0.03)
+
+        # 2) Negative control: reverse-draft (-10°) top pocket MUST trigger DFM-BREP-UNDERCUT FAIL!
+        bad_instr = {
+            "version": "2.0", "name": "S13_UndercutNeg", "unit": "mm", "material": "ABS",
+            "features": [
+                {"id": "OUTER", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 30.0, "draft_angle": 2.0,
+                 "profile": {"type": "rect", "x": -30.0, "y": -20.0, "w": 60.0, "h": 40.0}},
+                {"id": "BAD_CAV", "op": "cut", "plane": "front", "start_offset": 30.0, "from_plane": True, "depth": 22.0,
+                 "draft_angle": -4.0, "profile": {"type": "rect", "x": -20.0, "y": -10.0, "w": 40.0, "h": 20.0}},
+            ],
+        }
+        r_bad = occ_builder.build_part_occ(bad_instr, out_dir=work / "bad", project_root=ROOT)
+        d_bad = dfm_audit.audit_step_brep_dfm(r_bad["step"], process="casting_molding", material="ABS", pull_axis="Z")
+        self.assertGreaterEqual(d_bad["geometry_metrics"]["undercut_face_count"], 4)
+        self.assertTrue(any(f["code"] == "DFM-BREP-UNDERCUT" and f["severity"] == "FAIL" for f in d_bad["findings"]))
+
+        # 3) Analytical planar drafted `op='rib'` (1.5° taper along +Y pull)
+        rib_instr = {
+            "version": "2.0", "name": "S13_DraftRib", "unit": "mm", "material": "ABS",
+            "features": [
+                {"id": "BASE", "op": "extrude", "plane": "top", "start_offset": 0.0, "depth": 4.0, "draft_angle": 2.0,
+                 "profile": {"type": "rect", "x": -30.0, "y": -20.0, "w": 60.0, "h": 40.0}},
+                {"id": "RIB", "op": "rib", "plane": "front", "start_offset": 0.0, "thickness": 2.4, "draft_angle": 1.5,
+                 "points": [[-20.0, 4.0], [20.0, 4.0], [18.0, 20.0], [-18.0, 20.0]]},
+            ],
+        }
+        r_rib = occ_builder.build_part_occ(rib_instr, out_dir=work / "rib", project_root=ROOT)
+        self.assertTrue(r_rib["ok"] and r_rib["bodies"] == 1)
+        d_rib = dfm_audit.audit_step_brep_dfm(r_rib["step"], process="casting_molding", material="ABS", pull_axis="Y")
+        self.assertEqual(d_rib["geometry_metrics"]["zero_draft_face_count"], 0)
+        self.assertEqual(d_rib["geometry_metrics"]["undercut_face_count"], 0)
+        self.assertAlmostEqual(d_rib["geometry_metrics"]["min_side_draft_deg"], 1.5, delta=0.05)
+
 
 
 if __name__ == "__main__":

@@ -48,3 +48,4 @@ When SolidWorks is unavailable or you need fast cross-platform clash & kinematic
 
 ### Assembly Playbooks (Load On Demand)
 - **Single-Sheet Multi-Part Assemblies, Fastener Grids & Coupled Geared Motion (S8)**: [references/01_single_sheet_multipart_and_coupled_motion.md](references/01_single_sheet_multipart_and_coupled_motion.md)
+- **Eccentric Slider Pumps, Cardan-Circle Kinematics & 360° Dynamic Clash Sweeps (S12)**: [references/02_eccentric_slider_mechanisms_and_dynamic_clash.md](references/02_eccentric_slider_mechanisms_and_dynamic_clash.md)

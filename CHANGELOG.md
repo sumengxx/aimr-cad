@@ -4,6 +4,27 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.2.0] - 2026-12-26 — 偏心双滑块 360° 动态防撞、解析拔模注塑与 3D 射线倒扣审计、11 本实战手册体系
+
+### Added — 2 本高难工程专题实战手册 (`plugin/skills/**/references/`，累计 13 领域 / 11 本手册)
+- **偏心滑块机构与 360° 动态防撞手册（`cad-editable-assembly/references/02_eccentric_slider_mechanisms_and_dynamic_clash.md`，S12）**：三元子泵 / 奥尔德姆联轴器 / 苏格兰轭闭式卡丹圆运动学方程、ISO 实配中差间隙表（`H7/f7`、`H9/f9`、`H7/h7`）、多紧固件螺纹旋合声明与正反偏心防撞双检规范。
+- **拔模注塑/压铸件、均厚抽壳与分型面倒扣审计手册（`cad-gb-standards-and-verify/references/02_drafted_injection_molding_and_parting_audit.md`，S13）**：`draft_angle` 正负号规范、“先倒外角再抽壳”均厚壁策略、顶壁埋入防贴面裂体、`0.6t` 减胶筋柱防缩痕比例、分型面下向止口设计与 A/B 模半区倒扣验收流程。
+
+### Added & Fixed — OpenCASCADE 装配运动、解析拔模与注塑 DFM 内核升级 (`src/core/`, `src/validation/`)
+- **原生偏心滑块耦合运动副（`src/core/occ_assembly.py`）**：
+  - 在 `motion_joints[].coupled_drives` 中新增 `"type": "eccentric_slider"`，提取共享 `_rodrigues_rotate` 与 `_apply_drive_transform`（同步支持运动防撞扫掠与 3D 红色干涉高亮体提取），自动校验 `slot_dir ⊥ axis`；
+  - 经 13 件 / 20 实例三元子泵完整装配验证（9 处螺纹旋合精准归类、9/9 工位 360° 全清零碰撞；反例改偏心距 `e=7.0 mm` 检出 `INTERFERENCE_DETECTED` 并输出 3D 红体高亮）。
+- **OpenCASCADE 解析拔模与壳前圆角屏障（`src/core/occ_builder.py`, `src/core/feature_layering.py`）**：
+  - 补齐 `extrude`、`cut`、`pattern` 与 `rib` 的真实 3D `draft_angle` 几何构建：`circle` 使用精确解析圆锥 `occ.addCone`，`rect`/`polygon` 构建纯解析平面多面体（`N+2` 个真 `Plane` 面，彻底避免 B-spline 导致后续 `addThickSolid` 壳体翻转），`path` 支持相切线弧等距放样，`rib` 构建解析平面锥形筋体；
+  - 增强 `fillet`/`chamfer` 的 `vertical_corners` 选边以支持带拔模倾角的斜棱，并在 `feature_layering.py` 将 `shell` 前置圆角/倒角纳入屏障，保证“先倒外圆角再抽壳”自动保持转角均厚壁。
+- **2-Plate 注塑/压铸 3D 射线死锁倒扣检测（`src/validation/dfm_audit.py`）**：
+  - 在 `audit_step_brep_dfm(..., process="casting_molding")` 中升级带符号 A/B 模半区拔模分析（`a_side_draft_face_count` / `b_side_draft_face_count` / `min_side_draft_deg`），并新增矢量化 Möller–Trumbore 3D 表面三角面片射线遮挡审计，精准拦截反拔模凹槽、侧向悬挑与微米级内腔倒扣台阶（`DFM-BREP-UNDERCUT`, `FAIL`）。
+- **零 COM 全量回归扩充与真实未见图端到端盲测验证**：
+  - 在 `tests/test_workbench_occ_section_slice.py` 新增 `test_13_s12_eccentric_slider_kinematics_and_dynamic_clash` 与 `test_14_s13_draft_angle_extrude_rib_shell_and_dielock_undercut_audit`（共 14 项形态/内核回归）；
+  - 全链路无捷径完成全新未见铸铁泵体工程图盲测（`cad_crop_drawing_region` → `occ_validate_and_autofix` → `occ_build_part` 44 特征单实体零告警 → `occ_slice_section` 3 剖面 `PASS` → `dfm_audit_part` `99/100` → `render_gb_drawing` 一键输出零重叠 GB/T 14689 A3 矢量 PDF + 8 图层 DXF，诚实阻断未确认材料牌号直接投产）。
+
+---
+
 ## [Plugin 1.1.0] - 2026-12-26 — 11 类高阶机械形态专题突破、OpenCASCADE 内核深度加固与 9 本实战手册体系
 
 ### Added — 9 本渐进式机械形态与工程专题实战手册 (`plugin/skills/**/references/`)
