@@ -2826,6 +2826,7 @@ def build_part_occ(
                     plane = str(f.get("plane") or "front").lower()
                     secs = f["sections"]
                     wall = f.get("wall_thickness")
+                    loft_mode = str(f.get("mode") or "add").lower()
                     is_oriented = bool(f.get("oriented")) or any("origin" in s for s in secs)
                     make_ruled = bool(f["ruled"]) if "ruled" in f else (len(secs) == 2)
                     wires = []
@@ -2838,14 +2839,20 @@ def build_part_occ(
                                 o[2] + u * uv[2] + v * vv[2] + w * nv[2],
                             )
                             wires.append(_add_profile_wire(occ, sec["profile"], mapper, 0.0, analytic_circle=False))
+                        thru_kw = (
+                            {"continuity": "C1", "parametrization": "ChordLength"}
+                            if not make_ruled and len(wires) >= 3
+                            else {}
+                        )
                         out = occ.addThruSections(
                             wires,
                             makeSolid=True,
                             makeRuled=make_ruled,
                             maxDegree=3,
+                            **thru_kw,
                         )
                         loft_vols = [(d, t) for d, t in out if d == 3]
-                        if wall is not None and float(wall) > 0.0 and loft_vols:
+                        if loft_mode != "cut" and wall is not None and float(wall) > 0.0 and loft_vols:
                             inner_wires = []
                             all_ok = True
                             for s_i, (sec, (org, u_vec, v_vec, n_vec)) in enumerate(zip(secs, frames)):
@@ -2861,29 +2868,51 @@ def build_part_occ(
                                 )
                                 inner_wires.append(_add_profile_wire(occ, ip, mapper, 0.0, analytic_circle=False))
                             if all_ok and len(inner_wires) >= 2:
-                                in_out = occ.addThruSections(inner_wires, makeSolid=True, makeRuled=make_ruled)
+                                in_out = occ.addThruSections(
+                                    inner_wires, makeSolid=True, makeRuled=make_ruled, maxDegree=3, **thru_kw
+                                )
                                 in_vols = [(d, t) for d, t in in_out if d == 3]
                                 if in_vols:
                                     cut_r, _ = occ.cut(loft_vols, in_vols, removeObject=True, removeTool=True)
                                     loft_vols = [(d, t) for d, t in cut_r if d == 3]
-                        _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
-                        st_l = compiler._static_loft_state(f)
-                        if st_l is not None:
-                            states[fid] = st_l
-                        built_ops.append(f"{fid}:loft3d({len(secs)}s)")
+                        if loft_mode == "cut":
+                            if not solids:
+                                raise RuntimeError(f"{fid}: 放样切除前不存在基础实体")
+                            if not loft_vols:
+                                raise RuntimeError(f"{fid}: OpenCASCADE loft(cut) 未生成有效切除工具体")
+                            occ.synchronize()
+                            vol_before = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
+                            _cut_from_solids(loft_vols)
+                            occ.synchronize()
+                            vol_after = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
+                            if vol_before - vol_after <= 1e-4:
+                                warnings.append(f"{fid}: OpenCASCADE loft(cut) 未切除任何材料（请检查放样截面是否穿过实体）")
+                            built_ops.append(f"{fid}:loft3d_cut({len(secs)}s)")
+                        else:
+                            _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
+                            st_l = compiler._static_loft_state(f)
+                            if st_l is not None:
+                                states[fid] = st_l
+                            built_ops.append(f"{fid}:loft3d({len(secs)}s)")
                     else:
                         for sec in secs:
                             off = float(sec["offset"])
                             mapper = lambda u, v, w=0.0, pl=plane, o=off: _plane_uv_to_world(pl, u, v, o + w)
                             wires.append(_add_profile_wire(occ, sec["profile"], mapper, 0.0, analytic_circle=False))
+                        thru_kw = (
+                            {"continuity": "C1", "parametrization": "ChordLength"}
+                            if not make_ruled and len(wires) >= 3
+                            else {}
+                        )
                         out = occ.addThruSections(
                             wires,
                             makeSolid=True,
                             makeRuled=make_ruled,
                             maxDegree=3,
+                            **thru_kw,
                         )
                         loft_vols = [(d, t) for d, t in out if d == 3]
-                        if wall is not None and float(wall) > 0.0 and loft_vols:
+                        if loft_mode != "cut" and wall is not None and float(wall) > 0.0 and loft_vols:
                             inner_wires = []
                             offs = [float(s["offset"]) for s in secs]
                             dir_sgn = 1.0 if offs[-1] > offs[0] else -1.0
@@ -2901,16 +2930,32 @@ def build_part_occ(
                                 mapper = lambda u, v, w=0.0, pl=plane, o=off: _plane_uv_to_world(pl, u, v, o + w)
                                 inner_wires.append(_add_profile_wire(occ, ip, mapper, 0.0, analytic_circle=False))
                             if all_ok and len(inner_wires) >= 2:
-                                in_out = occ.addThruSections(inner_wires, makeSolid=True, makeRuled=make_ruled)
+                                in_out = occ.addThruSections(
+                                    inner_wires, makeSolid=True, makeRuled=make_ruled, maxDegree=3, **thru_kw
+                                )
                                 in_vols = [(d, t) for d, t in in_out if d == 3]
                                 if in_vols:
                                     cut_r, _ = occ.cut(loft_vols, in_vols, removeObject=True, removeTool=True)
                                     loft_vols = [(d, t) for d, t in cut_r if d == 3]
-                        _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
-                        states[fid] = refmod.datum_feature_state(
-                            secs[0]["profile"], plane, float(secs[0]["offset"]), float(secs[-1]["offset"]) - float(secs[0]["offset"])
-                        )
-                        built_ops.append(f"{fid}:loft({len(secs)}s)")
+                        if loft_mode == "cut":
+                            if not solids:
+                                raise RuntimeError(f"{fid}: 放样切除前不存在基础实体")
+                            if not loft_vols:
+                                raise RuntimeError(f"{fid}: OpenCASCADE loft(cut) 未生成有效切除工具体")
+                            occ.synchronize()
+                            vol_before = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
+                            _cut_from_solids(loft_vols)
+                            occ.synchronize()
+                            vol_after = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
+                            if vol_before - vol_after <= 1e-4:
+                                warnings.append(f"{fid}: OpenCASCADE loft(cut) 未切除任何材料（请检查放样截面是否穿过实体）")
+                            built_ops.append(f"{fid}:loft_cut({len(secs)}s)")
+                        else:
+                            _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
+                            states[fid] = refmod.datum_feature_state(
+                                secs[0]["profile"], plane, float(secs[0]["offset"]), float(secs[-1]["offset"]) - float(secs[0]["offset"])
+                            )
+                            built_ops.append(f"{fid}:loft({len(secs)}s)")
 
                 elif op == "sweep":
                     plane = str(f.get("plane") or "front").lower()

@@ -504,9 +504,10 @@ def _analyze_voxel_connectivity(
     sup_comps = {visited[p] for p in support_voxels if visited[p] > 0}
     load_comps = {visited[p] for p in load_voxels if visited[p] > 0}
     shared = sup_comps & load_comps
-    connected = bool(shared)
+    # One face-connected body must span the interfaces, even for multiple load cases.
+    connected = len(shared) == 1
 
-    keep_comps = shared if connected else {1 + int(np.argmax([len(c) for c in components]))}
+    keep_comps = shared or {1 + int(np.argmax([len(c) for c in components]))}
     cleaned = np.zeros_like(solid_mask_3d, dtype=bool)
     kept_voxels = 0
     for cid in keep_comps:
@@ -782,14 +783,14 @@ def solve_topology_optimization_3d(
 
     # Uniform-density baseline compliance (SIMP penalized at uniform density)
     E_unif = E_min + (rho ** pen) * (E0 - E_min)
-    U_unif, _ = _solve_hex8_fea(edof_mat, Ke0, E_unif, n_dofs, free_dofs, load_vectors)
+    U_unif, eq_res_uniform = _solve_hex8_fea(edof_mat, Ke0, E_unif, n_dofs, free_dofs, load_vectors)
     compliance_uniform = float(sum(float(fv @ uv) for fv, uv in zip(load_vectors, U_unif)))
 
     # 3. 3D SIMP + Sensitivity Filtering + OC Iteration Loop
     compliance_history: list[float] = []
     vfrac_history: list[float] = []
     max_change = 1.0
-    max_eq_res = eq_res_solid
+    max_eq_res = max(eq_res_solid, eq_res_uniform)
     converged = False
     iters_done = 0
 
@@ -845,7 +846,11 @@ def solve_topology_optimization_3d(
             converged = True
             break
 
-    compliance_opt = compliance_history[-1]
+    # OC updates rho after each solve. Report compliance for the returned field.
+    E_final = E_min + (rho ** pen) * (E0 - E_min)
+    U_final, eq_final = _solve_hex8_fea(edof_mat, Ke0, E_final, n_dofs, free_dofs, load_vectors)
+    max_eq_res = max(max_eq_res, eq_final)
+    compliance_opt = float(sum(fv @ uv for fv, uv in zip(load_vectors, U_final)))
 
     # 4. Binary 0/1 Structural Thresholding + Connectivity & Floating-Island Pruning
     rho_3d = np.zeros((nx, ny, nz), dtype=np.float64)
@@ -864,7 +869,20 @@ def solve_topology_optimization_3d(
 
     raw_solid_3d = (rho_3d >= rho_thresh) & design_mask
     raw_solid_3d[passive_mask_3d] = True
-    # Ensure direct support/load contact voxels with significant density stay attached
+    # A distributed patch can span low-density cells. Retain the densest
+    # incident cell of each otherwise unsupported force node before pruning.
+    # Binary remapping below still rejects any load lost to disconnected islands.
+    retained = raw_solid_3d[design_mask]
+    covered = np.zeros(n_nodes, dtype=bool)
+    covered[elem_nodes[retained]] = True
+    for node in np.flatnonzero(load_node_mask & ~covered):
+        if covered[node]:
+            continue
+        incident = np.flatnonzero(np.any(elem_nodes == node, axis=1))
+        chosen = incident[np.argmax(rho[incident])]
+        retained[chosen] = True
+        covered[elem_nodes[chosen]] = True
+    raw_solid_3d[design_mask] = retained
     solid_3d, load_support_connected, comp_count, pruned_islands = _analyze_voxel_connectivity(
         raw_solid_3d, support_voxels, load_voxels
     )
@@ -875,7 +893,10 @@ def solve_topology_optimization_3d(
     binary_eq_residual: float | None = None
     stiffness_efficiency_gain: float | None = None
 
-    if load_support_connected and int(np.count_nonzero(solid_3d)) >= 2:
+    # Island pruning must never silently delete protected material or part of a load.
+    if np.any(passive_mask_3d & ~solid_3d) or np.count_nonzero(solid_3d) < 2:
+        load_support_connected = False
+    if load_support_connected:
         bin_ijk = np.argwhere(solid_3d)
         n_bin = bin_ijk.shape[0]
         bnode_used = np.zeros((nx + 1, ny + 1, nz + 1), dtype=bool)
@@ -917,7 +938,10 @@ def solve_topology_optimization_3d(
                     bf[3 * new_n : 3 * new_n + 3] += fv[3 * old_n : 3 * old_n + 3]
             bin_loads.append(bf)
 
-        if bin_free.size > 0 and any(np.linalg.norm(bf[bin_free]) > 0.0 for bf in bin_loads):
+        lost_load = any(np.any(fv.reshape(-1, 3)[old_to_new < 0]) for fv in load_vectors)
+        if lost_load or not bin_free.size or not any(np.linalg.norm(bf[bin_free]) > 0.0 for bf in bin_loads):
+            load_support_connected = False
+        else:
             try:
                 U_bin, bin_res = _solve_hex8_fea(
                     bin_edof, Ke0, np.full(n_bin, E0, dtype=np.float64), bn_dofs, bin_free, bin_loads
@@ -966,6 +990,7 @@ def solve_topology_optimization_3d(
         "active_nodes": n_nodes,
         "active_dofs": n_dofs,
         "retained_voxels": retained_count,
+        "passive_voxels_requested": int(np.count_nonzero(passive_mask_3d)),
         "passive_voxels": int(np.count_nonzero(passive_mask_3d & solid_3d)),
         "pruned_island_voxels": pruned_islands,
         "volume_fraction_target": round(vfrac, 4),
@@ -991,8 +1016,8 @@ def solve_topology_optimization_3d(
         "stiffness_efficiency_gain": round(stiffness_efficiency_gain, 4) if stiffness_efficiency_gain is not None else None,
         "load_support_connected": load_support_connected,
         "connected_components_before_prune": comp_count,
-        "equilibrium_residual": float(f"{max_eq_res:.3e}"),
-        "binary_equilibrium_residual": float(f"{binary_eq_residual:.3e}") if binary_eq_residual is not None else None,
+        "equilibrium_residual": max_eq_res,
+        "binary_equilibrium_residual": binary_eq_residual,
         "compliance_history": compliance_history,
         "volume_fraction_history": vfrac_history,
         "solve_seconds": elapsed_s,
@@ -1231,6 +1256,7 @@ def run_topology_optimization_3d(
     passive_boxes: list[list[float]] | None = None,
     void_boxes: list[list[float]] | None = None,
     export_step: bool = True,
+    include_voxel_fields: bool = False,
     out_dir: str | Path | None = None,
     project_root: Path | None = None,
 ) -> dict[str, Any]:
@@ -1260,8 +1286,13 @@ def run_topology_optimization_3d(
 
     solid_3d = res.pop("_solid_mask_3d")
     passive_3d = res.pop("_passive_mask_3d")
-    _design_3d = res.pop("_design_mask_3d")
-    _rho_3d = res.pop("_rho_3d")
+    design_3d = res.pop("_design_mask_3d")
+    rho_3d = res.pop("_rho_3d")
+    if include_voxel_fields:
+        res["voxel_fields"] = {
+            "design": design_3d.tolist(), "density": rho_3d.tolist(),
+            "solid": solid_3d.tolist(), "passive": passive_3d.tolist(),
+        }
 
     root = Path(project_root or PROJECT_ROOT).resolve()
     out_root = app_paths.get_output_root(root)

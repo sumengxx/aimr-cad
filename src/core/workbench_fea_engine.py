@@ -321,7 +321,9 @@ def _solve_modal_from_lu(
     dof_axes = free_dofs % 3
     modes_out: list[dict[str, Any]] = []
     for idx in range(len(eigvals)):
-        lam = max(float(eigvals[idx]), 0.0)
+        lam = float(eigvals[idx])
+        if not math.isfinite(lam) or lam <= 0.0:
+            raise RuntimeError("Non-positive modal eigenvalue: check constraints and disconnected bodies")
         freq_hz = math.sqrt(lam) / (2.0 * math.pi)
         phi = eigvecs[:, idx]
         # Kinetic energy directional breakdown: phi_a^T (M phi)_a for a in {X, Y, Z}
@@ -336,6 +338,8 @@ def _solve_modal_from_lu(
         modes_out.append({
             "mode": idx + 1,
             "freq_hz": round(freq_hz, 2),
+            "frequency_hz_exact": freq_hz,
+            "eigen_residual": float(np.linalg.norm(K_ff @ phi - lam * m_phi) / np.linalg.norm(lam * m_phi)),
             "dominant_axis": axis_labels[dom_idx],
             "energy_share_pct": {"X": shares[0], "Y": shares[1], "Z": shares[2]},
         })
@@ -503,6 +507,7 @@ def solve_tet10_elasticity(
         M_ff = M_full[free_dofs, :][:, free_dofs].tocsc()
         modal_info = _solve_modal_from_lu(K_ff, lu, M_ff, free_dofs, int(n_modes))
         modal_info["total_mass_kg"] = round(modal_mass_kg, 4)
+        modal_info["consistent_mass_kg"] = modal_mass_kg
         del M_full, M_ff
     del lu
 
@@ -523,6 +528,8 @@ def solve_tet10_elasticity(
         m_norm = float(np.linalg.norm(m_app))
         eq_err = float(np.linalg.norm(m_app + m_rea) / max(m_norm, 1.0))
 
+    # Resultant balance alone can hide cancelling errors at individual free nodes.
+    free_residual = float(np.linalg.norm(R_full[free_dofs]) / max(np.linalg.norm(F_f), 1e-12))
     # Recover exact Gauss-point Von Mises stress & nodal averaged Von Mises stress
     elem_vm_max = np.zeros(n_elems, dtype=np.float64)
     elem_vm_avg = np.zeros(n_elems, dtype=np.float64)
@@ -615,6 +622,7 @@ def solve_tet10_elasticity(
         "dofs": n_dofs,
         "fixed_node_count": int(len(fixed_nodes_u)),
         "meshed_volume_mm3": round(total_vol, 2),
+        "integrated_volume_mm3": total_vol,
         "negative_jacobians": neg_jac_count,
         "max_displacement_mm": round(max_disp_mm, 5),
         "raw_peak_vm_mpa": round(raw_peak_vm, 3),
@@ -622,7 +630,13 @@ def solve_tet10_elasticity(
         "vol_p995_vm_mpa": round(vol_p995_vm, 3),
         "vol_p99_vm_mpa": round(vol_p99_vm, 3),
         "engineering_vm_mpa": round(eng_vm, 3),
-        "equilibrium_rel_err": float(f"{eq_err:.3e}"),
+        "equilibrium_rel_err": max(eq_err, free_residual),
+        "free_dof_residual": free_residual,
+        "resultant_residual": eq_err,
+        "compliance_nmm": float(force_vec @ u),
+        "max_displacement_exact_mm": max_disp_mm,
+        "engineering_vm_exact_mpa": eng_vm,
+        "nodal_peak_vm_mpa": float(np.max(node_vm)),
         "applied_force_sum_n": [round(float(x), 3) for x in f_sum],
         "reaction_force_sum_n": [round(float(x), 3) for x in r_sum],
         "solve_s": round(time.perf_counter() - t0, 3),
@@ -670,6 +684,7 @@ def mesh_geometry_in_memory(
     h_min_mm: float | None = None,
     extract_surface_tris: bool = False,
     stl_refine_steps: int = 0,
+    curvature_pts: int = 12,
 ) -> dict[str, Any]:
     """Generate a 2nd-order C3D10 tetrahedral volume mesh strictly in RAM via Gmsh."""
     import gmsh  # type: ignore
@@ -726,12 +741,20 @@ def mesh_geometry_in_memory(
             gmsh.option.setNumber("Mesh.CharacteristicLengthMin", h_min)
             gmsh.option.setNumber("Mesh.CharacteristicLengthMax", float(h_max_mm))
             if source_kind == "step_brep":
-                gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 12)
+                gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", max(0, int(curvature_pts)))
             else:
                 gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay (fast, robust)
             gmsh.option.setNumber("Mesh.Optimize", 1)
-            gmsh.model.mesh.generate(3)
+            try:
+                gmsh.model.mesh.generate(3)
+            except Exception:
+                # Complex multi-port castings with small steps can hit coarse-surface PLC intersections;
+                # clear and retry once with HXT (Algorithm3D=10) + finer local h_min before giving up.
+                gmsh.model.mesh.clear()
+                gmsh.option.setNumber("Mesh.CharacteristicLengthMin", min(h_min, max(float(h_max_mm) * 0.12, 0.5)))
+                gmsh.option.setNumber("Mesh.Algorithm3D", 10)  # HXT parallel Delaunay
+                gmsh.model.mesh.generate(3)
 
             ntags, ncoords, _ = gmsh.model.mesh.getNodes()
             if len(ntags) == 0:
@@ -1497,6 +1520,8 @@ def run_independent_3d_fea(
             "interior_peak_vm_mpa": sol["interior_peak_vm_mpa"],
             "vol_p995_vm_mpa": sol["vol_p995_vm_mpa"],
             "equilibrium_rel_err": sol["equilibrium_rel_err"],
+            "free_dof_residual": sol["free_dof_residual"],
+            "resultant_residual": sol["resultant_residual"],
             "solve_s": sol["solve_s"],
         }
         return lvl_row, mesh, {**sol, "_bc_summary": bcs["bc_summary"]}
@@ -1578,9 +1603,7 @@ def run_independent_3d_fea(
         req_freqs.append(exc_hz * 1.4)
     min_req_freq = round(max(req_freqs), 2) if req_freqs else None
     resonance_ratio = round(float(f1_hz) / exc_hz, 2) if (f1_hz is not None and exc_hz and exc_hz > 0) else None
-    modal_ok = True
-    if min_req_freq is not None and f1_hz is not None:
-        modal_ok = float(f1_hz) >= min_req_freq
+    modal_ok = min_req_freq is None or (f1_hz is not None and float(f1_hz) >= min_req_freq)
     modal_summary = {
         "modes": modal_raw.get("modes") or [],
         "first_natural_freq_hz": f1_hz,
@@ -1590,6 +1613,7 @@ def run_independent_3d_fea(
         "modal_passed": modal_ok,
         "modal_solve_s": modal_raw.get("modal_solve_s"),
         "total_mass_kg": modal_raw.get("total_mass_kg"),
+        "consistent_mass_kg": modal_raw.get("consistent_mass_kg"),
     }
 
     # Render crisp 2x2 3D Von Mises Stress Contour Sheet (< 180 KB)
@@ -1629,6 +1653,10 @@ def run_independent_3d_fea(
         diagnostics.append(f"3D 有限元最大位移 {curr['max_displacement_mm']:.4f} mm > 限值 {float(max_defl_lim):g} mm")
     if not modal_ok and f1_hz is not None and min_req_freq is not None:
         diagnostics.append(f"一阶固有频率 f1={f1_hz:.1f} Hz < 避振/频率下限 {min_req_freq:.1f} Hz（存在共振风险）")
+    if not modal_ok and f1_hz is None:
+        diagnostics.append("缺少一阶固有频率，无法验证频率下限")
+    if sf_fea < min_sf:
+        diagnostics.append(f"工程应力 {eng_vm:.3f} MPa，屈服安全系数 {sf_fea:.3f} < {min_sf:g}")
     if raw_sf < min_sf and sf_fea >= min_sf:
         diagnostics.append(
             f"提示：无圆角尖角/约束边界局部峰值应力 {curr['raw_peak_vm_mpa']:.1f} MPa（局部 SF={raw_sf:.2f}），建议制造时按 GB/T 6403.4 加过渡圆角。"
@@ -1672,6 +1700,7 @@ def run_independent_3d_fea(
         "safety_factor": round(min(sf_fea, 999.0), 3),
         "raw_peak_safety_factor": round(min(raw_sf, 999.0), 3),
         "min_required_sf": min_sf,
+        "safety_factor_passed": sf_fea >= min_sf,
         "modal_analysis": modal_summary,
         "first_natural_freq_hz": f1_hz,
         "modal_passed": modal_ok,

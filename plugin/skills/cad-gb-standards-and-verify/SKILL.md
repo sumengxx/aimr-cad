@@ -41,3 +41,4 @@ Query these built-in MCP resources before choosing materials, fits, fasteners, o
 ## 6. Manufacturing & Process Playbooks (Load On Demand)
 - **Multi-Bend Sheet Metal, Bent-Leg Cutouts, `2.5t+R` DFM & 1:1 Laser-Cut Flat DXF (S9)**: [references/01_sheet_metal_multibend_and_flat_dxf.md](references/01_sheet_metal_multibend_and_flat_dxf.md)
 - **Drafted Injection-Molded / Die-Cast Housings, Uniform-Wall Shelling & Parting-Plane Undercut Audits (S13)**: [references/02_drafted_injection_molding_and_parting_audit.md](references/02_drafted_injection_molding_and_parting_audit.md)
+- **C3D10 Static and Modal FEA, 3D SIMP and CNC Lightweighting (S15)**: [references/03_fea_c3d10_and_simp_topology_closed_loop.md](references/03_fea_c3d10_and_simp_topology_closed_loop.md)

@@ -1,0 +1,186 @@
+"""Zero-COM STEP controls for intersecting passages, spotfaces and A3 schedules."""
+
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+import gmsh
+import pymupdf as fitz
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from core import occ_acceptance
+from drawing import production_drawing
+
+
+class CastingRegression(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+
+    def build(self, make_shape):
+        step = self.folder / "sample.step"
+        gmsh.initialize(interruptible=False)
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("casting")
+            occ = gmsh.model.occ
+            stock, cutters = make_shape(occ)
+            occ.cut([(3, stock)], [(3, tag) for tag in cutters])
+            occ.synchronize()
+            gmsh.write(str(step))
+        finally:
+            gmsh.finalize()
+        return step
+
+    def test_flush_spotface_and_breakout_controls(self):
+        for depth, offset, should_pass in [(2, 0, True), (3, 0, True), (4, 0, False), (2, 0.2, False)]:
+            with self.subTest(depth=depth, offset=offset):
+                def shape(occ):
+                    stock = occ.addBox(-10, -10, 0, 20, 20, 12)
+                    ear = occ.addCylinder(10, 0, 0, 0, 0, 12, 10)
+                    stock = occ.fuse([(3, stock)], [(3, ear)])[0][0][1]
+                    return stock, [
+                        occ.addCylinder(10 + offset, 0, 0, 0, 0, 12, 4),
+                        occ.addCylinder(10 + offset, 0, 12-depth, 0, 0, depth, 10),
+                    ]
+                result = occ_acceptance.evaluate_step_acceptance(self.build(shape), min_wall_mm=1)
+                self.assertEqual(result["passed"], should_pass, result["failures"])
+                if should_pass:
+                    self.assertEqual(result["measurement"]["wall_summary"]["min_hole_to_edge_mm"], 6)
+                else:
+                    self.assertIn("THIN_EDGE_WALL", {f["code"] for f in result["failures"]})
+
+    def test_parallel_holes_and_separated_depths(self):
+        for spacing, split, expected in [(9, False, False), (10.5, False, False), (9, True, True)]:
+            with self.subTest(spacing=spacing, split=split):
+                def shape(occ):
+                    height = 8 if split else 16
+                    return occ.addBox(-20, -20, 0, 40, 40, 16), [
+                        occ.addCylinder(0, 0, 0, 0, 0, height, 5),
+                        occ.addCylinder(spacing, 0, 16-height, 0, 0, height, 5),
+                    ]
+                result = occ_acceptance.evaluate_step_acceptance(self.build(shape), min_wall_mm=1)
+                self.assertEqual(result["passed"], expected)
+                if not expected:
+                    self.assertIn("THIN_HOLE_LIGAMENT", {f["code"] for f in result["failures"]})
+
+    def test_deep_hole_breaks_through_curved_stock(self):
+        for offset in (5.1, 9):
+            with self.subTest(offset=offset):
+                step = self.build(lambda occ: (
+                    occ.addCylinder(0, 0, 0, 0, 0, 12, 10),
+                    [occ.addCylinder(offset, 0, 0, 0, 0, 12, 5)],
+                ))
+                result = occ_acceptance.evaluate_step_acceptance(step)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn("THIN_EDGE_WALL", {f["code"] for f in result["failures"]})
+
+    def test_mixed_axes_and_entry_sides(self):
+        step = self.build(lambda occ: (
+            occ.addBox(0, 0, 0, 80, 50, 30),
+            [occ.addCylinder(15, 15, 0, 0, 0, 8, 3),
+             occ.addCylinder(65, 15, 22, 0, 0, 8, 3),
+             occ.addCylinder(40, 0, 15, 0, 50, 0, 3)],
+        ))
+        groups = [
+            dict(axis="Z", entry_side="max", count=1, diameter_mm=6, depth_mm=8, positions=[[65, 15]]),
+            dict(axis="z", entry_side="min", count=1, diameter_mm=6, depth_mm=8, positions=[[15, 15]]),
+            dict(axis="Y", entry_side="through", count=1, diameter_mm=6, through=True),
+        ]
+        req = {"bbox_mm": [80, 50, 30], "hole_groups": groups}
+        result = occ_acceptance.evaluate_step_acceptance(step, requirements=req)
+        self.assertEqual(result["status"], "PASS", result["failures"])
+        self.assertEqual(len([c for c in result["checks"] if c["id"].startswith("hole_group_")]), 3)
+        for text in ("总宽80，总高50，总长30", "总长（X）80，总宽(Y)50，总高(Z)30"):
+            result = occ_acceptance.evaluate_step_acceptance(step, requirements_text=text)
+            self.assertEqual(result["status"], "PASS", result["review_items"])
+        result = occ_acceptance.evaluate_step_acceptance(step, requirements_text="总高51")
+        self.assertIn("DIMS_MISMATCH", {f["code"] for f in result["failures"]})
+        groups[0]["entry_side"] = "min"
+        self.assertEqual(occ_acceptance.evaluate_step_acceptance(step, requirements=req)["status"], "FAIL")
+
+    def test_open_channel_meets_recess_at_both_levels(self):
+        def shape(occ):
+            return occ.addBox(-30, -30, 0, 60, 60, 30), [
+                occ.addCylinder(0, 0, 20, 0, 0, 10, 20),
+                occ.addCylinder(0, 0, 12, 0, 0, 8, 15),
+                occ.addCylinder(13, 0, 0, 0, 0, 20, 4),
+            ]
+        result = occ_acceptance.evaluate_step_acceptance(self.build(shape), min_wall_mm=1)
+        self.assertTrue(result["passed"], result["failures"])
+        self.assertEqual(len(result["measurement"]["channel_junctions"]), 1)
+
+    def test_mirrored_pockets_and_overflow(self):
+        def shape(occ):
+            stock = occ.addBox(-80, -45, 0, 160, 90, 25)
+            cuts = [occ.addBox(x, y, 20, 10, 8, 5) for x in (-35, 25) for y in (-24, 16)]
+            cuts.extend(occ.addCylinder(-70 + 10*i, 0, 0, 0, 0, 25, 1 + i*.1) for i in range(15))
+            return stock, cuts
+        drawing = production_drawing.render_production_drawing_pdf(
+            part_name="Mirror", drawing_no="Mirror", step_path=self.build(shape),
+            out_dir=self.folder / "drawing", project_root=self.folder, render_png_preview=True,
+        )
+        audit = drawing["drawing_completeness"]
+        self.assertEqual(audit["total_pockets"], 4)
+        self.assertEqual(audit["annotated_pockets"], 4)
+        self.assertEqual(audit["truncated_feature_count"], 0)
+        self.assertGreaterEqual(audit["coverage_pct"], 90)
+        self.assertEqual(drawing["layout"]["overlap_count"], 0)
+        with fitz.open(drawing["pdf_path"]) as pdf:
+            self.assertGreater(len(pdf), 1)
+            self.assertEqual(len(pdf), len(drawing["png_pages"]))
+            self.assertIn("4×对称", "".join(page.get_text() for page in pdf))
+
+    def test_through_recess_wall_does_not_crash_drawing(self):
+        """A through bore bounding an internal pocket floor has depth_mm=None; drawing must not crash."""
+        def shape(occ):
+            stock = occ.addBox(-30, -30, 0, 60, 60, 40)
+            # Through vertical chamber Ø30 + stepped horizontal floor recess -> recess_wall with is_through=True
+            c1 = occ.addCylinder(0, 0, 0, 0, 0, 40, 15)
+            c2 = occ.addBox(-20, -10, 16, 40, 20, 8)
+            return stock, [c1, c2]
+        drawing = production_drawing.render_production_drawing_pdf(
+            part_name="ThroughRecess", drawing_no="TR01", step_path=self.build(shape),
+            out_dir=self.folder / "tr_drawing", project_root=self.folder, render_png_preview=False,
+        )
+        self.assertTrue(Path(drawing["pdf_path"]).is_file())
+        self.assertEqual(drawing["layout"]["overlap_count"], 0)
+        self.assertEqual(drawing["drawing_completeness"]["truncated_feature_count"], 0)
+
+    @unittest.skipUnless((ROOT / "output/blind_test_pump_body/build/PumpBody_BlindTest.step").is_file(),
+                         "Local blind STEP unavailable")
+    def test_blind_casting(self):
+        step = ROOT / "output/blind_test_pump_body/build/PumpBody_BlindTest.step"
+        result = occ_acceptance.evaluate_step_acceptance(step, requirements={"bbox_mm": [130, 77.5, 58]})
+        self.assertEqual(result["status"], "PASS", result["failures"])
+        measurement = result["measurement"]
+        self.assertEqual(len(measurement["channel_junctions"]), 2)
+        self.assertEqual(sum(bool(h.get("flush_spotface")) for h in measurement["holes"]), 4)
+        drawing = production_drawing.render_production_drawing_pdf(
+            part_name=step.stem, drawing_no="PB", step_path=step,
+            out_dir=self.folder / "drawing", project_root=self.folder,
+        )
+        audit = drawing["drawing_completeness"]
+        self.assertTrue(audit["complete"], audit)
+        self.assertEqual(audit["annotated_holes"], 19)
+        self.assertEqual(audit["annotated_pockets"], 2)
+        self.assertEqual(audit["annotated_steps"], audit["total_steps"])
+        self.assertEqual(audit["truncated_feature_count"], 0)
+        self.assertEqual(drawing["layout"]["overlap_count"], 0)
+        with fitz.open(drawing["pdf_path"]) as pdf:
+            self.assertIn("月牙槽", "".join(page.get_text() for page in pdf))
+            for page in pdf:
+                spans = [s for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])
+                         for s in line["spans"] if s["text"].strip()]
+                for i, span in enumerate(spans):
+                    for other in spans[:i]:
+                        overlap = fitz.Rect(span["bbox"]) & fitz.Rect(other["bbox"])
+                        self.assertFalse(overlap.width > .5 and overlap.height > .5,
+                                         (span["text"], other["text"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

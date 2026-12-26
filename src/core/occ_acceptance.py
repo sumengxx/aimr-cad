@@ -425,7 +425,8 @@ def evaluate_step_acceptance(
                     "message": f"要求通孔 {best_h['center_2d_mm']} 实测未贯通（轴向范围 {best_h['span_mm']}，残余未切厚度 {best_h['floor_thickness_mm']} mm）。",
                     "repair_hint": hint_thru,
                 })
-        elif eh.get("through") is False or eh.get("depth_mm") is not None:
+        elif (eh.get("through") is False or eh.get("depth_mm") is not None
+              or eh.get("entry_side") in ("min", "max")):
             if best_h.get("is_through") or best_h.get("floor_thickness_mm", 0.0) <= 0.01:
                 failures.append({
                     "code": "BLIND_HOLE_PIERCED",
@@ -595,6 +596,18 @@ def evaluate_step_acceptance(
         hax = str(eh.get("axis") or req.get("expected_hole_axis") or "z").lower()
         target_d = float(eh["diameter_mm"]) if eh.get("diameter_mm") is not None else None
         gkind = str(eh.get("group_kind") or "").strip().lower()
+        side = str(eh.get("entry_side") or "").lower()
+        candidates = [
+            (i, h) for i, h in enumerate(meas["holes"])
+            if i not in used_holes and h["axis"] == hax
+            and (target_d is None or abs(h["diameter_mm"] - target_d) <= diameter_tol_mm)
+        ]
+        if side:
+            sided = [(i, h) for i, h in candidates if h.get("entry_side") == side]
+            # Keep a sole opposite-face array for the specific direction error.
+            # Never borrow holes from another face to complete a partial group.
+            if sided or side not in ("min", "max") or eh.get("through") is True:
+                candidates = sided
 
         # Handle PCD group check (e.g., 4 holes on R=53 mm)
         if "pcd_radius_mm" in eh:
@@ -612,11 +625,8 @@ def evaluate_step_acceptance(
             else:
                 pcd_cx, pcd_cy = 0.0, 0.0
             matched_pcd = [
-                (i, h) for i, h in enumerate(meas["holes"])
-                if i not in used_holes
-                and h["axis"] == hax
-                and (target_d is None or abs(h["diameter_mm"] - target_d) <= diameter_tol_mm)
-                and abs(math.hypot(h["center_2d_mm"][0] - pcd_cx, h["center_2d_mm"][1] - pcd_cy) - r_pcd) <= coord_tol_mm
+                (i, h) for i, h in candidates
+                if abs(math.hypot(h["center_2d_mm"][0] - pcd_cx, h["center_2d_mm"][1] - pcd_cy) - r_pcd) <= coord_tol_mm
             ]
             d_label = f" Ø{target_d:g} mm" if target_d is not None else ""
             if len(matched_pcd) != cnt:
@@ -660,12 +670,7 @@ def evaluate_step_acceptance(
             ny = int(eh["ny"]) if eh.get("ny") else None
             px = float(eh["pitch_x_mm"]) if eh.get("pitch_x_mm") is not None else None
             py = float(eh["pitch_y_mm"]) if eh.get("pitch_y_mm") is not None else None
-            matched_grp = [
-                (i, h) for i, h in enumerate(meas["holes"])
-                if i not in used_holes
-                and h["axis"] == hax
-                and (target_d is None or abs(h["diameter_mm"] - target_d) <= diameter_tol_mm)
-            ]
+            matched_grp = candidates
             d_label = f" Ø{target_d:g} mm" if target_d is not None else ""
             if len(matched_grp) != cnt:
                 failures.append({
@@ -826,12 +831,7 @@ def evaluate_step_acceptance(
             pitch = float(eh.get("pitch_mm") or 0.0)
             arr_ax = str(eh.get("array_axis") or "").lower() or None
             dir_sign = -1 if int(eh.get("direction") or 1) < 0 else 1
-            matched_lin = [
-                (i, h) for i, h in enumerate(meas["holes"])
-                if i not in used_holes
-                and h["axis"] == hax
-                and (target_d is None or abs(h["diameter_mm"] - target_d) <= diameter_tol_mm)
-            ]
+            matched_lin = candidates
             d_label = f" Ø{target_d:g} mm" if target_d is not None else ""
             if len(matched_lin) != cnt:
                 failures.append({
@@ -966,12 +966,7 @@ def evaluate_step_acceptance(
         # Handle R8.1 + R9.1 Counted Ordinary Hole Group (N >= 2 holes, optional centerline/symmetry/coords)
         if gkind == "hole_group" or (int(eh.get("count") or 0) >= 2 and eh.get("center_2d_mm") is None):
             cnt = int(eh.get("count") or 0)
-            matched_grp = [
-                (i, h) for i, h in enumerate(meas["holes"])
-                if i not in used_holes
-                and h["axis"] == hax
-                and (target_d is None or abs(h["diameter_mm"] - target_d) <= diameter_tol_mm)
-            ]
+            matched_grp = candidates
             d_label = f" Ø{target_d:g} mm" if target_d is not None else ""
             if len(matched_grp) != cnt:
                 failures.append({
@@ -1033,7 +1028,7 @@ def evaluate_step_acceptance(
                 check_hole_depth(eh, hole, hax)
                 check_counterbore(eh, i, hole, hax, used_holes)
             if len(failures) == prior_failures:
-                checks.append({"id": f"hole_group_{hidx}", "ok": True, "detail": f"孔组 {cnt}×{d_label.strip() or '孔'} 数量、对称与深度全部符合"})
+                checks.append({"id": f"hole_group_{hidx}", "ok": True, "detail": f"孔组 {hax.upper()}轴/{side or '任意面'} {cnt}×{d_label.strip() or '孔'} 数量、对称与深度全部符合"})
             continue
 
         # Individual hole matching
@@ -1287,6 +1282,14 @@ def evaluate_step_acceptance(
             })
         else:
             checks.append({"id": "min_floor", "ok": True, "detail": f"最小剩余底厚 {ws['min_blind_floor_mm']:g} mm >= {req_min_floor:g} mm"})
+
+    flush_count = sum(bool(h.get("flush_spotface")) for h in meas["holes"])
+    if flush_count:
+        checks.append({"id": "flush_spotfaces", "ok": True,
+                       "detail": f"{flush_count} 处浅锪平与同心外圆平齐，主孔仍参与壁厚检查"})
+    if meas.get("channel_junctions"):
+        checks.append({"id": "channel_junctions", "ok": True,
+                       "detail": f"{len(meas['channel_junctions'])} 处流道与内腔共用开口及槽底边界"})
 
     for label_w, val_w, code_w in (
         ("孔到外边缘最小壁厚", ws["min_hole_to_edge_mm"], "THIN_EDGE_WALL"),

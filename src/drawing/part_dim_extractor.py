@@ -422,6 +422,8 @@ def extract_manufacturing_dimensions(
                     continue
                 if float(cand.get("diameter_mm") or 0.0) <= float(h.get("diameter_mm") or 0.0) + 0.15:
                     continue
+                if not cand.get("is_counterbore_step", True):
+                    continue
                 if math.hypot(
                     cand["center_2d_mm"][0] - h["center_2d_mm"][0],
                     cand["center_2d_mm"][1] - h["center_2d_mm"][1],
@@ -431,10 +433,18 @@ def extract_manufacturing_dimensions(
                         "cb_diameter_mm": round(float(cand["diameter_mm"]), 3),
                         "cb_depth_mm": round(float(cand.get("depth_mm") or 0.0), 3),
                         "cb_entry_side": str(cand.get("entry_side") or ""),
+                        "flush_spotface": bool(cand.get("flush_spotface")),
                     }
                     break
             logical_holes.append({
                 "axis": str(h.get("axis") or "z"),
+                "recess_wall": any(
+                    pocket["axis"] == h["axis"]
+                    and any(abs(arc["diameter_mm"] - h["diameter_mm"]) < 0.01
+                            and math.dist(arc["center_2d_mm"], h["center_2d_mm"]) < 0.01
+                            for arc in pocket.get("wall_arcs", []))
+                    for pocket in meas.get("pockets", [])
+                ),
                 "center_2d_mm": [round(float(h["center_2d_mm"][0]), 3), round(float(h["center_2d_mm"][1]), 3)],
                 "diameter_mm": round(float(h["diameter_mm"]), 3),
                 "is_through": bool(h.get("is_through")),
@@ -483,6 +493,8 @@ def extract_manufacturing_dimensions(
             round(float(cb["cb_diameter_mm"]), 2) if cb else None,
             round(float(cb["cb_depth_mm"]), 2) if cb else None,
             lh_tol_sig,
+            bool(lh.get("recess_wall")),
+            bool(cb and cb.get("flush_spotface")),
         )
         grouped.setdefault(key, []).append(lh)
 
@@ -500,7 +512,7 @@ def extract_manufacturing_dimensions(
 
     # Stable ordering: larger groups first, then TOP before BOTTOM, then Z before Y before X, precision groups before general
     _face_rank = {"TOP_+Z": 0, "THROUGH_Z": 1, "BOTTOM_-Z": 2, "BACK_+Y": 3, "FRONT_-Y": 4, "THROUGH_Y": 5, "RIGHT_+X": 6, "LEFT_-X": 7, "THROUGH_X": 8}
-    for g_idx, ((_ax, face_code, dia, is_thru, dep, cb_d, cb_dep, grp_tol_sig), items) in enumerate(
+    for g_idx, ((_ax, face_code, dia, is_thru, dep, cb_d, cb_dep, grp_tol_sig, recess_wall, flush), items) in enumerate(
         sorted(grouped.items(), key=lambda kv: (-len(kv[1]), _face_rank.get(kv[0][1], 99), kv[0][0], -kv[0][2], 0 if kv[0][7] else 1, kv[0][7]))
     ):
         cnt = len(items)
@@ -561,6 +573,7 @@ def extract_manufacturing_dimensions(
                 "depth_mm": dep,
                 "entry_side": it.get("entry_side") or ("through" if is_thru else ""),
                 "counterbore": it.get("counterbore"),
+                "recess_wall": recess_wall,
             })
 
         size_tag = f"{cnt}×{dia_fmt}" if cnt > 1 else dia_fmt
@@ -571,8 +584,11 @@ def extract_manufacturing_dimensions(
         depth_tag = "通孔" if is_thru else (f"盲孔深 {dep_fmt}" if dep is not None else "盲孔")
         cb_d_fmt = _fval(cb_d, target=f"cb_d{_fmt_num(cb_d)}", prefix="Ø", is_dia=True) if cb_d is not None else ""
         cb_dep_fmt = _fval(cb_dep, target=f"cb_depth_{_fmt_num(cb_dep)}") if cb_dep is not None else ""
-        cb_tag = f" / 沉头 {cb_d_fmt}×{cb_dep_fmt}" if (cb_d is not None and cb_dep is not None) else ""
-        short_cb = f" / 沉头{cb_d_fmt}×{cb_dep_fmt}" if (cb_d is not None and cb_dep is not None) else ""
+        if recess_wall and dep is not None:
+            depth_tag = f"腔壁深 {dep_fmt}"
+        cb_name = "锪平" if flush else "沉头"
+        cb_tag = f" / {cb_name} {cb_d_fmt}×{cb_dep_fmt}" if (cb_d is not None and cb_dep is not None) else ""
+        short_cb = f" / {cb_name}{cb_d_fmt}×{cb_dep_fmt}" if (cb_d is not None and cb_dep is not None) else ""
         face_prefix = f"[{face_badge}] " if eff_es in ("max", "min") else ""
         short_callout = f"{face_prefix}{size_tag} {'通' if is_thru else (f'深{dep_fmt}' if dep is not None else '盲')}{short_cb}"
 
@@ -713,7 +729,7 @@ def extract_manufacturing_dimensions(
         elif len(cb_entry_sides) == 1 and cb_d is not None:
             elbl = _entry_zh.get((ax, cb_entry_sides[0]))
             if elbl:
-                detail_bits.append(f"沉头{elbl}")
+                detail_bits.append(f"{cb_name}{elbl}")
 
         callout = f"{face_prefix}{size_tag} {depth_tag}{cb_tag}" + (f"（{'，'.join(detail_bits)}）" if detail_bits else "")
         hg_obj = {
@@ -772,6 +788,11 @@ def extract_manufacturing_dimensions(
         )
         pockets_out.append({
             "pocket_id": pk_id,
+            "level_mm": p.get("level_mm"),
+            "area_mm2": p.get("area_mm2"),
+            "edge_types": p.get("edge_types"),
+            "wall_arcs": p.get("wall_arcs", []),
+            "inner_arcs": p.get("inner_arcs", []),
             "axis": p_ax,
             "entry_side": p_es,
             "machining_face_code": p_fcode,
@@ -797,6 +818,8 @@ def extract_manufacturing_dimensions(
 
     # Extract external cylindrical steps / bosses sorted coaxially along primary axis (R12.4 + R12.5)
     raw_bosses = list(meas.get("bosses") or [] if meas else [])
+    raw_bosses = [b for b in raw_bosses if not b.get("is_recess_wall")
+                  and (b.get("sweep_deg", 360) >= 359.9 or b.get("is_ear"))]
     raw_bosses.sort(
         key=lambda b: (
             str(b.get("axis") or "z"),
@@ -832,9 +855,18 @@ def extract_manufacturing_dimensions(
             else ""
         )
         step_id = f"S{s_idx}"
-        s_call = f"{step_id} 外圆台阶 {d_txt}×{h_txt}{span_note}"
+        ear = b.get("is_ear") and b.get("sweep_deg", 360) < 359.9
+        if ear:
+            s_call = f"{step_id} 耳座 R{_fmt_num(b_d / 2)}×{h_txt}{span_note}"
+        else:
+            s_call = f"{step_id} 外圆台阶 {d_txt}×{h_txt}{span_note}"
+        if b.get("center_2d_mm"):
+            _, _, u, v = perp_map[b_ax]
+            c = b["center_2d_mm"]
+            s_call += f" ({u}{_fmt_num(c[0])},{v}{_fmt_num(c[1])})"
         steps_out.append({
             "step_id": step_id,
+            "is_ear": bool(ear),
             "axis": b_ax,
             "diameter_mm": b_d,
             "depth_mm": b_h,
@@ -1014,10 +1046,9 @@ def audit_production_drawing_completeness(
         issues.append(f"实测 {len(pockets)} 处盲腔/槽，图面仅标注 {ann_pockets} 处")
 
     steps = list(mfg_dims.get("steps") or [])
-    is_shaft = (spec or {}).get("part_type") == "shaft"
     ann_steps = int(annotated_record.get("annotated_step_count") or 0)
-    if is_shaft and len(steps) > ann_steps:
-        issues.append(f"阶梯轴实测 {len(steps)} 处外圆台阶，图面仅标注 {ann_steps} 处")
+    if len(steps) > ann_steps:
+        issues.append(f"实测 {len(steps)} 处外圆/耳座台阶，图面仅标注 {ann_steps} 处")
 
     truncated_cnt = int(annotated_record.get("truncated_feature_count") or 0)
     if truncated_cnt > 0:
@@ -1070,12 +1101,12 @@ def audit_production_drawing_completeness(
             tol_consistent = False
             issues.append(f"已匹配实测特征的精密公差未同步标注到工程图：{', '.join(unrendered_feature_tols)}")
 
-    total_feats = 1 + len(schedule) + len(pockets) + (len(steps) if is_shaft else 0)
+    total_feats = 1 + len(schedule) + len(pockets) + len(steps)
     ok_feats = (
         (1 if overall_ok else 0)
         + (len(schedule) - len(unannotated_holes))
         + min(len(pockets), ann_pockets)
-        + (min(len(steps), ann_steps) if is_shaft else 0)
+        + min(len(steps), ann_steps)
     )
     cov_pct = round(100.0 * ok_feats / total_feats, 2) if total_feats > 0 else 100.0
 

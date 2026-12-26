@@ -77,7 +77,7 @@ def feature_layer(f: dict, by_id: dict) -> int:
         if srcs:
             return max(feature_layer(sf, by_id) for sf in srcs)
         return LAYER_CUT
-    if op in ("helix", "angled") and str(f.get("mode") or "").lower() == "cut":
+    if op in ("helix", "angled", "loft") and str(f.get("mode") or "").lower() == "cut":
         return LAYER_CUT
     return OP_LAYER.get(op, LAYER_HOLE)
 
@@ -171,10 +171,13 @@ def plan_execution_order(features: list) -> tuple:
             for k in range(i + 1, n):
                 if features[k].get("op") in _BARRIER_OPS:
                     deps[k].add(i)
-        # Rib must wait for preceding solid bodies it attaches to
+        # Rib must wait for preceding additive solid bodies it attaches to
         if f.get("op") == "rib":
             for j in range(i):
-                if features[j].get("op") in ("extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base", "angled", "helix"):
+                if (
+                    features[j].get("op") in ("extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base", "angled", "helix")
+                    and str(features[j].get("mode") or "add").lower() != "cut"
+                ):
                     deps[i].add(j)
     layers = [feature_layer(f, by_id) for f in features]
     # Only sort Layer-1 additive extrusions by start_offset when all Layer-1 bodies

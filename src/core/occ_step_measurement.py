@@ -19,8 +19,10 @@ from typing import Any
 
 try:
     from core import occ_builder
+    from core.occ_wall_geometry import opens_into_recess, flush_spotface, exterior_breakouts, is_planar_bevel
 except ImportError:
     from src.core import occ_builder
+    from src.core.occ_wall_geometry import opens_into_recess, flush_spotface, exterior_breakouts, is_planar_bevel
 
 
 _AXIS_NAMES = ("x", "y", "z")
@@ -155,12 +157,14 @@ def _merge_cylinders(
                 "span_lo": c["span_lo"],
                 "span_hi": c["span_hi"],
                 "face_count": 1,
+                "edges": set(c.get("edges", ())),
                 "u_ranges": [u_rng] if u_rng is not None else [],
             })
         else:
             matched["span_lo"] = min(matched["span_lo"], c["span_lo"])
             matched["span_hi"] = max(matched["span_hi"], c["span_hi"])
             matched["face_count"] += 1
+            matched["edges"].update(c.get("edges", ()))
             if u_rng is not None:
                 matched["u_ranges"].append(u_rng)
 
@@ -193,6 +197,8 @@ def _merge_cylinders(
             "span_mm": [round(lo, 4), round(hi, 4)],
             "depth_mm": depth,
             "face_count": g["face_count"],
+            "sweep_deg": round(sweep_deg, 3),
+            "_edges": g["edges"],
         }
 
         if ax in _AXIS_VECS:
@@ -390,6 +396,8 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                             "span_lo": s_lo,
                             "span_hi": s_hi,
                             "u_range": (float(lo_uv[0]), float(hi_uv[0])),
+                            "edges": {abs(et) for ed, et in gmsh.model.getBoundary(
+                                [(2, ftag)], oriented=False) if ed == 1},
                         })
                         # Detect partial-sweep cylindrical fillets (typically 45°–135°, distinct from 360° holes/bosses & 180° slots)
                         sweep_deg = math.degrees(abs(float(hi_uv[0]) - float(lo_uv[0])))
@@ -400,6 +408,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                                 "axis": ax_name,
                                 "sweep_deg": round(sweep_deg, 1),
                                 "surface_type": "Cylinder",
+                                "_edges": raw_cyls[-1]["edges"],
                             })
                     except Exception:
                         continue
@@ -428,6 +437,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                                     c_area = (area_ch / max_el) / math.sqrt(2.0) if max_el > 1e-4 else c_leg
                                     if (
                                         0.15 <= c_leg <= 20.0
+                                        and is_planar_bevel(gmsh.model, ftag, b_ed, (a0, a1), max_el)
                                         and abs(sp0 - sp1) <= max(0.25, 0.18 * c_leg)
                                         and abs(c_leg - c_area) <= max(0.45, 0.30 * c_leg)
                                     ):
@@ -492,6 +502,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                             "size_2d_mm": [round(fbb[u_i + 3] - fbb[u_i], 4), round(fbb[v_i + 3] - fbb[v_i], 4)],
                             "area_mm2": round(area, 4),
                             "edge_types": sorted(etypes),
+                            "_edges": {abs(et) for ed, et in b_edges if ed == 1},
                         })
                     except Exception:
                         continue
@@ -537,9 +548,15 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                         continue
             # Merge cylinders INSIDE gmsh session so 3D point-in-solid probe can inspect end closures!
             cylinders = _merge_cylinders(raw_cyls, bounds, point_inside_fn=_point_inside_any)
+            breakout = exterior_breakouts(gmsh.model, raw_cyls, planar_faces, bounds)
         finally:
             gmsh.finalize()
 
+    # Split arcs on a bore, a seat or a recess wall are already represented
+    # by the parent surface. Do not count the seams as separate roundovers.
+    feature_edges = set().union(*(c["_edges"] for c in cylinders
+                                  if c["kind"] == "hole" or c["sweep_deg"] >= 175))
+    raw_fillets = [f for f in raw_fillets if not f.get("_edges", set()) & feature_edges]
     # Cluster measured fillets & chamfers within +/-0.08 mm
     fillets_out: list[dict[str, Any]] = []
     for rf in sorted(raw_fillets, key=lambda x: x["radius_mm"]):
@@ -593,18 +610,24 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
         # Skip vertical side walls of pockets (their outward ray re-enters the opposite solid wall)
         if not pf.get("ray_clear_to_outer", True):
             continue
-        # Skip pure circular blind-hole bottom disks (only circle edges and matching a measured blind hole)
-        is_hole_bottom = False
-        if pf["edge_types"] == ["circle"]:
-            cx_p = 0.5 * (pf["bounds_2d"][0] + pf["bounds_2d"][2])
-            cy_p = 0.5 * (pf["bounds_2d"][1] + pf["bounds_2d"][3])
-            for h in holes:
-                if h["axis"] == ax and "center_2d_mm" in h:
-                    if math.hypot(h["center_2d_mm"][0] - cx_p, h["center_2d_mm"][1] - cy_p) <= 0.05:
-                        if abs(h["span_mm"][0] - lvl) <= 0.05 or abs(h["span_mm"][1] - lvl) <= 0.05:
-                            is_hole_bottom = True
-                            break
-        if is_hole_bottom:
+        # A cap or annular shoulder shares a rim with the cylinder ending
+        # at this level. A through opening in a pocket floor is a different case.
+        touching = [c for c in cylinders if c["_edges"] & pf["_edges"]]
+        adjacent = [c for c in touching if c["axis"] == ax]
+        if any(c["kind"] == "boss" and c["axis"] != ax for c in touching):
+            continue
+        ends = [c for c in adjacent if min(abs(t - lvl) for t in c["span_mm"]) <= 0.01]
+        if any(c["kind"] == "hole" and c["sweep_deg"] >= 359.9
+               and c["span_mm"][0 if pf["outward_sign"] > 0 else 1] == lvl
+               for c in ends):
+            continue
+        # External shoulders, open rib faces and ear blends have an exposed
+        # convex boundary. Keep enclosed floors bounded by an internal arc.
+        if any(c["kind"] == "boss" for c in adjacent) and not any(
+            c["kind"] == "hole" and c["sweep_deg"] < 359.9
+            and abs(c["span_mm"][0 if pf["outward_sign"] > 0 else 1] - lvl) <= 0.01
+            for c in ends
+        ):
             continue
         b2 = pf["bounds_2d"]
         w_u_lo = b2[0] - bounds[u_i]
@@ -622,6 +645,22 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
         # Outward normal +1 faces +axis (pocket cut from max side => floor thickness = lvl - o_lo)
         # Outward normal -1 faces -axis (pocket cut from min side => floor thickness = o_hi - lvl)
         from_max = pf["outward_sign"] > 0
+        # Use the local entry plane, not the global envelope, for a nested recess.
+        opening = 0 if from_max else 1
+        walls = [c for c in ends if c["kind"] == "hole" and abs(c["span_mm"][opening] - lvl) <= 0.01]
+        for wall in walls:
+            rim = wall["span_mm"][1 - opening]
+            if any(f["axis"] == ax and abs(f["level_mm"] - rim) < 0.01
+                   and f["_edges"] & wall["_edges"] for f in planar_faces):
+                if from_max:
+                    depth_max = round(rim - lvl, 4)
+                else:
+                    depth_min = round(lvl - rim, 4)
+        # An open shelf with a bore running into its outer rim is an exterior
+        # face, not a second blind cut. Keep planar ledges for bracket drawings.
+        if min_side_wall <= 0.02 and any(c["kind"] == "hole" and c["sweep_deg"] < 359.9
+                                        for c in adjacent) and not walls:
+            continue
         pockets.append({
             "axis": ax,
             "entry_side": "max" if from_max else "min",
@@ -633,6 +672,10 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
             "floor_thickness_mm": depth_min if from_max else depth_max,
             "min_side_wall_mm": min_side_wall,
             "edge_types": pf["edge_types"],
+            "wall_arcs": [{"diameter_mm": c["diameter_mm"], "center_2d_mm": c["center_2d_mm"]}
+                          for c in walls],
+            "inner_arcs": [{"diameter_mm": c["diameter_mm"], "center_2d_mm": c["center_2d_mm"]}
+                           for c in adjacent if c["kind"] == "boss"],
         })
 
     # Dominant cylindrical axis (from convex bosses first, then holes)
@@ -653,19 +696,28 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
             dominant_axis = max(ax_scores.items(), key=lambda kv: kv[1])[0]
 
     # Compute wall thickness summary: hole-to-edge, hole-to-hole, blind floor, pocket side wall
-    hole_edge_walls = [h["min_edge_wall_mm"] for h in holes if "min_edge_wall_mm" in h]
+    hole_edge_walls = [0.0] if breakout else []
+    for h in holes:
+        if "min_edge_wall_mm" not in h:
+            continue
+        if flush_spotface(h, holes, bosses, planar_faces):
+            h["flush_spotface"] = True
+        else:
+            hole_edge_walls.append(h["min_edge_wall_mm"])
     blind_floors = [h["floor_thickness_mm"] for h in holes if not h.get("is_through") and "floor_thickness_mm" in h]
     blind_floors.extend(p["floor_thickness_mm"] for p in pockets if p["min_side_wall_mm"] > 0.05)
     pocket_side_walls = [p["min_side_wall_mm"] for p in pockets if p["min_side_wall_mm"] > 0.05]
 
     min_hole_to_hole: float | None = None
+    channel_junctions = []
     for i in range(len(holes)):
         for j in range(i + 1, len(holes)):
             ha, hb = holes[i], holes[j]
             if ha["axis"] != hb["axis"] or ha["axis"] not in _AXIS_VECS:
                 continue
-            # Check axial overlap before measuring ligament
-            if ha["span_mm"][0] > hb["span_mm"][1] + 0.05 or hb["span_mm"][0] > ha["span_mm"][1] + 0.05:
+            # Touching end planes have no shared material layer.
+            overlap = min(ha["span_mm"][1], hb["span_mm"][1]) - max(ha["span_mm"][0], hb["span_mm"][0])
+            if overlap <= 0.0001:
                 continue
             dist_c = math.hypot(
                 ha["center_2d_mm"][0] - hb["center_2d_mm"][0],
@@ -674,9 +726,37 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
             if dist_c <= 0.05:
                 continue  # coaxial counterbore step, not adjacent holes
             lig = dist_c - 0.5 * (ha["diameter_mm"] + hb["diameter_mm"])
+            if lig < 0 and opens_into_recess(ha, hb, planar_faces):
+                channel_junctions.append({"axis": ha["axis"], "centers_mm": [ha["center_2d_mm"], hb["center_2d_mm"]]})
+                continue
             if min_hole_to_hole is None or lig < min_hole_to_hole:
                 min_hole_to_hole = round(lig, 4)
 
+    for boss in bosses:
+        if boss["axis"] not in _AXIS_VECS:
+            continue
+        axis = boss["axis"]
+        ai = _AXIS_NAMES.index(axis)
+        span = boss["span_mm"]
+        # An ear is a partial cylinder carried by a drilled end face.
+        # Exclude arcs in the interior of a recess and tangent spotface rims.
+        boss["is_ear"] = any(
+            h["axis"] == axis and math.dist(h["center_2d_mm"], boss["center_2d_mm"]) <= 0.01
+            and h["diameter_mm"] < boss["diameter_mm"] - 0.01
+            and any(abs(span[k] - h["span_mm"][k]) < 0.01
+                    and abs(span[k] - bounds[ai + 3*k]) < 0.01 for k in (0, 1))
+            for h in holes
+        ) and not any(h.get("flush_spotface") and h["axis"] == axis
+                      and math.dist(h["center_2d_mm"], boss["center_2d_mm"]) <= 0.01
+                      and abs(h["diameter_mm"] - boss["diameter_mm"]) < 0.01 for h in holes)
+        boss["is_recess_wall"] = any(
+            p["axis"] == axis and abs(p["level_mm"] - span[0 if p["entry_side"] == "max" else 1]) < 0.01
+            and any(math.dist(a["center_2d_mm"], boss["center_2d_mm"]) < 0.01
+                    and abs(a["diameter_mm"] - boss["diameter_mm"]) < 0.01 for a in p["inner_arcs"])
+            for p in pockets
+        )
+    for c in cylinders:
+        del c["_edges"]
     return {
         "ok": True,
         "step_path": str(sp),
@@ -690,6 +770,8 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
         "pockets": pockets,
         "fillets": fillets_out,
         "chamfers": chamfers_out,
+        "channel_junctions": channel_junctions,
+        "exterior_breakouts": breakout,
         "wall_summary": {
             "min_hole_to_edge_mm": min(hole_edge_walls) if hole_edge_walls else None,
             "min_hole_to_hole_mm": min_hole_to_hole,

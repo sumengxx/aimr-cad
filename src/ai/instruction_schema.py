@@ -182,14 +182,17 @@ _JSON_SCHEMA = {
                     "sections": {
                         "type": "array",
                         "minItems": 2,
-                        "maxItems": 12,
+                        "maxItems": 64,
                         "items": {
                             "type": "object",
                             "properties": {
                                 "offset": {"type": "number"},
+                                "origin": _XYZ_SCHEMA,
+                                "normal": _XYZ_SCHEMA,
+                                "u_axis": _XYZ_SCHEMA,
                                 "profile": PROFILE_SCHEMA,
                             },
-                            "required": ["offset", "profile"],
+                            "required": ["profile"],
                         },
                     },
                 },

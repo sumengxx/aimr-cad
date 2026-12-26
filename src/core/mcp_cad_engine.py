@@ -89,7 +89,7 @@ _PROTECTED_REPO_TOP_DIRS = {
     "deliverables", "src", "tools", "web", "tests", "docs", "config", "installer", "assets", ".git",
 }
 _MAX_B64_BYTES = 50 * 1024 * 1024  # 50 MB hard cap
-_MAX_FEA_DOFS_HARD_CAP = 36000
+_MAX_FEA_DOFS_HARD_CAP = 60000
 _VALID_FEA_FACES = ("x_min", "x_max", "y_min", "y_max", "z_min", "z_max")
 
 _MATERIAL_ALIASES: dict[str, str] = {
@@ -564,7 +564,7 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "density_kg_m3": {"type": "number", "description": "可选：自定义密度（kg/m³）"},
                     "h_max_mm": {"type": "number", "description": "可选：最大单元尺寸（mm），省略时按包围盒自动选择安全网格"},
                     "n_modes": {"type": "integer", "description": "计算前 k 阶固有频率（0~5，默认 1）"},
-                    "max_dofs": {"type": "integer", "description": "自由度内存保护上限（默认 24000，硬顶 36000）"},
+                    "max_dofs": {"type": "integer", "description": "自由度内存保护上限（默认 24000，硬顶 60000）"},
                 },
             },
         },
@@ -1098,6 +1098,8 @@ def _tool_render_gb_drawing(args: dict[str, Any], *, project_root: Path) -> dict
             "section_view": receipt.get("section_view"),
             "png_path": receipt.get("png_path"),
             "layout": receipt.get("layout"),
+            "page_count": receipt.get("page_count", 1),
+            "png_pages": receipt.get("png_pages", []),
             "manufacturing_confirmation": receipt.get("manufacturing_confirmation"),
             "drawing_completeness": receipt.get("drawing_completeness"),
         }
@@ -1364,8 +1366,14 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         h_max = round(max(min_d / 2.2, diag / 12.0, 2.0), 3)
 
     mesh = None
+    curvature_schedule = (12, 10, 8)
     for attempt in range(3):
-        mesh = workbench_fea_engine.mesh_geometry_in_memory(geom_path, h_max_mm=h_max, extract_surface_tris=False)
+        mesh = workbench_fea_engine.mesh_geometry_in_memory(
+            geom_path,
+            h_max_mm=h_max,
+            extract_surface_tris=False,
+            curvature_pts=curvature_schedule[attempt],
+        )
         dofs_est = 3 * int(mesh["nodes"].shape[0])
         if dofs_est <= max_dofs:
             break

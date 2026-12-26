@@ -341,6 +341,14 @@ def extract_geometric_requirements(
                     if bounds[1] is None:
                         bounds[1] = 0.0
 
+        # Front view X/Z, top view X/Y. An explicit axis takes precedence.
+        for m in re.finditer(
+            rf"总([宽高长])(?:度)?\s*(?:[（(]?\s*([XYZ])\s*轴?\s*[)）]?)?\s*(?:为|是|[:：=])?\s*({_POS_NUM})",
+            text, re.I,
+        ):
+            ai = "xyz".index(m[2].lower()) if m[2] else "宽高长".index(m[1])
+            dims[ai] = float(m[3])
+
         # Complete bounds when origin + dims are known
         for ai in range(3):
             if bounds[ai] is not None and bounds[ai + 3] is None and dims[ai] is not None:
@@ -1009,6 +1017,60 @@ def extract_geometric_requirements(
 
     # Merge explicit structured requirements dict (overrides text extraction when supplied)
     if isinstance(explicit_req, dict):
+        explicit_req = dict(explicit_req)
+        if explicit_req.get("bbox_mm") is not None:
+            box = explicit_req.pop("bbox_mm")
+            if not isinstance(box, (list, tuple)) or len(box) not in (3, 6):
+                raise ValueError("bbox_mm 须为 XYZ 三向尺寸或六项坐标界限")
+            key = "expected_dims_mm" if len(box) == 3 else "expected_bounds_mm"
+            if any(v is not None and not math.isfinite(float(v)) for v in box) or all(v is None for v in box):
+                raise ValueError("bbox_mm 须包含有效尺寸")
+            if key in explicit_req and explicit_req[key] != box:
+                raise ValueError(f"bbox_mm 与 {key} 冲突")
+            explicit_req[key] = list(box)
+        if explicit_req.get("hole_groups") is not None:
+            groups = explicit_req.pop("hole_groups")
+            if not isinstance(groups, list):
+                raise ValueError("hole_groups 须为数组")
+            normalized = list(explicit_req.get("expected_hole_groups") or [])
+            for group in groups:
+                if not isinstance(group, dict):
+                    raise ValueError("孔组须为对象")
+                g = dict(group)
+                g["axis"] = str(g.get("axis") or req.get("expected_hole_axis") or "z").lower()
+                side = str(g.get("entry_side") or "").lower()
+                if g["axis"] not in _PERP_AXES or side not in ("", "max", "min", "through", "interior"):
+                    raise ValueError("孔组轴向或进刀面无效")
+                if side:
+                    g["entry_side"] = side
+                for field in ("positions", "centers_2d_mm", "positions_mm"):
+                    if field in g:
+                        g.setdefault("expected_centers_2d_mm", g[field])
+                points = g.get("expected_centers_2d_mm")
+                if points is not None:
+                    if not isinstance(points, list) or any(not isinstance(p, (list, tuple)) or len(p) != 2 for p in points):
+                        raise ValueError("孔组坐标须为二维坐标数组")
+                    g.setdefault("count", len(points))
+                    if len(points) != g["count"]:
+                        raise ValueError("孔组数量与坐标数量不符")
+                if (not isinstance(g.get("count"), int) or g["count"] <= 0
+                        or not math.isfinite(float(g.get("diameter_mm") or 0))
+                        or float(g.get("diameter_mm") or 0) <= 0):
+                    raise ValueError("孔组须指定正孔径及数量")
+                if "pcd_radius_mm" not in g:
+                    g.setdefault("group_kind", "hole_group")
+                if isinstance(g.get("counterbore"), dict):
+                    cb = dict(g["counterbore"])
+                    for field in ("diameter_mm", "depth_mm"):
+                        if field in cb:
+                            cb.setdefault("cb_" + field, cb[field])
+                    if cb.get("entry_side"):
+                        cb["entry_side"] = str(cb["entry_side"]).lower()
+                    if float(cb.get("cb_diameter_mm") or 0) <= float(g["diameter_mm"]):
+                        raise ValueError("锪孔直径须大于主孔")
+                    g["counterbore"] = cb
+                normalized.append(g)
+            explicit_req["expected_hole_groups"] = normalized
         for k, v in explicit_req.items():
             if k == "review_items" and isinstance(v, list):
                 # Structured measurements must not discard outstanding manual checks.

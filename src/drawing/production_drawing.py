@@ -530,6 +530,118 @@ def _draw_leader_callout(ax, x_pt: float, y_pt: float, x_txt: float, y_txt: floa
     )
 
 
+def _render_continuation(plt, spec, rows, record_row):
+    from matplotlib.patches import Rectangle
+
+    pages = []
+    column = 2
+    y = 0
+    for index, (text, tags, kind) in enumerate(rows, 1):
+        if column == 0 and len(rows) <= 42 and index == (len(rows) + 1) // 2 + 1:
+            column, y = 1, 253
+        # At 9 pt, 48 full-width glyphs fit within 178 mm. Keep short
+        # dimensions on one line and carry long rows across columns.
+        lines = []
+        rest = text
+        while len(rest) > 48:
+            split = max(rest.rfind(sep, 0, 48) for sep in (" ", "；", "，", "、"))
+            split = split + 1 if split >= 20 else 48
+            lines.append(rest[:split].rstrip())
+            rest = rest[split:].lstrip()
+        lines.append(rest)
+        for n, line in enumerate(lines):
+            if y < 25 or (not n and len(lines) <= 33 and y - 7 * len(lines) < 18):
+                column += 1
+                y = 253
+            if column >= 2:
+                sheet = plt.figure(figsize=(420 / 25.4, 297 / 25.4), dpi=180)
+                pages.append(sheet)
+                panel = sheet.add_axes([0, 0, 1, 1])
+                panel.set(xlim=(0, 420), ylim=(0, 297), aspect="equal")
+                panel.axis("off")
+                panel.add_patch(Rectangle((25, 10), 385, 277, fill=False, lw=1.2))
+                panel.add_patch(Rectangle((25, 265), 385, 22, color="#e2e8f0"))
+                panel.text(32, 276, "孔位与制造特征尺寸续表 (mm)", va="center", fontsize=13, weight="bold")
+                panel.text(403, 276, f"{spec['drawing_no']}   {spec['part_name']}   第 {len(pages)+1} 页",
+                           ha="right", va="center", fontsize=10)
+                panel.plot([217.5, 217.5], [10, 265], lw=0.7, color="#94a3b8")
+                column = 0
+            x = 31 + column * 192.5
+            if not n:
+                panel.text(x, y, f"{index:02}", fontsize=8, color="#475569", va="center")
+            panel.text(x + 10, y, line, fontsize=9, color="#0f172a", va="center")
+            y -= 7
+        y -= 1.5
+        record_row(text, tags, kind)
+    return pages
+
+
+def _feature_rows(features: list[dict], bounds: list[float], kind: str):
+    """Join only complete mirror sets, keeping every feature ID and position."""
+    remaining = list(features)
+    while remaining:
+        first = remaining.pop(0)
+        axis = first["axis"]
+        i, j = {"x": (1, 2), "y": (0, 2), "z": (0, 1)}[axis]
+        u, v = "XYZ"[i], "XYZ"[j]
+        origin = [(bounds[k] + bounds[k + 3]) / 2 for k in (i, j)]
+        id_key = kind + "_id"
+
+        def position(item):
+            if kind == "step":
+                return item["center_2d_mm"]
+            box = item["bounds_2d_mm"]
+            return [(box[k] + box[k + 2]) / 2 for k in (0, 1)]
+
+        def same_profile(item):
+            if item["axis"] != axis or item["depth_mm"] != first["depth_mm"]:
+                return False
+            if kind == "step":
+                return all(item[key] == first[key] for key in (
+                    "span_mm", "diameter_callout", "length_callout", "is_ear"))
+            return all(item.get(key) == first.get(key) for key in (
+                "entry_side", "level_mm", "area_mm2", "edge_types", "size_2d_mm",
+                "wall_arcs", "inner_arcs"))
+
+        group = [first]
+        pos = position(first)
+        if pos and (kind == "step" or first.get("area_mm2") is not None):
+            for candidate in remaining:
+                if not same_profile(candidate) or not position(candidate):
+                    continue
+                other = position(candidate)
+                if math.dist(pos, other) < 0.001:
+                    continue
+                if all(abs(x-y) < 0.001 or abs(x+y-2*c) < 0.001
+                       for x, y, c in zip(pos, other, origin)):
+                    group.append(candidate)
+        if len(group) == 3:
+            group = [first]
+        if len(group) == 2 and sum(abs(x-y) > 0.001 for x, y in zip(pos, position(group[1]))) != 1:
+            group = [first]
+        ids = [item[id_key] for item in group]
+        if len(group) == 1:
+            yield first["callout"], ids, kind
+            continue
+        for item in group[1:]:
+            remaining.remove(item)
+        fmt = gdt_engine._fmt_num
+        if kind == "step":
+            label = first["callout"].split(" ", 1)[1].split(" (", 1)[0]
+            coords = " ".join(f"({u}{fmt(x)},{v}{fmt(y)})" for x, y in map(position, group))
+            text = f"{len(group)}×对称{label} {coords}"
+        else:
+            label = first["callout"].split("（", 1)[0]
+            if first["wall_arcs"] and first["inner_arcs"]:
+                outer, inner = first["wall_arcs"][0], first["inner_arcs"][0]
+                if math.dist(outer["center_2d_mm"], inner["center_2d_mm"]) < 0.001:
+                    label = label.replace("盲腔/槽", "月牙槽")
+                    label += f" R{fmt(outer['diameter_mm']/2)}/R{fmt(inner['diameter_mm']/2)}"
+            coords = " ".join(f"({u}{fmt(x)},{v}{fmt(y)})" for x, y in map(position, group))
+            text = f"[{first['machining_face_badge']}] {len(group)}×对称{label.split('] ', 1)[-1]} {axis.upper()}底{fmt(first['level_mm'])} 中心{coords}"
+        yield text, ids, kind
+
+
 def render_production_drawing_pdf(
     *,
     part_name: str,
@@ -837,6 +949,7 @@ def render_production_drawing_pdf(
         hg.get("pattern_kind") in ("irregular_group", "nonuniform_linear", "nonuniform_rect_grid")
         for hg in z_groups
     )
+    z_tag_positions = []
     for hg in z_groups:
         r_px = max(1.8, 0.5 * float(hg["diameter_mm"]) * scale + 1.2)
         tags_g = hg.get("tags") or []
@@ -849,7 +962,21 @@ def render_production_drawing_pdf(
             ax.plot([hx - r_px, hx + r_px], [hy, hy], color=cross_clr, lw=0.45, ls=cross_ls)
             ax.plot([hx, hx], [hy - r_px, hy + r_px], color=cross_clr, lw=0.45, ls=cross_ls)
             if need_z_tags and idx_p < len(tags_g):
-                ax.text(hx + r_px * 0.65, hy + r_px * 0.55, tags_g[idx_p], ha="left", va="bottom", fontsize=4.8, fontweight="bold", color="#6b21a8" if is_bottom_z else "#7c2d12")
+                # Keep the label outside every previously occupied label box.
+                tag = tags_g[idx_p]
+                width = 1.35 * len(tag)
+                for dx, dy in ((1, 1), (-1, -1), (-1, 1), (1, -1)):
+                    tx, ty = hx + dx * r_px * 0.65, hy + dy * r_px * 0.55
+                    left = tx if dx > 0 else tx - width
+                    bottom = ty if dy > 0 else ty - 2.4
+                    if any(abs(left - x) < width + 0.6 and abs(bottom - y) < 2.8
+                           for x, y in z_tag_positions):
+                        continue
+                    z_tag_positions.append((left, bottom))
+                    ax.text(tx, ty, tag, ha="left" if dx > 0 else "right",
+                            va="bottom" if dy > 0 else "top", fontsize=4.8,
+                            fontweight="bold", color="#6b21a8" if is_bottom_z else "#7c2d12")
+                    break
     for hg in y_groups:
         r_px = max(1.8, 0.5 * float(hg["diameter_mm"]) * scale + 1.2)
         tags_g = hg.get("tags") or []
@@ -986,6 +1113,8 @@ def render_production_drawing_pdf(
     pockets_list = mfg_dims.get("pockets") or []
     z_pockets_drawn = 0
     for pk in pockets_list:
+        if pk.get("wall_arcs") or len(pockets_list) > 1:
+            continue
         if pk.get("axis") == "z" and z_pockets_drawn < 2:
             b2 = pk.get("bounds_2d_mm") or [0, 0, 0, 0]
             px0 = v_top[0] + (float(b2[0]) - xmin) * scale
@@ -995,7 +1124,7 @@ def render_production_drawing_pdf(
             badge = pk.get("machining_face_badge") or "槽"
             pk_clr = "#7e22ce" if pk.get("machining_face_code") == "BOTTOM_-Z" else "#047857"
             y_off = v_top[1] - 4.5 - z_pockets_drawn * 4.2
-            x_off = v_top[0] - 4.5 - z_pockets_drawn * 4.2
+            x_off = v_top[0] - 4.5
             _draw_dim_h(ax, px0, px1, v_top[1], y_off, f"{_fmt_dim(pk['size_2d_mm'][0])}({badge}槽)", color=pk_clr)
             _draw_dim_v(ax, v_top[0], x_off, py0, py1, f"{_fmt_dim(pk['size_2d_mm'][1])}", color=pk_clr)
             z_pockets_drawn += 1
@@ -1173,17 +1302,24 @@ def render_production_drawing_pdf(
     inset_box = (148.0, 14.0, 225.0, 68.0)
     dxf_segs = _parse_dxf_segments_mm(Path(flat_dxf_path)) if flat_dxf_path else []
     feature_callouts = mfg_dims.get("dimension_callouts") or []
-    overflow_feature_lines: list[str] = []
+    overflow_feature_lines: list[tuple[str, list[str], str]] = []
+    continuation_pages = []
+    displayed = {"pocket": set(), "step": set()}
+
+    def record_row(text, tags, kind):
+        _record_tol(text)
+        if kind in ("hole_group", "hole_coord"):
+            annotated_record["sized_hole_tags"].update(tags)
+            annotated_record["positioned_hole_tags"].update(tags)
+        elif kind in displayed:
+            displayed[kind].update(tags)
 
     # Build untruncated lines covering EVERY hole group, EVERY irregular/non-uniform hole tag, and EVERY pocket
     full_schedule_entries: list[tuple[str, list[str], str]] = []  # (text, tags_covered, kind)
     for hg in hole_groups:
         full_schedule_entries.append((hg["callout"], list(hg.get("tags") or []), "hole_group"))
-    for pk in pockets_list:
-        full_schedule_entries.append((pk["callout"], [], "pocket"))
-    if spec["part_type"] == "shaft":
-        for st in steps_list:
-            full_schedule_entries.append((st["callout"], [], "step"))
+    for kind, items in (("pocket", pockets_list), ("step", steps_list)):
+        full_schedule_entries.extend(_feature_rows(items, mfg_dims["bounds_mm"], kind))
     for fl in (mfg_dims.get("fillets") or []):
         full_schedule_entries.append((fl["callout"], [], "fillet"))
     for ch in (mfg_dims.get("chamfers") or []):
@@ -1205,6 +1341,8 @@ def render_production_drawing_pdf(
             for it in pair_its:
                 p = it["center_2d_mm"]
                 dep_s = "通" if it["is_through"] else (f"深{gdt_engine._fmt_num(it['depth_mm'])}" if it.get("depth_mm") is not None else "盲")
+                if it.get("recess_wall") and it.get("depth_mm") is not None:
+                    dep_s = f"腔壁深{gdt_engine._fmt_num(it['depth_mm'])}"
                 d_call = str(it.get("diameter_callout") or f"Ø{gdt_engine._fmt_num(it['diameter_mm'])}")
                 seg_txts.append(f"{it['tag']}({it['u_label']}{gdt_engine._fmt_num(p[0])},{it['v_label']}{gdt_engine._fmt_num(p[1])}) {d_call}{dep_s}")
                 seg_tags.append(it["tag"])
@@ -1254,7 +1392,17 @@ def render_production_drawing_pdf(
         fy = inset_box[3] - 9.2
         ax.text(inset_box[0] + 2.5, fy, f"外形：{dx:g}×{dy:g}×{dz:g} mm（总孔数 {mfg_dims.get('total_hole_count', 0)} 处）", ha="left", va="top", fontsize=f_sz, fontweight="bold", color="#0f172a")
         fy -= line_h + 0.6
-        for s_line, seg_tags, seg_kind in full_schedule_entries:
+        inset_entries = full_schedule_entries
+        if len(full_schedule_entries) > 15:
+            overflow_feature_lines.extend(full_schedule_entries)
+            ax.text(inset_box[0] + 3, fy, "详见第 2 页尺寸续表", fontsize=8,
+                    weight="bold", va="top", color="#1e3a8a")
+            for n, (label, items) in enumerate((("孔组", hole_groups), ("盲腔/槽", pockets_list), ("外圆/耳座", steps_list))):
+                unit = "组" if n == 0 else "处"
+                ax.text(inset_box[0] + 4, fy - 8 - n * 7, f"{label}   {len(items)} {unit}",
+                        va="top", fontsize=7, color="#334155")
+            inset_entries = []
+        for s_line, seg_tags, seg_kind in inset_entries:
             wrapped = [s_line[i:i + wrap_w] for i in range(0, len(s_line), wrap_w)] or [s_line]
             needed_h = len(wrapped) * line_h + 0.6
             if fy - needed_h < inset_box[1] + 1.2:
@@ -1265,18 +1413,7 @@ def render_production_drawing_pdf(
                 ax.text(inset_box[0] + (2.5 if wi == 0 else 4.5), fy, wtxt, ha="left", va="top", fontsize=f_sz, color="#0f172a")
                 fy -= line_h
             fy -= 0.6
-            _record_tol(s_line)
-            if seg_kind == "hole_group":
-                annotated_record["sized_hole_tags"].update(seg_tags)
-                annotated_record["positioned_hole_tags"].update(seg_tags)
-            elif seg_kind == "hole_coord":
-                annotated_record["annotated_hole_tags"].update(seg_tags)
-                annotated_record["positioned_hole_tags"].update(seg_tags)
-                annotated_record["sized_hole_tags"].update(seg_tags)
-            elif seg_kind == "pocket":
-                annotated_record["annotated_pocket_count"] += 1
-            elif seg_kind == "step":
-                annotated_record["annotated_step_count"] = max(annotated_record["annotated_step_count"], len(steps_list))
+            record_row(s_line, seg_tags, seg_kind)
 
     # 6. Right-Top GD&T + GB/T 1800.2 Fits + 3-2-1 Datums Panel (x=268..406, y=178..282)
     gz = layout["zones"]["gdt_zone_mm"]
@@ -1340,44 +1477,29 @@ def render_production_drawing_pdf(
             ax.text(nz[0] + (3.0 if ch_i == 0 else 6.5), ty_note, ch, ha="left", va="top", fontsize=note_font, color="#0f172a")
             ty_note -= note_step
         ty_note -= 1.0
-    for ov in overflow_feature_lines:
-        if isinstance(ov, tuple):
-            ov_txt, ov_tags, ov_kind = ov
-        else:
-            ov_txt, ov_tags, ov_kind = str(ov), [], "summary"
-        line = f"附表：{ov_txt}"
-        chunks = [line[i:i + note_wrap] for i in range(0, len(line), note_wrap)] or [line]
+    pending = []
+    for text, tags, kind in overflow_feature_lines:
+        if len(overflow_feature_lines) > 15:
+            pending.append((text, tags, kind))
+            continue
+        line = f"附表：{text}"
+        chunks = [line[i:i + note_wrap] for i in range(0, len(line), note_wrap)]
         if ty_note - len(chunks) * note_step < nz[1] + 2.0:
-            annotated_record["truncated_feature_count"] += 1
+            pending.append((text, tags, kind))
             continue
         for ch_i, ch in enumerate(chunks):
             ax.text(nz[0] + (3.0 if ch_i == 0 else 6.5), ty_note, ch, ha="left", va="top", fontsize=note_font, color="#1e3a8a")
             ty_note -= note_step
         ty_note -= 0.8
-        _record_tol(ov_txt)
-        if ov_kind == "hole_group":
-            annotated_record["sized_hole_tags"].update(ov_tags)
-            annotated_record["positioned_hole_tags"].update(ov_tags)
-        elif ov_kind == "hole_coord":
-            annotated_record["annotated_hole_tags"].update(ov_tags)
-            annotated_record["positioned_hole_tags"].update(ov_tags)
-            annotated_record["sized_hole_tags"].update(ov_tags)
-        elif ov_kind == "pocket":
-            annotated_record["annotated_pocket_count"] += 1
-        elif ov_kind == "step":
-            annotated_record["annotated_step_count"] = max(annotated_record["annotated_step_count"], len(steps_list))
-        elif ov_kind == "summary":
-            # DXF/shaft inset mode: record summary coverage
-            for hg in hole_groups:
-                if hg["callout"] == ov_txt:
-                    annotated_record["sized_hole_tags"].update(hg.get("tags") or [])
-                    annotated_record["positioned_hole_tags"].update(hg.get("tags") or [])
-            for pk in pockets_list:
-                if pk["callout"] == ov_txt:
-                    annotated_record["annotated_pocket_count"] += 1
-            for st in steps_list:
-                if st["callout"] == ov_txt:
-                    annotated_record["annotated_step_count"] = max(annotated_record["annotated_step_count"], len(steps_list))
+        record_row(text, tags, kind)
+
+    if pending:
+        ax.text(nz[2] - 3, nz[3] - 4, "尺寸续表见第 2 页", ha="right", va="center",
+                fontsize=6.5, color="#1e3a8a")
+        continuation_pages = _render_continuation(plt, spec, pending, record_row)
+
+    annotated_record["annotated_pocket_count"] = len(displayed["pocket"])
+    annotated_record["annotated_step_count"] = len(displayed["step"])
 
     # R10.2 Output Drawing Dimension Completeness Audit
     drawing_completeness = gdt_engine.audit_production_drawing_completeness(mfg_dims, annotated_record, spec)
@@ -1434,10 +1556,16 @@ def render_production_drawing_pdf(
     ax.text(377.5, 17.0, f"日期：{date_str}", ha="center", va="center", fontsize=6.8, color="#334155")
 
     # Save crisp vector PDF (+ optional PNG preview)
-    fig.savefig(pdf_path, format="pdf")
-    if render_png_preview:
-        fig.savefig(png_path, format="png", dpi=160)
-    plt.close(fig)
+    from matplotlib.backends.backend_pdf import PdfPages
+    png_pages = []
+    with PdfPages(pdf_path) as pdf:
+        for number, sheet in enumerate([fig, *continuation_pages], 1):
+            pdf.savefig(sheet)
+            if render_png_preview:
+                preview = png_path if number == 1 else png_path.with_name(f"{png_path.stem}_p{number}.png")
+                sheet.savefig(preview, format="png", dpi=160)
+                png_pages.append(str(preview))
+            plt.close(sheet)
 
     # 9. v4.6.0 Export Editable Layered AutoCAD DXF R12 (OUTLINE / CENTER / SECTION / DIM / GDT / TEXT / BORDER)
     dxf_info: dict[str, Any] | None = None
@@ -1512,6 +1640,9 @@ def render_production_drawing_pdf(
                 break
             dxf_writer.add_text(nz[0] + 3.0, ny, line[:62], height=2.0, layer="TEXT")
             ny -= 5.5
+        if continuation_pages:
+            dxf_writer.add_text(nz[0] + 3.0, ny, "See PDF schedule, sheet 2 onwards", height=2.0, layer="DIM")
+            ny -= 5.0
         for s_line, _, _ in full_schedule_entries[:8]:
             if ny < nz[1] + 5.0:
                 break
@@ -1562,6 +1693,8 @@ def render_production_drawing_pdf(
         "dxf_verification": dxf_ver,
         "section_view": sec_receipt,
         "png_path": str(png_path) if png_path.is_file() else None,
+        "png_pages": png_pages,
+        "page_count": 1 + len(continuation_pages),
         "download_url": f"/api/workbench/production-drawings/{drw_id}/pdf",
         "step_wireframe_edges": wire["edge_count"] if wire else 0,
         "manufacturing_confirmation": mfg_conf,

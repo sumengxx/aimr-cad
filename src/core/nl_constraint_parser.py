@@ -228,7 +228,7 @@ def parse_engineering_constraints(
     if m_merge:
         push("geometry_envelope", "single_body_merge", True, m_merge, True, "单一合并实体约束")
     for m_named in re.finditer(
-        rf"(?:外形长|总长|板长|底板长|型腔长|立墙厚|总高|板厚|总厚|外形宽|总宽|板宽|底板宽|型腔宽|底面在\s*Z\s*=|sitting\s+on\s+Z\s*=|floor\s+Z\s*=|(?<!wall\s)(?<!floor\s)(?:length|width|height|thickness))\s*(?:为|是|:|=)?\s*({_NUM})\s*(?:mm|毫米)?",
+        rf"(?:外形长|总[宽高长](?:度)?(?:\s*[（(]?\s*[XYZ]\s*轴?\s*[)）]?)?|板长|底板长|型腔长|立墙厚|板厚|总厚|外形宽|板宽|底板宽|型腔宽|底面在\s*Z\s*=|sitting\s+on\s+Z\s*=|floor\s+Z\s*=|(?<!wall\s)(?<!floor\s)(?:length|width|height|thickness))\s*(?:为|是|:|：|=)?\s*({_NUM})\s*(?:mm|毫米)?",
         pos_text,
         re.I,
     ):
@@ -668,7 +668,7 @@ def audit_constraint_coverage(
     lfacts = language_facts if isinstance(language_facts, dict) else {}
     mspec = manufacturing_spec if isinstance(manufacturing_spec, dict) else {}
 
-    exp_holes = list(req.get("expected_holes") or [])
+    exp_holes = list(req.get("expected_holes") or []) + list(req.get("expected_hole_groups") or [])
     exp_pockets = list(req.get("expected_pockets") or [])
     exp_steps = list(req.get("expected_outer_steps") or [])
     has_req_ctx = acceptance_req is not None

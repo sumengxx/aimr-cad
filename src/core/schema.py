@@ -717,8 +717,12 @@ def _norm_v2_feature(errors, i, f, strict):
             _err(errors, f"features[{i}] 放样特征需使用 plane（front/top/right）+ offset 或 3D 定向截面（origin + normal），不可与 on/start_offset 混用")
             return None
         raw_secs = f.get("sections")
-        if not isinstance(raw_secs, list) or not (2 <= len(raw_secs) <= 32):
-            _err(errors, f"features[{i}].sections 需要 2~32 个截面")
+        if not isinstance(raw_secs, list) or not (2 <= len(raw_secs) <= 64):
+            _err(errors, f"features[{i}].sections 需要 2~64 个截面")
+            return None
+        loft_mode = str(f.get("mode", "add") or "add").strip().lower()
+        if loft_mode not in ("add", "cut"):
+            _err(errors, f"features[{i}].mode 仅支持 add/cut，收到 {loft_mode!r}")
             return None
         is_oriented = any(isinstance(s, dict) and ("origin" in s or "normal" in s) for s in raw_secs)
         norm_secs = []
@@ -794,7 +798,8 @@ def _norm_v2_feature(errors, i, f, strict):
             if wall is None:
                 return None
         out.update(sections=norm_secs, merge=bool(f.get("merge", True)),
-                   closed=bool(f.get("closed", False)), wall_thickness=wall)
+                   closed=bool(f.get("closed", False)), wall_thickness=wall,
+                   mode=loft_mode)
         if is_oriented:
             out["oriented"] = True
         if "ruled" in f:
@@ -1821,9 +1826,9 @@ def _validate_v2(instr, *, strict=True):
         norm.append(nf)
     def _is_base_solid(feat):
         fop = feat["op"]
-        if fop in ("extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base"):
+        if fop in ("extrude", "revolve", "sphere", "sweep", "sheet_metal_base"):
             return True
-        if fop in ("helix", "angled") and str(feat.get("mode") or "add").lower() != "cut":
+        if fop in ("loft", "helix", "angled") and str(feat.get("mode") or "add").lower() != "cut":
             return True
         return False
 

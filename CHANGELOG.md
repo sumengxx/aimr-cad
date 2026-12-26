@@ -4,6 +4,34 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.3.0] - 2026-12-27 — 复杂铸件多页 A3 出图与 B-rep 拓扑壁厚验收、离心泵蜗壳减材曲面放样（S14）、C3D10 FEA + 3D SIMP 轻量化闭环（S15）、13 本实战手册体系
+
+### Added — 2 本高难工程专题实战手册 (`plugin/skills/**/references/`，累计 15 领域 / 13 本手册)
+- **离心泵蜗壳与变截面螺旋流道手册（`cad-drawing-reconstruction/references/shape_playbooks/10_volute_spiral_casings_and_curved_ribs.md`，S14）**：Stepanoff 等角扩压蜗壳内外双放样建模范式、减材放样 `loft(mode="cut")` 替代自交抽壳策略、单段连续多站放样防接缝熔合崩溃与隔舌薄壁偏移负对照验收规范。
+- **3D 二阶 C3D10 FEA 静力学/模态校核 + 3D SIMP 拓扑轻量化工程闭环手册（`cad-gb-standards-and-verify/references/03_fea_c3d10_and_simp_topology_closed_loop.md`，S15）**：基准校核 → 3D SIMP 传力路径寻优（保留装配接口 `passive_boxes` 与单连通性检查）→ CNC 可加工重构（圆角减重窗 + DFM 100 分）→ 终版 FEA 强刚度/模态复核 + 过薄失稳反例四阶段闭环。
+
+### Added & Fixed — 复杂铸件工程图与 B-rep 拓扑壁厚验收升级 (`src/core/`, `src/drawing/`)
+- **多页 A3 续表出图与对称特征分组（`src/drawing/production_drawing.py`, `src/drawing/part_dim_extractor.py`）**：
+  - 针对多孔/多腔复杂铸件新增自动分页 A3 工程图续表与 4×/对称特征归并标注，在盲测铸铁泵体上将尺寸覆盖率由 `64.1%` 提升至 `100.0%`、截断特征由 `29` 降至 `0`、重叠数保持 `0`；
+  - 修复通腔壁面作为内凹底面边界（`recess_wall=True` 且 `depth_mm=None`）时触发 `TypeError` 的边界缺陷，并新增永久回归 `test_through_recess_wall_does_not_crash_drawing`。
+- **复杂铸件 B-rep 拓扑壁厚与跨轴孔组/中文约束验收（`src/core/occ_wall_geometry.py`, `src/core/occ_step_measurement.py`, `src/core/occ_acceptance.py`, `src/core/occ_req_parser.py`）**：
+  - 独立抽离 `occ_wall_geometry.py` 实测内凹贯通通道（`opens_into_recess`）、齐平锪平（`flush_spotface`）、曲面外壁突破（`exterior_breakouts`）与平面倒角判定；
+  - 扩展 `requirements` 支持 `bbox_mm`、跨轴/进刀侧多组 `hole_groups` 与中文 `总长/总宽/总高` 自然语言 `constraint_ir` 精确解析。
+
+### Added & Fixed — OpenCASCADE 减材放样、防 Runge 爆裂与 C3D10 FEA / SIMP 求解器加固 (`src/core/`, `src/ai/`)
+- **原生减材 3D 放样与曲面放样防振荡修复（`src/core/occ_builder.py`, `src/core/schema.py`, `src/core/feature_layering.py`, `src/ai/instruction_schema.py`）**：
+  - 支持 `op: "loft", mode: "cut"` 并自动归入 `LAYER_CUT` 分层，截面数量上限由 `32` 放宽至 `64`；
+  - 修复 OpenCASCADE 对 `>= 3` 站非直纹曲面放样默认全局 $C^2$ 产生 Runge 外鼓爆裂的问题，改用 `continuity="C1", parametrization="ChordLength", maxDegree=3`，经 Stepanoff 离心泵蜗壳验证外包络精确 `204.27 × 224.0 × 115.0 mm`、壁厚均匀 `6.25–6.75 mm`、三剖面零缺陷，偏移砂芯反例精准仅检出隔舌区失败。
+- **3D C3D10 FEA 与 3D SIMP 求解器工程诊断加固（`src/core/workbench_fea_engine.py`, `src/core/occ_topology_opt.py`, `src/core/mcp_cad_engine.py`）**：
+  - `workbench_fea_engine.py` 新增自由度平衡残差（`free_dof_residual`）、特征对残差（`eigen_residual`）与非正特征值守卫；新增复杂多口铸件 Delaunay 3D 网格失败自动回退 **HXT（`Algorithm3D=10`）** 与可调 `curvature_pts` 参数；
+  - `mcp_cad_engine.py` 将 `run_fea_c3d10` DOF 内存保护硬顶与内核对齐至 `60,000` 并采用渐进曲率表 `(12, 10, 8)` 防止粗化退化；
+  - `occ_topology_opt.py` 新增单连通分支审计、OC 更新后终态柔度复核、被动/载荷区保形校验与可选体素场导出（`include_voxel_fields`）。
+- **零 COM 跨平台 CI 永久回归与未见复杂阀体端到端实战盲测**：
+  - 新增 3 套 100% 独立零 COM 回归测试并纳入 `.github/workflows/plugin-ci.yml`：`tests/test_workbench_casting_regression.py`（8 项）、`tests/test_workbench_s14_volute_casing.py`（4 项）、`tests/test_workbench_s15_fea_simp_closed_loop.py`（4 项）；
+  - 全链路无捷径通过全新未见 4 法兰 S 形隔板铸铝阀体（`VALVE BODY`, `105×78×97 mm`）7 工具真实 stdio MCP 盲测：`occ_build_part` 单实体零告警、`occ_measure_and_accept_step` `PASS`（中文约束 100% 覆盖）、`occ_slice_section` 3 剖面 `PASS (0 findings)`、`dfm_audit_part` 诚实检出键槽 90° 内尖角、`render_gb_drawing` 2 页零重叠 `100%` 覆盖且红线 #6 阻断未确认 `CAST ALUMINIUM` 投产、`run_fea_c3d10` 53,334 DOF 探索性静力学+3 阶模态求解通过。
+
+---
+
 ## [Plugin 1.2.0] - 2026-12-26 — 偏心双滑块 360° 动态防撞、解析拔模注塑与 3D 射线倒扣审计、11 本实战手册体系
 
 ### Added — 2 本高难工程专题实战手册 (`plugin/skills/**/references/`，累计 13 领域 / 11 本手册)
