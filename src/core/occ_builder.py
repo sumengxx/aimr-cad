@@ -383,14 +383,70 @@ def _build_helix_solids(occ, f: dict[str, Any]) -> list[tuple[int, int]]:
     start_ang = math.radians(float(f.get("start_angle") or 0.0))
     taper_tan = math.tan(math.radians(float(f.get("taper_angle") or 0.0)))
     sec = f["section"]
+    orient = str(f.get("orientation") or "radial").strip().lower()
 
     u_vec, v_vec, n_vec = _plane_basis(plane)
     w_sign = -1.0 if rev_dir else 1.0
     ang_sign = -1.0 if cw else 1.0
+    st = sec["type"]
 
-    # Sample smooth helical spine (24 pts/rev, bounded cleanly for speed & precision)
-    n_pts = max(24, min(960, int(round(revs * 24.0)) + 1))
-    spine_xyz: list[tuple[float, float, float]] = []
+    # S10 Default: Fixed-radial helical `addThruSections` loft (zero B-spline convex-hull shrinkage & zero coil-to-coil thread drift!)
+    if orient == "radial" and revs <= 16.0:
+        steps_per_rev = 48 if revs <= 8.0 else 36
+        n_steps = max(12, int(round(revs * steps_per_rev)))
+        if st == "rect":
+            w_s, h_s = float(sec["w"]), float(sec["h"])
+            scx, scy = float(sec.get("cx") or 0.0), float(sec.get("cy") or 0.0)
+            poly_pts = [
+                (scx - w_s * 0.5, scy - h_s * 0.5),
+                (scx + w_s * 0.5, scy - h_s * 0.5),
+                (scx + w_s * 0.5, scy + h_s * 0.5),
+                (scx - w_s * 0.5, scy + h_s * 0.5),
+            ]
+        elif st == "polygon":
+            raw_pts = [(float(p[0]), float(p[1])) for p in sec["points"]]
+            if len(raw_pts) > 3 and math.hypot(raw_pts[0][0] - raw_pts[-1][0], raw_pts[0][1] - raw_pts[-1][1]) < 1e-7:
+                raw_pts = raw_pts[:-1]
+            poly_pts = raw_pts
+        else:
+            poly_pts = []
+            r_wire = float(sec["diameter"]) * 0.5
+
+        wires: list[int] = []
+        for k in range(n_steps + 1):
+            frac = k / n_steps
+            theta = start_ang + ang_sign * (2.0 * math.pi * revs * frac)
+            axial = pitch * revs * frac
+            rk = r0 + axial * taper_tan
+            ct, st_a = math.cos(theta), math.sin(theta)
+
+            def _hpt(dr: float, da: float) -> int:
+                u_p = cx + (rk + dr) * ct
+                v_p = cy + (rk + dr) * st_a
+                w_p = start_off + w_sign * axial + da
+                x_p, y_p, z_p = _plane_uv_to_world(plane, u_p, v_p, w_p)
+                return occ.addPoint(x_p, y_p, z_p)
+
+            if st == "circle":
+                # Seam-locked 4 quarter arcs eliminate circular loft twist completely
+                ctr = _hpt(0.0, 0.0)
+                c_pts = [_hpt(r_wire, 0.0), _hpt(0.0, r_wire), _hpt(-r_wire, 0.0), _hpt(0.0, -r_wire)]
+                edges = [occ.addCircleArc(c_pts[j], ctr, c_pts[(j + 1) % 4]) for j in range(4)]
+            else:
+                v_tags = [_hpt(dr, da) for dr, da in poly_pts]
+                edges = [occ.addLine(v_tags[j], v_tags[(j + 1) % len(v_tags)]) for j in range(len(v_tags))]
+            wires.append(occ.addCurveLoop(edges))
+
+        try:
+            out = occ.addThruSections(wires, makeSolid=True, makeRuled=False, maxDegree=3)
+            vols = [(d, t) for d, t in out if d == 3]
+            if vols:
+                return vols
+        except Exception:
+            pass  # Fall through to interpolating spline pipe below
+
+    # Interpolating `addSpline` (NOT `addBSpline`!) + exact analytical start tangent for `normal` mode or >16 turns
+    n_pts = max(36, min(2400, int(round(revs * 36.0)) + 1))
     pt_tags: list[int] = []
     for k in range(n_pts):
         frac = k / (n_pts - 1)
@@ -401,23 +457,26 @@ def _build_helix_solids(occ, f: dict[str, Any]) -> list[tuple[int, int]]:
         v = cy + rk * math.sin(theta)
         w = start_off + w_sign * axial
         x, y, z = _plane_uv_to_world(plane, u, v, w)
-        spine_xyz.append((x, y, z))
         pt_tags.append(occ.addPoint(x, y, z))
 
-    bspline = occ.addBSpline(pt_tags)
-    wire = occ.addWire([bspline], checkClosed=False)
+    spline = occ.addSpline(pt_tags)
+    wire = occ.addWire([spline], checkClosed=False)
 
-    # Local orthonormal frame at helix start: radial R, tangent T, binormal B = T x R
-    p_start = spine_xyz[0]
-    p_next = spine_xyz[1]
-    tx, ty, tz = p_next[0] - p_start[0], p_next[1] - p_start[1], p_next[2] - p_start[2]
+    # Exact analytical helix derivative at start_ang (eliminates first-chord tangent bias!)
+    ca0, sa0 = math.cos(start_ang), math.sin(start_ang)
+    p_start = _plane_uv_to_world(plane, cx + r0 * ca0, cy + r0 * sa0, start_off)
+    du_dr = -r0 * sa0 * ang_sign * (2.0 * math.pi) + pitch * taper_tan * ca0
+    dv_dr = r0 * ca0 * ang_sign * (2.0 * math.pi) + pitch * taper_tan * sa0
+    dw_dr = w_sign * pitch
+    tx = du_dr * u_vec[0] + dv_dr * v_vec[0] + dw_dr * n_vec[0]
+    ty = du_dr * u_vec[1] + dv_dr * v_vec[1] + dw_dr * n_vec[1]
+    tz = du_dr * u_vec[2] + dv_dr * v_vec[2] + dw_dr * n_vec[2]
     tl = math.hypot(tx, ty, tz) or 1.0
     t_vec = (tx / tl, ty / tl, tz / tl)
 
-    rx = math.cos(start_ang) * u_vec[0] + math.sin(start_ang) * v_vec[0]
-    ry = math.cos(start_ang) * u_vec[1] + math.sin(start_ang) * v_vec[1]
-    rz = math.cos(start_ang) * u_vec[2] + math.sin(start_ang) * v_vec[2]
-    # Orthogonalize radial vector against tangent so section plane is strictly perpendicular to spine
+    rx = ca0 * u_vec[0] + sa0 * v_vec[0]
+    ry = ca0 * u_vec[1] + sa0 * v_vec[1]
+    rz = ca0 * u_vec[2] + sa0 * v_vec[2]
     r_dot_t = rx * t_vec[0] + ry * t_vec[1] + rz * t_vec[2]
     rx -= r_dot_t * t_vec[0]
     ry -= r_dot_t * t_vec[1]
@@ -437,7 +496,6 @@ def _build_helix_solids(occ, f: dict[str, Any]) -> list[tuple[int, int]]:
             p_start[2] + dr * r_vec[2] + da * b_vec[2] + w_local * t_vec[2],
         )
 
-    st = sec["type"]
     if st == "circle":
         prof = {"type": "circle", "cx": 0.0, "cy": 0.0, "r": float(sec["diameter"]) * 0.5}
     elif st == "rect":
@@ -520,6 +578,57 @@ def _build_rib_solids(occ, gmsh, f: dict[str, Any], solids: list[tuple[int, int]
     return _extrude_surface(occ, surf, n_vec, thickness)
 
 
+def _compute_oriented_loft_frames(
+    secs: list[dict[str, Any]],
+) -> list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]]:
+    """Build twist-free Bishop / parallel-transport orthonormal frames (origin, u, v, n) for 3D loft sections."""
+    frames: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]] = []
+    prev_n: tuple[float, float, float] | None = None
+    prev_u: tuple[float, float, float] | None = None
+    for sec in secs:
+        org = (float(sec["origin"][0]), float(sec["origin"][1]), float(sec["origin"][2]))
+        nx, ny, nz = (float(sec["normal"][0]), float(sec["normal"][1]), float(sec["normal"][2]))
+        nl = math.hypot(nx, ny, nz) or 1.0
+        n_vec = (nx / nl, ny / nl, nz / nl)
+        if sec.get("u_axis"):
+            raw_u = (float(sec["u_axis"][0]), float(sec["u_axis"][1]), float(sec["u_axis"][2]))
+            dot_un = raw_u[0] * n_vec[0] + raw_u[1] * n_vec[1] + raw_u[2] * n_vec[2]
+            ux, uy, uz = raw_u[0] - dot_un * n_vec[0], raw_u[1] - dot_un * n_vec[1], raw_u[2] - dot_un * n_vec[2]
+            ul = math.hypot(ux, uy, uz) or 1.0
+            u_vec = (ux / ul, uy / ul, uz / ul)
+        elif prev_n is None or prev_u is None:
+            # Prefer world +Z as initial U when curve lies in XY plane (zero twist across 360° planar bends!)
+            ref = (0.0, 0.0, 1.0) if abs(n_vec[2]) < 0.9 else (1.0, 0.0, 0.0)
+            dot_rn = ref[0] * n_vec[0] + ref[1] * n_vec[1] + ref[2] * n_vec[2]
+            ux, uy, uz = ref[0] - dot_rn * n_vec[0], ref[1] - dot_rn * n_vec[1], ref[2] - dot_rn * n_vec[2]
+            ul = math.hypot(ux, uy, uz) or 1.0
+            u_vec = (ux / ul, uy / ul, uz / ul)
+        else:
+            # Parallel-transport prev_u from prev_n to n_vec via minimal Rodrigues rotation
+            cx = prev_n[1] * n_vec[2] - prev_n[2] * n_vec[1]
+            cy = prev_n[2] * n_vec[0] - prev_n[0] * n_vec[2]
+            cz = prev_n[0] * n_vec[1] - prev_n[1] * n_vec[0]
+            cl = math.hypot(cx, cy, cz)
+            dot_nn = max(-1.0, min(1.0, prev_n[0] * n_vec[0] + prev_n[1] * n_vec[1] + prev_n[2] * n_vec[2]))
+            if cl > 1e-8:
+                ang = math.atan2(cl, dot_nn)
+                u_cand = _rodrigues_rotate(prev_u, (cx / cl, cy / cl, cz / cl), ang)
+            else:
+                u_cand = prev_u
+            dot_un = u_cand[0] * n_vec[0] + u_cand[1] * n_vec[1] + u_cand[2] * n_vec[2]
+            ux, uy, uz = u_cand[0] - dot_un * n_vec[0], u_cand[1] - dot_un * n_vec[1], u_cand[2] - dot_un * n_vec[2]
+            ul = math.hypot(ux, uy, uz) or 1.0
+            u_vec = (ux / ul, uy / ul, uz / ul)
+        v_vec = (
+            n_vec[1] * u_vec[2] - n_vec[2] * u_vec[1],
+            n_vec[2] * u_vec[0] - n_vec[0] * u_vec[2],
+            n_vec[0] * u_vec[1] - n_vec[1] * u_vec[0],
+        )
+        frames.append((org, u_vec, v_vec, n_vec))
+        prev_n, prev_u = n_vec, u_vec
+    return frames
+
+
 def _build_angled_solids(occ, f: dict[str, Any], diag_mm: float) -> list[tuple[int, int]]:
     """Build an extrude or cut solid on an arbitrarily offset and tilted datum plane."""
     bp = str(f.get("base_plane") or f.get("plane") or "front").lower()
@@ -530,12 +639,18 @@ def _build_angled_solids(occ, f: dict[str, Any], diag_mm: float) -> list[tuple[i
     rev = bool(f.get("reverse", False))
 
     u0, v0, n0 = _plane_basis(bp)
-    origin = (n0[0] * poff, n0[1] * poff, n0[2] * poff)
     rot_axis = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}[taxis_name]
 
     u_rot = _rodrigues_rotate(u0, rot_axis, tangle_rad)
     v_rot = _rodrigues_rotate(v0, rot_axis, tangle_rad)
     n_rot = _rodrigues_rotate(n0, rot_axis, tangle_rad)
+
+    raw_origin = f.get("origin")
+    if isinstance(raw_origin, (list, tuple)) and len(raw_origin) == 3:
+        ox, oy, oz = float(raw_origin[0]), float(raw_origin[1]), float(raw_origin[2])
+        origin = (ox + n_rot[0] * poff, oy + n_rot[1] * poff, oz + n_rot[2] * poff)
+    else:
+        origin = (n0[0] * poff, n0[1] * poff, n0[2] * poff)
 
     def _tilted_mapper(u: float, v: float, w: float = 0.0) -> tuple[float, float, float]:
         return (
@@ -555,6 +670,45 @@ def _build_angled_solids(occ, f: dict[str, Any], diag_mm: float) -> list[tuple[i
     sgn = -1.0 if rev else 1.0
     surf = _add_profile_surface(occ, f["profile"], _tilted_mapper, 0.0)
     return _extrude_surface(occ, surf, (n_rot[0] * sgn, n_rot[1] * sgn, n_rot[2] * sgn), dep)
+
+
+def _profile_distance_2d(profile: dict[str, Any] | None, u: float, v: float) -> float | None:
+    """Exact 2D distance from point (u, v) to a feature's outer sketch contour (mm), or None if unknown."""
+    if not isinstance(profile, dict):
+        return None
+    ptype = str(profile.get("type") or "").lower()
+    if ptype == "path":
+        try:
+            return float(paths.distance_to_path(profile, u, v))
+        except Exception:
+            return None
+    if ptype == "circle":
+        cx, cy = float(profile.get("cx", 0.0)), float(profile.get("cy", 0.0))
+        r = float(profile.get("r", float(profile.get("diameter", 0.0)) * 0.5))
+        return abs(math.hypot(u - cx, v - cy) - r)
+    if ptype == "rect":
+        x0, y0 = float(profile["x"]), float(profile["y"])
+        x1, y1 = x0 + float(profile["w"]), y0 + float(profile["h"])
+        dx = max(x0 - u, 0.0, u - x1)
+        dy = max(y0 - v, 0.0, v - y1)
+        if dx > 0.0 or dy > 0.0:
+            return math.hypot(dx, dy)
+        return min(u - x0, x1 - u, v - y0, y1 - v)
+    if ptype == "polygon":
+        pts = profile.get("points") or []
+        if len(pts) < 3:
+            return None
+        best = float("inf")
+        n = len(pts)
+        for i in range(n):
+            ax, ay = float(pts[i][0]), float(pts[i][1])
+            bx, by = float(pts[(i + 1) % n][0]), float(pts[(i + 1) % n][1])
+            vx, vy = bx - ax, by - ay
+            l2 = vx * vx + vy * vy
+            t = 0.0 if l2 <= 1e-12 else max(0.0, min(1.0, ((u - ax) * vx + (v - ay) * vy) / l2))
+            best = min(best, math.hypot(u - (ax + t * vx), v - (ay + t * vy)))
+        return best
+    return None
 
 
 def _match_open_faces_for_shell(gmsh, open_faces: list[dict[str, Any]], states: dict[str, dict[str, Any]]) -> list[int]:
@@ -584,6 +738,56 @@ def _extrude_surface(occ, surf_tag: int, normal: tuple[float, float, float], dep
     return [(d, t) for d, t in out if d == 3]
 
 
+def _rot2d(u: float, v: float, ang_rad: float) -> tuple[float, float]:
+    c, s = math.cos(ang_rad), math.sin(ang_rad)
+    return (u * c - v * s, u * s + v * c)
+
+
+def _make_leg_cutout_profile_2d(cutout: dict[str, Any]) -> dict[str, Any]:
+    """Build a 2D closed profile centered at (0,0) in leg-local (s, w) coordinates."""
+    ctype = str(cutout.get("type") or "circle").lower()
+    if ctype == "circle":
+        return {"type": "circle", "cx": 0.0, "cy": 0.0, "r": float(cutout["diameter"]) * 0.5}
+    ang_r = math.radians(float(cutout.get("angle_deg") or 0.0))
+    clen = float(cutout["length"])
+    cwid = float(cutout["width"])
+    if ctype == "slot":
+        r = cwid * 0.5
+        hs = (clen - cwid) * 0.5
+        p0 = _rot2d(-hs, -r, ang_r)
+        p1 = _rot2d(hs, -r, ang_r)
+        c1 = _rot2d(hs, 0.0, ang_r)
+        p2 = _rot2d(hs, r, ang_r)
+        p3 = _rot2d(-hs, r, ang_r)
+        c2 = _rot2d(-hs, 0.0, ang_r)
+        return paths.normalize_path({
+            "type": "path",
+            "start": [p0[0], p0[1]],
+            "segments": [
+                {"type": "line", "to": [p1[0], p1[1]]},
+                {"type": "arc", "center": [c1[0], c1[1]], "to": [p2[0], p2[1]], "clockwise": False},
+                {"type": "line", "to": [p3[0], p3[1]]},
+                {"type": "arc", "center": [c2[0], c2[1]], "to": [p0[0], p0[1]], "clockwise": False},
+            ],
+        })
+    # rect (with optional fillet_r)
+    hl, hw = clen * 0.5, cwid * 0.5
+    corners = [_rot2d(u, v, ang_r) for u, v in ((-hl, -hw), (hl, -hw), (hl, hw), (-hl, hw))]
+    fr = float(cutout.get("fillet_r") or 0.0)
+    if fr > 1e-4:
+        return paths.normalize_path({
+            "type": "path",
+            "start": [corners[0][0], corners[0][1]],
+            "segments": [
+                {"type": "line", "to": [corners[1][0], corners[1][1]], "fillet_r": fr},
+                {"type": "line", "to": [corners[2][0], corners[2][1]], "fillet_r": fr},
+                {"type": "line", "to": [corners[3][0], corners[3][1]], "fillet_r": fr},
+                {"type": "line", "to": [corners[0][0], corners[0][1]], "fillet_r": fr},
+            ],
+        })
+    return {"type": "polygon", "points": [[p[0], p[1]] for p in corners]}
+
+
 def _build_bent_sheet_metal_solid(
     occ,
     *,
@@ -592,18 +796,16 @@ def _build_bent_sheet_metal_solid(
     width_mm: float,
     thickness_mm: float,
     bend_radius_mm: float,
+    leg_cutouts: list[dict[str, Any]] | None = None,
 ) -> tuple[list[tuple[int, int]], dict[str, Any]]:
-    """Build a true bent sheet-metal 3D solid (with inner R and outer R+t arcs) from open bend_points.
-
-    Offsets each straight leg to the right/outside of the polyline orientation so an L-bracket
-    `[[0,40],[0,0],[60,0]]` thickens outward cleanly to `[62, 42, width]` matching SolidWorks!
-    """
+    """Build a true bent sheet-metal 3D solid with exact analytical circular bend arcs (inner R and outer R+t)
+    supporting arbitrary L, U, Z, hat-channel (alternating UP/DOWN bends) and non-90deg oblique bends,
+    plus local-normal bent-leg cutouts (circle / obround slot / filleted rect)."""
     pts = [(float(p[0]), float(p[1])) for p in bend_points]
     t = float(thickness_mm)
     r_in = max(float(bend_radius_mm), 0.1)
     r_out = r_in + t
 
-    # Compute leg lengths & bend angles for K-factor flat-blank math
     n_seg = len(pts) - 1
     dirs: list[tuple[float, float]] = []
     seg_lens: list[float] = []
@@ -615,73 +817,144 @@ def _build_bent_sheet_metal_solid(
         dirs.append((dx / ln, dy / ln))
         seg_lens.append(ln)
 
-    # Determine consistent outward normal for each segment (left normal of travel: (-dy, dx) vs right: (dy, -dx))
-    # For `[[0,40],[0,0],[60,0]]`, d0=(0,-1), d1=(1,0): cross = d0x*d1y - d0y*d1x = +1 (CCW bend around inner corner!)
-    # Outward (outside of the L) is right-hand normal `(dy, -dx)`: seg0 -> (-1,0), seg1 -> (0,-1)!
-    cross_sum = 0.0
-    for d0, d1 in zip(dirs[:-1], dirs[1:]):
-        cross_sum += d0[0] * d1[1] - d0[1] * d1[0]
-    out_sign = 1.0 if cross_sum >= 0.0 else -1.0
+    # Consistent sheet-side reference orientation: Side-A = polyline `pts`, Side-B = `pts + t * ref_normal(d)`
+    cross_sum = sum(d0[0] * d1[1] - d0[1] * d1[0] for d0, d1 in zip(dirs[:-1], dirs[1:]))
+    ref_sign = 1.0 if cross_sum >= 0.0 else -1.0
 
-    def _out_normal(d: tuple[float, float]) -> tuple[float, float]:
-        # Right normal = (dy, -dx) when out_sign=+1
-        return (out_sign * d[1], -out_sign * d[0])
+    def _ref_normal(d: tuple[float, float]) -> tuple[float, float]:
+        return (ref_sign * d[1], -ref_sign * d[0])
 
-    # Build thick cross-section polygon with smooth arc sampling at every interior bend corner
-    # (OpenCASCADE handles clean polygon-or-arc loop; 16-segment smooth circular fillet arcs ensure rock-solid Booleans)
-    inner_chain: list[tuple[float, float]] = [pts[0]]
-    outer_chain: list[tuple[float, float]] = []
-    n0 = _out_normal(dirs[0])
-    outer_chain.append((pts[0][0] + n0[0] * t, pts[0][1] + n0[1] * t))
-
+    # Precompute exact per-corner tangency & arc centers handling BOTH UP (same_side) and DOWN (opposite) bends!
+    corner_info: list[dict[str, Any]] = []
     bend_angles_deg: list[float] = []
+    bend_directions: list[str] = []
     for i in range(1, len(pts) - 1):
-        d_prev = dirs[i - 1]
-        d_next = dirs[i]
+        d_prev, d_next = dirs[i - 1], dirs[i]
+        cross_i = d_prev[0] * d_next[1] - d_prev[1] * d_next[0]
         dot_val = max(-1.0, min(1.0, d_prev[0] * d_next[0] + d_prev[1] * d_next[1]))
-        turn_rad = math.acos(dot_val)  # 90 deg for L-bend
+        turn_rad = math.acos(dot_val)
         bend_angles_deg.append(round(math.degrees(turn_rad), 3))
         if turn_rad < 1e-4:
-            inner_chain.append(pts[i])
-            ni = _out_normal(d_next)
-            outer_chain.append((pts[i][0] + ni[0] * t, pts[i][1] + ni[1] * t))
+            ni = _ref_normal(d_next)
+            bend_directions.append("UP")
+            corner_info.append({"straight": True, "a": pts[i], "b": (pts[i][0] + ni[0] * t, pts[i][1] + ni[1] * t)})
             continue
 
-        # Tangent setback along inner polyline: sb_in = r_in * tan(turn/2)
-        sb = r_in * math.tan(turn_rad * 0.5)
-        n_prev = _out_normal(d_prev)
-        n_next = _out_normal(d_next)
-        # Inner tangent points on incoming & outgoing legs
-        ti_a = (pts[i][0] - d_prev[0] * sb, pts[i][1] - d_prev[1] * sb)
-        ti_b = (pts[i][0] + d_next[0] * sb, pts[i][1] + d_next[1] * sb)
-        # Arc center sits inward (-n_prev) by r_in from ti_a!
-        cx = ti_a[0] - n_prev[0] * r_in
-        cy = ti_a[1] - n_prev[1] * r_in
+        same_side = (cross_i * ref_sign) >= 0.0
+        bend_directions.append("UP" if same_side else "DOWN")
+        n_prev = _ref_normal(d_prev)
+        n_next = _ref_normal(d_next)
+        if same_side:
+            # Concave on Side-A (radius r_in), convex on Side-B (radius r_out)
+            sb_a = r_in * math.tan(turn_rad * 0.5)
+            a_in = (pts[i][0] - d_prev[0] * sb_a, pts[i][1] - d_prev[1] * sb_a)
+            a_out = (pts[i][0] + d_next[0] * sb_a, pts[i][1] + d_next[1] * sb_a)
+            cx = a_in[0] - n_prev[0] * r_in
+            cy = a_in[1] - n_prev[1] * r_in
+            b_in = (cx + n_prev[0] * r_out, cy + n_prev[1] * r_out)
+            b_out = (cx + n_next[0] * r_out, cy + n_next[1] * r_out)
+        else:
+            # Opposite bend: convex on Side-A (radius r_out), concave on Side-B (radius r_in)
+            sb_a = r_out * math.tan(turn_rad * 0.5)
+            a_in = (pts[i][0] - d_prev[0] * sb_a, pts[i][1] - d_prev[1] * sb_a)
+            a_out = (pts[i][0] + d_next[0] * sb_a, pts[i][1] + d_next[1] * sb_a)
+            cx = a_in[0] + n_prev[0] * r_out
+            cy = a_in[1] + n_prev[1] * r_out
+            b_in = (cx - n_prev[0] * r_in, cy - n_prev[1] * r_in)
+            b_out = (cx - n_next[0] * r_in, cy - n_next[1] * r_in)
 
-        # Outer tangent points at distance r_out from arc center
-        to_a = (cx + n_prev[0] * r_out, cy + n_prev[1] * r_out)
-        to_b = (cx + n_next[0] * r_out, cy + n_next[1] * r_out)
+        corner_info.append({
+            "straight": False,
+            "center": (cx, cy),
+            "a_in": a_in,
+            "a_out": a_out,
+            "b_in": b_in,
+            "b_out": b_out,
+            "cw_a": (cross_i < 0.0),
+            "cw_b_rev": (cross_i > 0.0),
+        })
 
-        a_start = math.atan2(ti_a[1] - cy, ti_a[0] - cx)
-        a_end = math.atan2(ti_b[1] - cy, ti_b[0] - cx)
-        # Shortest angular sweep
-        da = (a_end - a_start + math.pi) % (2.0 * math.pi) - math.pi
-        steps = 12
-        for k in range(steps + 1):
-            ang = a_start + da * (k / steps)
-            inner_chain.append((cx + r_in * math.cos(ang), cy + r_in * math.sin(ang)))
-            outer_chain.append((cx + r_out * math.cos(ang), cy + r_out * math.sin(ang)))
+    # Assemble exact analytical closed `path` (line + circular arc segments!) for smooth cylindrical bend faces
+    n0 = _ref_normal(dirs[0])
+    n_last = _ref_normal(dirs[-1])
+    b_start = (pts[0][0] + n0[0] * t, pts[0][1] + n0[1] * t)
+    b_end = (pts[-1][0] + n_last[0] * t, pts[-1][1] + n_last[1] * t)
 
-    inner_chain.append(pts[-1])
-    n_last = _out_normal(dirs[-1])
-    outer_chain.append((pts[-1][0] + n_last[0] * t, pts[-1][1] + n_last[1] * t))
+    segs: list[dict[str, Any]] = []
+    cur = pts[0]
 
-    full_loop = inner_chain + list(reversed(outer_chain))
+    def _add_line_to(pt: tuple[float, float]) -> None:
+        nonlocal cur
+        if math.hypot(pt[0] - cur[0], pt[1] - cur[1]) > 1e-6:
+            segs.append({"type": "line", "to": [pt[0], pt[1]]})
+            cur = pt
+
+    # Side-A forward
+    for ci in corner_info:
+        if ci["straight"]:
+            _add_line_to(ci["a"])
+        else:
+            _add_line_to(ci["a_in"])
+            segs.append({
+                "type": "arc",
+                "center": [ci["center"][0], ci["center"][1]],
+                "to": [ci["a_out"][0], ci["a_out"][1]],
+                "clockwise": bool(ci["cw_a"]),
+            })
+            cur = ci["a_out"]
+    _add_line_to(pts[-1])
+    # End cap to Side-B
+    _add_line_to(b_end)
+    # Side-B reversed
+    for ci in reversed(corner_info):
+        if ci["straight"]:
+            _add_line_to(ci["b"])
+        else:
+            _add_line_to(ci["b_out"])
+            segs.append({
+                "type": "arc",
+                "center": [ci["center"][0], ci["center"][1]],
+                "to": [ci["b_in"][0], ci["b_in"][1]],
+                "clockwise": bool(ci["cw_b_rev"]),
+            })
+            cur = ci["b_in"]
+    _add_line_to(b_start)
+    _add_line_to(pts[0])
+
+    strip_prof = paths.normalize_path({"type": "path", "start": [pts[0][0], pts[0][1]], "segments": segs})
     mapper = lambda u, v, w=0.0: _plane_uv_to_world(plane, u, v, w)
-    surf = _add_profile_surface(occ, {"type": "polygon", "points": full_loop}, mapper, 0.0)
+    surf = _add_profile_surface(occ, strip_prof, mapper, 0.0)
     vols = _extrude_surface(occ, surf, _plane_normal(plane), float(width_mm))
 
-    # Effective outer legs (each end of bend grows by t when thickening outward!)
+    # Punch any declared bent-leg cutouts strictly normal to each bent leg (only thickness + 1mm -> never pierces opposite legs!)
+    if leg_cutouts and vols:
+        u_vec, v_vec, w_vec = _plane_basis(plane)
+        punch_vols: list[tuple[int, int]] = []
+        for rc in leg_cutouts:
+            leg_i = int(rc["leg"])
+            d_j = dirs[leg_i]
+            n_j = _ref_normal(d_j)
+            s_mm = float(rc["s_mm"])
+            w_mm = float(rc["w_mm"])
+            orig = _plane_uv_to_world(plane, pts[leg_i][0] + s_mm * d_j[0], pts[leg_i][1] + s_mm * d_j[1], w_mm)
+            e_s = (d_j[0] * u_vec[0] + d_j[1] * v_vec[0], d_j[0] * u_vec[1] + d_j[1] * v_vec[1], d_j[0] * u_vec[2] + d_j[1] * v_vec[2])
+            e_w = w_vec
+            e_n = (n_j[0] * u_vec[0] + n_j[1] * v_vec[0], n_j[0] * u_vec[1] + n_j[1] * v_vec[1], n_j[0] * u_vec[2] + n_j[1] * v_vec[2])
+
+            def _cut_mapper(ls: float, lw: float, ln_off: float = 0.0, o=orig, es=e_s, ew=e_w, en=e_n):
+                return (
+                    o[0] + ls * es[0] + lw * ew[0] + ln_off * en[0],
+                    o[1] + ls * es[1] + lw * ew[1] + ln_off * en[1],
+                    o[2] + ls * es[2] + lw * ew[2] + ln_off * en[2],
+                )
+
+            cprof = _make_leg_cutout_profile_2d(rc)
+            csurf = _add_profile_surface(occ, cprof, _cut_mapper, -0.5)
+            punch_vols.extend(_extrude_surface(occ, csurf, e_n, t + 1.0))
+        if punch_vols:
+            cut_res, _ = occ.cut(vols, punch_vols, removeObject=True, removeTool=True)
+            vols = [(d, tg) for d, tg in (cut_res or []) if d == 3]
+
     outer_legs = [
         seg_lens[idx] + (t if (idx == 0 or idx == n_seg - 1) else 2.0 * t)
         for idx in range(n_seg)
@@ -690,12 +963,23 @@ def _build_bent_sheet_metal_solid(
         "inner_legs_mm": [round(x, 3) for x in seg_lens],
         "outer_legs_mm": [round(x, 3) for x in outer_legs],
         "bend_angles_deg": bend_angles_deg,
+        "bend_directions": bend_directions,
     }
     return vols, meta
 
 
-def write_sheet_metal_flat_dxf(dxf_path: Path, flat_length_mm: float, width_mm: float, bend_positions_mm: list[float]) -> Path:
-    """Write a true 1:1 ASCII R12 DXF with outer laser-cut boundary + interior BEND_LINES layer."""
+def write_sheet_metal_flat_dxf(
+    dxf_path: Path,
+    flat_length_mm: float,
+    width_mm: float,
+    bend_positions_mm: list[float],
+    *,
+    bend_directions: list[str] | None = None,
+    bend_angles_deg: list[float] | None = None,
+    flat_cutouts: list[dict[str, Any]] | None = None,
+) -> Path:
+    """Write a true 1:1 ASCII R12 DXF with OUTER_CONTOUR, INNER_CUTOUTS (holes/slots/windows),
+    BEND_LINES (UP=green / DOWN=blue), and BEND_NOTES layers for CNC laser cutting & press-brake."""
     L = float(flat_length_mm)
     W = float(width_mm)
     lines = [
@@ -705,31 +989,95 @@ def write_sheet_metal_flat_dxf(dxf_path: Path, flat_length_mm: float, width_mm: 
         "0", "ENDSEC",
         "0", "SECTION",
         "2", "TABLES",
-        "0", "TABLE", "2", "LAYER", "70", "2",
+        "0", "TABLE", "2", "LAYER", "70", "4",
         "0", "LAYER", "2", "OUTER_CONTOUR", "70", "0", "62", "7", "6", "CONTINUOUS",
+        "0", "LAYER", "2", "INNER_CUTOUTS", "70", "0", "62", "1", "6", "CONTINUOUS",
         "0", "LAYER", "2", "BEND_LINES", "70", "0", "62", "5", "6", "DASHED",
+        "0", "LAYER", "2", "BEND_NOTES", "70", "0", "62", "3", "6", "CONTINUOUS",
         "0", "ENDTAB",
         "0", "ENDSEC",
         "0", "SECTION",
         "2", "ENTITIES",
     ]
 
-    def _add_line(layer: str, x1: float, y1: float, x2: float, y2: float):
+    def _add_line(layer: str, x1: float, y1: float, x2: float, y2: float, color: int | None = None):
+        lines.extend(["0", "LINE", "8", layer])
+        if color is not None:
+            lines.extend(["62", str(color)])
         lines.extend([
-            "0", "LINE", "8", layer,
             "10", f"{x1:.4f}", "20", f"{y1:.4f}", "30", "0.0000",
             "11", f"{x2:.4f}", "21", f"{y2:.4f}", "31", "0.0000",
         ])
 
-    # 4 outer cut boundary lines (1:1 mm)
+    def _add_circle(layer: str, cx: float, cy: float, r: float):
+        lines.extend([
+            "0", "CIRCLE", "8", layer,
+            "10", f"{cx:.4f}", "20", f"{cy:.4f}", "30", "0.0000",
+            "40", f"{r:.4f}",
+        ])
+
+    def _add_arc(layer: str, cx: float, cy: float, r: float, a0_deg: float, a1_deg: float):
+        lines.extend([
+            "0", "ARC", "8", layer,
+            "10", f"{cx:.4f}", "20", f"{cy:.4f}", "30", "0.0000",
+            "40", f"{r:.4f}",
+            "50", f"{a0_deg % 360.0:.4f}",
+            "51", f"{a1_deg % 360.0:.4f}",
+        ])
+
+    def _add_text(layer: str, x: float, y: float, text: str, height: float = 2.5):
+        lines.extend([
+            "0", "TEXT", "8", layer,
+            "10", f"{x:.4f}", "20", f"{y:.4f}", "30", "0.0000",
+            "40", f"{height:.2f}",
+            "1", text,
+        ])
+
+    # 4 outer laser-cut boundary lines (1:1 mm)
     _add_line("OUTER_CONTOUR", 0.0, 0.0, L, 0.0)
     _add_line("OUTER_CONTOUR", L, 0.0, L, W)
     _add_line("OUTER_CONTOUR", L, W, 0.0, W)
     _add_line("OUTER_CONTOUR", 0.0, W, 0.0, 0.0)
-    # Interior bend lines
-    for bx in bend_positions_mm:
+
+    # Interior bend lines (color 3=green UP, 5=blue DOWN) + shop-floor press-brake callouts
+    for b_idx, bx in enumerate(bend_positions_mm):
         if 0.0 < float(bx) < L:
-            _add_line("BEND_LINES", float(bx), 0.0, float(bx), W)
+            bdir = (bend_directions[b_idx] if bend_directions and b_idx < len(bend_directions) else "UP")
+            bang = (bend_angles_deg[b_idx] if bend_angles_deg and b_idx < len(bend_angles_deg) else 90.0)
+            _add_line("BEND_LINES", float(bx), 0.0, float(bx), W, color=(3 if bdir == "UP" else 5))
+            _add_text("BEND_NOTES", float(bx) + 1.0, W + 2.0, f"B{b_idx + 1} {bdir} {bang:g}deg")
+
+    # Unfolded interior holes, obround slots, and rectangular windows on INNER_CUTOUTS
+    for fc in (flat_cutouts or []):
+        cx, cy = float(fc["flat_center_mm"][0]), float(fc["flat_center_mm"][1])
+        ctype = str(fc.get("type") or "circle").lower()
+        if ctype == "circle":
+            _add_circle("INNER_CUTOUTS", cx, cy, float(fc["diameter"]) * 0.5)
+        else:
+            prof_2d = _make_leg_cutout_profile_2d(fc)
+            if prof_2d["type"] == "polygon":
+                pts_c = [(cx + p[0], cy + p[1]) for p in prof_2d["points"]]
+                for k in range(len(pts_c)):
+                    pa, pb = pts_c[k], pts_c[(k + 1) % len(pts_c)]
+                    _add_line("INNER_CUTOUTS", pa[0], pa[1], pb[0], pb[1])
+            elif prof_2d["type"] == "path":
+                cur_p = (cx + prof_2d["start"][0], cy + prof_2d["start"][1])
+                for seg in prof_2d["segments"]:
+                    if seg["type"] == "line":
+                        nxt = (cx + seg["to"][0], cy + seg["to"][1])
+                        _add_line("INNER_CUTOUTS", cur_p[0], cur_p[1], nxt[0], nxt[1])
+                        cur_p = nxt
+                    elif seg["type"] == "arc":
+                        acx, acy = cx + seg["center"][0], cy + seg["center"][1]
+                        nxt = (cx + seg["to"][0], cy + seg["to"][1])
+                        rad = math.hypot(cur_p[0] - acx, cur_p[1] - acy)
+                        a0 = math.degrees(math.atan2(cur_p[1] - acy, cur_p[0] - acx))
+                        a1 = math.degrees(math.atan2(nxt[1] - acy, nxt[0] - acx))
+                        if seg.get("clockwise"):
+                            _add_arc("INNER_CUTOUTS", acx, acy, rad, a1, a0)
+                        else:
+                            _add_arc("INNER_CUTOUTS", acx, acy, rad, a0, a1)
+                        cur_p = nxt
 
     lines.extend(["0", "ENDSEC", "0", "EOF", ""])
     dxf_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1053,9 +1401,43 @@ def _extract_current_mesh_json(gmsh_mod, *, samples_per_edge: int = 16) -> dict[
         except Exception:
             continue
 
-    # Keep exact analytical OCC bounds for curved primitives (cylinders/spheres),
-    # while clamping untrimmed NURBS control-hull overhangs (>0.25 mm beyond actual surface mesh).
-    if tri_pos:
+    # Keep exact analytical OCC bounds for analytical primitives (plane/cylinder/sphere/cone/torus),
+    # while using tight triangulated surface bounds for freeform B-spline/NURBS faces (loft/sweep/fillet)
+    # so loose NURBS control polygons never bloat reported `bbox_mm` or cause discontinuous jumps.
+    if faces_meta and tri_pos:
+        u_lo = [float("inf"), float("inf"), float("inf")]
+        u_hi = [float("-inf"), float("-inf"), float("-inf")]
+        for fm in faces_meta:
+            ts = int(fm.get("tri_start") or 0)
+            tc = int(fm.get("tri_count") or 0)
+            fb = fm.get("bounds_mm")
+            f_lo = f_hi = None
+            if tc > 0:
+                sl = tri_pos[ts * 9 : (ts + tc) * 9]
+                if sl:
+                    f_lo = [min(sl[0::3]), min(sl[1::3]), min(sl[2::3])]
+                    f_hi = [max(sl[0::3]), max(sl[1::3]), max(sl[2::3])]
+            if fm.get("kind") in ("plane", "cylinder", "cone", "sphere", "torus") and isinstance(fb, list) and len(fb) == 6:
+                b_lo = [float(fb[0]), float(fb[1]), float(fb[2])]
+                b_hi = [float(fb[3]), float(fb[4]), float(fb[5])]
+                if f_lo is not None and f_hi is not None:
+                    # Preserve analytical curvature on cylinders/spheres while guarding trimmed overhangs
+                    for k in range(3):
+                        if f_lo[k] - b_lo[k] > 0.25:
+                            b_lo[k] = f_lo[k]
+                        if b_hi[k] - f_hi[k] > 0.25:
+                            b_hi[k] = f_hi[k]
+                f_lo, f_hi = b_lo, b_hi
+            if f_lo is not None and f_hi is not None:
+                for k in range(3):
+                    if f_lo[k] < u_lo[k]:
+                        u_lo[k] = f_lo[k]
+                    if f_hi[k] > u_hi[k]:
+                        u_hi[k] = f_hi[k]
+        if all(math.isfinite(v) for v in (*u_lo, *u_hi)):
+            xmin, ymin, zmin = u_lo
+            xmax, ymax, zmax = u_hi
+    elif tri_pos:
         xs = tri_pos[0::3]
         ys = tri_pos[1::3]
         zs = tri_pos[2::3]
@@ -1350,8 +1732,17 @@ def build_part_occ(
                 nonlocal solids
                 if not tool_vols or not solids:
                     return
-                res, _ = occ.cut(solids, tool_vols, removeObject=True, removeTool=True)
-                solids = [(d, t) for d, t in res if d == 3]
+                cut_targets = [s for s in solids if s not in protected_vols]
+                kept_protected = [s for s in solids if s in protected_vols]
+                if not cut_targets:
+                    return
+                res, _ = occ.cut(cut_targets, tool_vols, removeObject=True, removeTool=True)
+                solids = kept_protected + [(d, t) for d, t in res if d == 3]
+
+            has_helix_cut = any(
+                str(ft.get("op") or "").lower() == "helix" and str(ft.get("mode") or "add").lower() == "cut"
+                for ft in features
+            )
 
             for f in features:
                 fid = str(f["id"])
@@ -1363,8 +1754,18 @@ def build_part_occ(
                     depth = float(f["depth"])
                     if f.get("reverse"):
                         normal = (-normal[0], -normal[1], -normal[2])
-                    surf = _add_profile_surface(occ, f["profile"], mapper, 0.0)
-                    vols = _extrude_surface(occ, surf, normal, depth)
+                    prof_ext = f["profile"]
+                    if has_helix_cut and str(prof_ext.get("type") or "").lower() == "circle":
+                        # S10: True single-seam analytical Cylinder rotated +0.42 rad off 0°/90°/180°/270°
+                        # so downstream 3D helical thread cuts (`occ.cut`) never hit 4-arc seam degeneracy!
+                        c0 = mapper(float(prof_ext["cx"]), float(prof_ext["cy"]), 0.0)
+                        dx, dy, dz = normal[0] * depth, normal[1] * depth, normal[2] * depth
+                        ctag = occ.addCylinder(c0[0], c0[1], c0[2], dx, dy, dz, float(prof_ext["r"]))
+                        occ.rotate([(3, ctag)], c0[0], c0[1], c0[2], normal[0], normal[1], normal[2], 0.42)
+                        vols = [(3, ctag)]
+                    else:
+                        surf = _add_profile_surface(occ, prof_ext, mapper, 0.0)
+                        vols = _extrude_surface(occ, surf, normal, depth)
                     merge_flag = bool(f.get("merge", True))
                     _fuse_into_solids(vols, merge=merge_flag, fid_tag=fid)
                     # Register exact world geometry state for downstream `on` face references (R12.2: supports all 6 face kinds!)
@@ -1418,8 +1819,9 @@ def build_part_occ(
 
                 elif op == "sphere":
                     cx, cy = float(f["center"][0]), float(f["center"][1])
+                    w_off = float(f.get("start_offset") or 0.0)
                     r = float(f["diameter"]) * 0.5
-                    px, py, pz = _plane_uv_to_world(f.get("plane", "front"), cx, cy, 0.0)
+                    px, py, pz = _plane_uv_to_world(f.get("plane", "front"), cx, cy, w_off)
                     sp_tag = occ.addSphere(px, py, pz, r)
                     merge_flag = bool(f.get("merge", True))
                     _fuse_into_solids([(3, sp_tag)], merge=merge_flag, fid_tag=fid)
@@ -1433,19 +1835,21 @@ def build_part_occ(
                     bend_r = float(f.get("bend_radius") or thick)
                     k_fac = float(f.get("k_factor") or 0.42)
                     if f.get("bend_points"):
+                        leg_cuts = f.get("leg_cutouts") or []
                         vols, sm_meta = _build_bent_sheet_metal_solid(
                             occ, plane=plane, bend_points=f["bend_points"],
                             width_mm=float(f["width"]), thickness_mm=thick, bend_radius_mm=bend_r,
+                            leg_cutouts=leg_cuts,
                         )
                         _fuse_into_solids(vols, merge=True)
-                        # Compute exact K-factor flat blank & write 1:1 DXF!
-                        sheet_metal_flat_info = mfg_prim.compute_sheet_metal_flat_blank(
+                        # Compute exact K-factor neutral-axis flat blank (supports L/U/Z/hat/oblique bends + unfolded cutouts!)
+                        sheet_metal_flat_info = mfg_prim.compute_bent_polyline_flat_blank(
+                            bend_points=f["bend_points"],
                             thickness_mm=thick,
-                            legs_mm=sm_meta["outer_legs_mm"],
-                            bend_angles_deg=sm_meta["bend_angles_deg"],
                             bend_radius_mm=bend_r,
                             k_factor=k_fac,
                             width_mm=float(f["width"]),
+                            leg_cutouts=leg_cuts,
                         )
                         if f.get("export_flat_dxf", True):
                             flat_dxf_path = write_sheet_metal_flat_dxf(
@@ -1453,6 +1857,9 @@ def build_part_occ(
                                 sheet_metal_flat_info["flat_blank_length_mm"],
                                 float(f["width"]),
                                 sheet_metal_flat_info["bend_line_positions_mm"],
+                                bend_directions=sheet_metal_flat_info.get("bend_directions"),
+                                bend_angles_deg=[b["angle_deg"] for b in sheet_metal_flat_info.get("bends") or []],
+                                flat_cutouts=sheet_metal_flat_info.get("cutouts"),
                             )
                         occ.synchronize()
                         bb = gmsh.model.getBoundingBox(-1, -1)
@@ -1546,9 +1953,13 @@ def build_part_occ(
                         journal_side=str(f.get("journal_side") or "negative"),
                         shoulder_d_mm=f.get("shoulder_diameter"),
                         undercut_form=str(f.get("form") or "F"),
+                        b1_mm=f.get("b1"),
+                        b2_mm=f.get("b2"),
+                        h_mm=f.get("h"),
+                        r_mm=f.get("r"),
                     )
                     s_axis = str(f.get("shaft_axis") or "z").lower()
-                    rz_pts = uc["revolve_profile_rz_mm"]
+                    uc_prof = uc.get("revolve_profile_path") or {"type": "polygon", "points": uc["revolve_profile_rz_mm"]}
                     if s_axis == "z":
                         # Revolve (r, z) in X-Z plane around Z-axis (0,0,0)->(0,0,1)
                         mapper = lambda r_v, z_v, w=0.0: (float(r_v), 0.0, float(z_v))
@@ -1559,7 +1970,7 @@ def build_part_occ(
                     else:
                         mapper = lambda r_v, z_v, w=0.0: (float(r_v), float(z_v), 0.0)
                         ax_pt, ax_dir = (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)
-                    surf = _add_profile_surface(occ, {"type": "polygon", "points": rz_pts}, mapper, 0.0)
+                    surf = _add_profile_surface(occ, uc_prof, mapper, 0.0)
                     out = occ.revolve([(2, surf)], ax_pt[0], ax_pt[1], ax_pt[2], ax_dir[0], ax_dir[1], ax_dir[2], 2.0 * math.pi)
                     tools = [(d, t) for d, t in out if d == 3]
                     _cut_from_solids(tools)
@@ -1633,7 +2044,12 @@ def build_part_occ(
                                 out_r = occ.revolve([(2, surf)], p0[0], p0[1], p0[2], dx / dl, dy / dl, dz / dl, math.radians(float(src_f.get("angle") or 360.0)))
                                 inst_vols = [(d, t) for d, t in out_r if d == 3]
                             elif src_op == "sphere":
-                                px, py, pz = _plane_uv_to_world(src_f.get("plane", "front"), float(src_f["center"][0]), float(src_f["center"][1]), 0.0)
+                                px, py, pz = _plane_uv_to_world(
+                                    src_f.get("plane", "front"),
+                                    float(src_f["center"][0]),
+                                    float(src_f["center"][1]),
+                                    float(src_f.get("start_offset") or 0.0),
+                                )
                                 inst_vols = [(3, occ.addSphere(px, py, pz, float(src_f["diameter"]) * 0.5))]
                             elif src_op == "rib":
                                 inst_vols = _build_rib_solids(occ, gmsh, src_f, solids)
@@ -1701,13 +2117,45 @@ def build_part_occ(
                                 except ValueError:
                                     axis_target = None
                                 break
-                        for _d, etag in gmsh.model.getEntities(1):
+                        # Scan only live 1D edges actually attached to active 3D solids (never orphan curves)
+                        live_faces = gmsh.model.getBoundary(solids, combined=False, oriented=False, recursive=False)
+                        live_edges_raw = gmsh.model.getBoundary(live_faces, combined=False, oriented=False, recursive=False)
+                        live_edge_tags = list(dict.fromkeys(abs(t) for d, t in live_edges_raw if d == 1))
+
+                        def _edge_curve_mid_xyz(et: int, eb_box: tuple[float, ...]) -> tuple[float, float, float]:
+                            try:
+                                b_lo, b_hi = gmsh.model.getParametrizationBounds(1, et)
+                                t_mid = 0.5 * (float(b_lo[0]) + float(b_hi[0]))
+                                pt = gmsh.model.getValue(1, et, [t_mid])
+                                return float(pt[0]), float(pt[1]), float(pt[2])
+                            except Exception:
+                                return (
+                                    0.5 * (eb_box[0] + eb_box[3]),
+                                    0.5 * (eb_box[1] + eb_box[4]),
+                                    0.5 * (eb_box[2] + eb_box[5]),
+                                )
+
+                        def _edge_curve_mid_xy(et: int, eb_box: tuple[float, ...]) -> tuple[float, float]:
+                            mx, my, _ = _edge_curve_mid_xyz(et, eb_box)
+                            return mx, my
+
+                        bbox_filter = f.get("bbox")
+
+                        for etag in live_edge_tags:
                             ctype = gmsh.model.getType(1, etag).lower()
                             if edge_kind == "circle" and "circle" not in ctype and "ellipse" not in ctype:
                                 continue
                             if edge_kind == "line" and "line" not in ctype:
                                 continue
                             eb = gmsh.model.getBoundingBox(1, etag)
+                            if bbox_filter is not None:
+                                mx, my, mz = _edge_curve_mid_xyz(etag, eb)
+                                if not (
+                                    bbox_filter[0] <= mx <= bbox_filter[3]
+                                    and bbox_filter[1] <= my <= bbox_filter[4]
+                                    and bbox_filter[2] <= mz <= bbox_filter[5]
+                                ):
+                                    continue
                             ez0, ez1 = eb[2], eb[5]
                             if axis_target is not None:
                                 ax_i, ax_val = axis_target
@@ -1725,11 +2173,21 @@ def build_part_occ(
                             elif face in ("vertical_corners", "vertical"):
                                 if abs(eb[3] - eb[0]) < 0.05 and abs(eb[4] - eb[1]) < 0.05 and abs((ez1 - ez0) - abs(z1 - z0)) < 0.2:
                                     cand_edges.append(etag)
-                            elif face in ("top_edges", "top"):
+                            elif face in ("top_edges", "top", "outer_top_edges", "outer_top"):
                                 if abs(ez0 - z1) < 0.15 and abs(ez1 - z1) < 0.15:
+                                    if face.startswith("outer_"):
+                                        emx, emy = _edge_curve_mid_xy(etag, eb)
+                                        d_prof = _profile_distance_2d(src_st.get("profile"), emx, emy)
+                                        if d_prof is not None and d_prof > 0.45:
+                                            continue
                                     cand_edges.append(etag)
-                            elif face in ("bottom_edges", "bottom"):
+                            elif face in ("bottom_edges", "bottom", "outer_bottom_edges", "outer_bottom"):
                                 if abs(ez0 - z0) < 0.15 and abs(ez1 - z0) < 0.15:
+                                    if face.startswith("outer_"):
+                                        emx, emy = _edge_curve_mid_xy(etag, eb)
+                                        d_prof = _profile_distance_2d(src_st.get("profile"), emx, emy)
+                                        if d_prof is not None and d_prof > 0.45:
+                                            continue
                                     cand_edges.append(etag)
                             elif face in ("circular_edges", "seam", "hole_rims", "shoulder"):
                                 if "circle" in ctype or "bspline" in ctype:
@@ -1753,39 +2211,127 @@ def build_part_occ(
                             "reason": "",
                         }
                         if cand_edges:
-                            try:
-                                vol_tags = [t for _, t in solids]
-                                old_solids = list(solids)
+                            def _try_edge_op(edges_to_try: list[int]) -> list[tuple[int, int]]:
+                                vtags = [t for _, t in solids]
                                 if op == "fillet":
-                                    out = occ.fillet(vol_tags, cand_edges, [val_mm], removeVolume=False)
+                                    out_op = occ.fillet(vtags, edges_to_try, [val_mm], removeVolume=False)
                                 else:
-                                    # Supply adjacent surface tag per curve as required by OpenCASCADE chamfer
-                                    adj_surfs: list[int] = []
-                                    valid_edges: list[int] = []
-                                    for etag in cand_edges:
-                                        up, _ = gmsh.model.getAdjacencies(1, etag)
-                                        if len(up) > 0:
-                                            valid_edges.append(etag)
-                                            adj_surfs.append(int(up[0]))
-                                    out = occ.chamfer(vol_tags, valid_edges, adj_surfs, [val_mm] * len(valid_edges), removeVolume=False) if valid_edges else []
-                                new_vols = [(d, t) for d, t in (out or []) if d == 3]
-                                if new_vols:
-                                    to_drop = [s for s in old_solids if s not in new_vols]
-                                    if to_drop:
+                                    adj_s: list[int] = []
+                                    val_e: list[int] = []
+                                    for et in edges_to_try:
+                                        up_s, _ = gmsh.model.getAdjacencies(1, et)
+                                        if len(up_s) > 0:
+                                            val_e.append(et)
+                                            adj_s.append(int(up_s[0]))
+                                    out_op = occ.chamfer(vtags, val_e, adj_s, [val_mm] * len(val_e), removeVolume=False) if val_e else []
+                                return [(d, t) for d, t in (out_op or []) if d == 3]
+
+                            occ.synchronize()
+                            old_vol_sum = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
+
+                            def _commit_new_vols(new_v: list[tuple[int, int]]) -> bool:
+                                nonlocal solids, old_vol_sum
+                                occ.synchronize()
+                                if not new_v or len(new_v) != len(solids):
+                                    if new_v:
                                         try:
-                                            occ.remove(to_drop, recursive=True)
+                                            occ.remove([v for v in new_v if v not in solids], recursive=False)
+                                            occ.synchronize()
                                         except Exception:
                                             pass
-                                    solids = new_vols
+                                    return False
+                                try:
+                                    nv_vol = sum(abs(float(occ.getMass(3, t))) for _, t in new_v)
+                                    # Reject corrupt/degenerate OCC fillet outputs before dropping the healthy solid
+                                    if not (math.isfinite(nv_vol) and nv_vol > 1e-3 and (old_vol_sum <= 1e-3 or 0.5 * old_vol_sum < nv_vol < 1.5 * old_vol_sum)):
+                                        raise ValueError("degenerate_fillet_volume")
+                                    # Verify every face of new_v has a valid non-null Gmsh type
+                                    nf = gmsh.model.getBoundary(new_v, combined=False, oriented=False, recursive=False)
+                                    if not nf:
+                                        raise ValueError("empty_fillet_boundary")
+                                except Exception:
+                                    try:
+                                        occ.remove([v for v in new_v if v not in solids], recursive=False)
+                                        occ.synchronize()
+                                    except Exception:
+                                        pass
+                                    return False
+                                to_drop = [s for s in solids if s not in new_v]
+                                if to_drop:
+                                    try:
+                                        # CRITICAL: recursive=False! recursive=True deletes shared sub-entities
+                                        # of new_v in Gmsh 4.x OCC and triggers C++ segfault on subsequent fillets.
+                                        occ.remove(to_drop, recursive=False)
+                                    except Exception:
+                                        pass
+                                solids = new_v
+                                old_vol_sum = nv_vol
+                                occ.synchronize()
+                                return True
+
+                            try:
+                                new_vols = _try_edge_op(cand_edges)
+                                if new_vols and _commit_new_vols(new_vols):
                                     diag_entry["applied"] = True
+                                    diag_entry["applied_edges"] = len(cand_edges)
                                     diag_entry["reason"] = "ok"
                                     built_ops.append(f"{fid}:{op}({len(cand_edges)}e)")
                                 else:
-                                    diag_entry["reason"] = "empty_result_radius_too_large_or_tangent_conflict"
-                                    warnings.append(f"{fid}: OpenCASCADE {op} (r={val_mm:g}mm, {len(cand_edges)}边) 未产生有效倒圆体，已保留原实体")
-                            except Exception as exc:
-                                diag_entry["reason"] = str(exc)
-                                warnings.append(f"{fid}: OpenCASCADE {op} (r={val_mm:g}mm, {len(cand_edges)}边) 跳过（{exc}）")
+                                    raise RuntimeError("empty_result_radius_too_large_or_tangent_conflict")
+                            except Exception as batch_exc:
+                                # Per-edge graceful fallback for multi-edge curved/cast junctions:
+                                # apply each geometrically valid edge without letting one tangent seam abort the whole batch.
+                                occ.synchronize()
+                                applied_cnt = 0
+                                if 1 < len(cand_edges) <= 24:
+                                    # Snapshot edge midpoints before tags mutate across sequential fillet commits
+                                    edge_mids: list[tuple[float, float, float]] = []
+                                    for et in cand_edges:
+                                        try:
+                                            eb_i = gmsh.model.getBoundingBox(1, et)
+                                            edge_mids.append((
+                                                0.5 * (eb_i[0] + eb_i[3]),
+                                                0.5 * (eb_i[1] + eb_i[4]),
+                                                0.5 * (eb_i[2] + eb_i[5]),
+                                            ))
+                                        except Exception:
+                                            continue
+                                    for mx, my, mz in edge_mids:
+                                        best_e: int | None = None
+                                        best_d = 0.25
+                                        lf_cur = gmsh.model.getBoundary(solids, combined=False, oriented=False, recursive=False)
+                                        le_cur = gmsh.model.getBoundary(lf_cur, combined=False, oriented=False, recursive=False)
+                                        for et_cur in dict.fromkeys(abs(t) for d, t in le_cur if d == 1):
+                                            try:
+                                                eb_c = gmsh.model.getBoundingBox(1, et_cur)
+                                                dc = math.hypot(
+                                                    0.5 * (eb_c[0] + eb_c[3]) - mx,
+                                                    0.5 * (eb_c[1] + eb_c[4]) - my,
+                                                    0.5 * (eb_c[2] + eb_c[5]) - mz,
+                                                )
+                                                if dc < best_d:
+                                                    best_d = dc
+                                                    best_e = et_cur
+                                            except Exception:
+                                                continue
+                                        if best_e is None:
+                                            continue
+                                        try:
+                                            nv_single = _try_edge_op([best_e])
+                                            if nv_single and _commit_new_vols(nv_single):
+                                                applied_cnt += 1
+                                        except Exception:
+                                            occ.synchronize()
+                                            continue
+                                if applied_cnt > 0:
+                                    diag_entry["applied"] = True
+                                    diag_entry["applied_edges"] = applied_cnt
+                                    diag_entry["reason"] = f"partial_per_edge({applied_cnt}/{len(cand_edges)})"
+                                    built_ops.append(f"{fid}:{op}({applied_cnt}/{len(cand_edges)}e)")
+                                else:
+                                    diag_entry["applied_edges"] = 0
+                                    diag_entry["reason"] = str(batch_exc)
+                                    warnings.append(f"{fid}: OpenCASCADE {op} (r={val_mm:g}mm, {len(cand_edges)}边) 跳过（{batch_exc}）")
                         else:
                             diag_entry["reason"] = "no_edges_matched"
                             warnings.append(f"{fid}: 未匹配到目标棱边 {target_str}，跳过")
@@ -1818,12 +2364,18 @@ def build_part_occ(
                         if not obj_entities:
                             raise RuntimeError(f"{fid}: 布尔目标实体 {target_id} 不存在或已消费")
                     else:
-                        tool_set = set(tool_entities) if not keep_tool else set()
-                        obj_entities = [v for v in solids if v in live_set and v not in tool_set]
+                        tool_set = set(tool_entities)
+                        obj_entities = [
+                            v for v in solids
+                            if v in live_set and v not in tool_set and v not in protected_vols
+                        ]
                     if not obj_entities:
                         raise RuntimeError(f"{fid}: {op} 没有可作用的目标实体")
 
-                    untouched = [v for v in solids if v in live_set and v not in set(obj_entities) and (keep_tool or v not in set(tool_entities))]
+                    untouched = [
+                        v for v in solids
+                        if v in live_set and v not in set(obj_entities) and (keep_tool or v not in set(tool_entities))
+                    ]
                     if op == "subtract_body":
                         out_b, _ = occ.cut(obj_entities, tool_entities, removeObject=True, removeTool=True)
                     else:
@@ -1849,6 +2401,9 @@ def build_part_occ(
                     open_tags = _match_open_faces_for_shell(gmsh, f.get("open_faces") or [], states)
                     new_solids: list[tuple[int, int]] = []
                     for _d, vtag in solids:
+                        if (_d, vtag) in protected_vols:
+                            new_solids.append((_d, vtag))
+                            continue
                         res = occ.addThickSolid(vtag, open_tags, t_wall if outward else -t_wall)
                         vols = [(d, t) for d, t in res if d == 3]
                         if vols:
@@ -1861,7 +2416,62 @@ def build_part_occ(
                         else:
                             new_solids.append((3, vtag))
                     solids = new_solids
-                    built_ops.append(f"{fid}:shell(t={t_wall:g},open={len(open_tags)})")
+                    face_thicks = list(f.get("face_thicknesses") or [])
+                    if face_thicks:
+                        # Apply thinning overrides (delta < 0, cut) BEFORE thickening overrides (delta > 0, fuse)
+                        # so adjacent thickened walls automatically extend into the enlarged cavity corner.
+                        face_thicks.sort(key=lambda item: float(item["thickness"]) - t_wall)
+                        out_sgn = 1.0 if outward else -1.0
+                        eps_mm = 0.05
+                        for ft in face_thicks:
+                            t_face = float(ft["thickness"])
+                            delta = t_face - t_wall
+                            if abs(delta) <= 1e-6:
+                                continue
+                            occ.synchronize()
+                            f_info = refmod.resolve_face(ft["face"], states)
+                            nx, ny, nz = (float(c) for c in f_info["normal"])
+                            ox, oy, oz = refmod.local_uv_to_model(f_info, 0.0, 0.0)
+                            c_out = ox * nx + oy * ny + oz * nz
+                            c_shell = c_out + out_sgn * t_wall
+                            matched_inner: list[tuple[int, int]] = []
+                            for _, stag in gmsh.model.getEntities(2):
+                                sb = gmsh.model.getBoundingBox(2, stag)
+                                c_min = sb[0] * nx + sb[1] * ny + sb[2] * nz
+                                c_max = sb[3] * nx + sb[4] * ny + sb[5] * nz
+                                lo, hi = min(c_min, c_max), max(c_min, c_max)
+                                if abs(hi - lo) < 0.25 and abs(0.5 * (lo + hi) - c_shell) < 0.35:
+                                    matched_inner.append((2, stag))
+                            if not matched_inner:
+                                warnings.append(
+                                    f"{fid}: 多厚度面 {ft['face'].get('target')}.{ft['face'].get('kind')} "
+                                    f"(t={t_face:g}mm) 未匹配到对应壳体内表面，跳过"
+                                )
+                                continue
+                            copied_surfs = [(d, t) for d, t in occ.copy(matched_inner) if d == 2]
+                            if delta < 0.0:
+                                # Thinner wall: shift slightly into air (+out_sgn*n) and cut toward outer face (-out_sgn*n)
+                                occ.translate(copied_surfs, out_sgn * nx * eps_mm, out_sgn * ny * eps_mm, out_sgn * nz * eps_mm)
+                                ext_len = abs(delta) + eps_mm
+                                dx, dy, dz = -out_sgn * nx * ext_len, -out_sgn * ny * ext_len, -out_sgn * nz * ext_len
+                                out_d = occ.extrude(copied_surfs, dx, dy, dz)
+                                delta_vols = [(d, t) for d, t in out_d if d == 3]
+                                if delta_vols:
+                                    _cut_from_solids(delta_vols)
+                            else:
+                                # Thicker wall: shift slightly into solid (-out_sgn*n) and fuse along +out_sgn*n
+                                occ.translate(copied_surfs, -out_sgn * nx * eps_mm, -out_sgn * ny * eps_mm, -out_sgn * nz * eps_mm)
+                                ext_len = delta + eps_mm
+                                dx, dy, dz = out_sgn * nx * ext_len, out_sgn * ny * ext_len, out_sgn * nz * ext_len
+                                out_d = occ.extrude(copied_surfs, dx, dy, dz)
+                                delta_vols = [(d, t) for d, t in out_d if d == 3]
+                                if delta_vols:
+                                    _fuse_into_solids(delta_vols, merge=True)
+                    built_ops.append(
+                        f"{fid}:shell(t={t_wall:g},open={len(open_tags)}"
+                        + (f",overrides={len(face_thicks)}" if face_thicks else "")
+                        + ")"
+                    )
 
                 elif op == "mirror":
                     occ.synchronize()
@@ -1887,49 +2497,109 @@ def build_part_occ(
                     plane = str(f.get("plane") or "front").lower()
                     secs = f["sections"]
                     wall = f.get("wall_thickness")
+                    is_oriented = bool(f.get("oriented")) or any("origin" in s for s in secs)
+                    make_ruled = bool(f["ruled"]) if "ruled" in f else (len(secs) == 2)
                     wires = []
-                    for sec in secs:
-                        off = float(sec["offset"])
-                        mapper = lambda u, v, w=0.0, pl=plane, o=off: _plane_uv_to_world(pl, u, v, o + w)
-                        wires.append(_add_profile_wire(occ, sec["profile"], mapper, 0.0, analytic_circle=False))
-                    out = occ.addThruSections(wires, makeSolid=True, makeRuled=(len(secs) == 2))
-                    loft_vols = [(d, t) for d, t in out if d == 3]
-                    if wall is not None and float(wall) > 0.0 and loft_vols:
-                        inner_wires = []
-                        offs = [float(s["offset"]) for s in secs]
-                        dir_sgn = 1.0 if offs[-1] > offs[0] else -1.0
-                        all_ok = True
-                        for s_i, sec in enumerate(secs):
-                            ip = _inset_profile(sec["profile"], float(wall))
-                            if ip is None:
-                                all_ok = False
-                                break
+                    if is_oriented:
+                        frames = _compute_oriented_loft_frames(secs)
+                        for sec, (org, u_vec, v_vec, n_vec) in zip(secs, frames):
+                            mapper = lambda u, v, w=0.0, o=org, uv=u_vec, vv=v_vec, nv=n_vec: (
+                                o[0] + u * uv[0] + v * vv[0] + w * nv[0],
+                                o[1] + u * uv[1] + v * vv[1] + w * nv[1],
+                                o[2] + u * uv[2] + v * vv[2] + w * nv[2],
+                            )
+                            wires.append(_add_profile_wire(occ, sec["profile"], mapper, 0.0, analytic_circle=False))
+                        out = occ.addThruSections(
+                            wires,
+                            makeSolid=True,
+                            makeRuled=make_ruled,
+                            maxDegree=3,
+                        )
+                        loft_vols = [(d, t) for d, t in out if d == 3]
+                        if wall is not None and float(wall) > 0.0 and loft_vols:
+                            inner_wires = []
+                            all_ok = True
+                            for s_i, (sec, (org, u_vec, v_vec, n_vec)) in enumerate(zip(secs, frames)):
+                                ip = _inset_profile(sec["profile"], float(wall))
+                                if ip is None:
+                                    all_ok = False
+                                    break
+                                w_ext = -0.5 if s_i == 0 else (0.5 if s_i == len(secs) - 1 else 0.0)
+                                mapper = lambda u, v, w=0.0, o=org, uv=u_vec, vv=v_vec, nv=n_vec, we=w_ext: (
+                                    o[0] + u * uv[0] + v * vv[0] + (w + we) * nv[0],
+                                    o[1] + u * uv[1] + v * vv[1] + (w + we) * nv[1],
+                                    o[2] + u * uv[2] + v * vv[2] + (w + we) * nv[2],
+                                )
+                                inner_wires.append(_add_profile_wire(occ, ip, mapper, 0.0, analytic_circle=False))
+                            if all_ok and len(inner_wires) >= 2:
+                                in_out = occ.addThruSections(inner_wires, makeSolid=True, makeRuled=make_ruled)
+                                in_vols = [(d, t) for d, t in in_out if d == 3]
+                                if in_vols:
+                                    cut_r, _ = occ.cut(loft_vols, in_vols, removeObject=True, removeTool=True)
+                                    loft_vols = [(d, t) for d, t in cut_r if d == 3]
+                        _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
+                        st_l = compiler._static_loft_state(f)
+                        if st_l is not None:
+                            states[fid] = st_l
+                        built_ops.append(f"{fid}:loft3d({len(secs)}s)")
+                    else:
+                        for sec in secs:
                             off = float(sec["offset"])
-                            if s_i == 0:
-                                off -= dir_sgn * 0.5
-                            elif s_i == len(secs) - 1:
-                                off += dir_sgn * 0.5
                             mapper = lambda u, v, w=0.0, pl=plane, o=off: _plane_uv_to_world(pl, u, v, o + w)
-                            inner_wires.append(_add_profile_wire(occ, ip, mapper, 0.0, analytic_circle=False))
-                        if all_ok and len(inner_wires) >= 2:
-                            in_out = occ.addThruSections(inner_wires, makeSolid=True, makeRuled=(len(secs) == 2))
-                            in_vols = [(d, t) for d, t in in_out if d == 3]
-                            if in_vols:
-                                cut_r, _ = occ.cut(loft_vols, in_vols, removeObject=True, removeTool=True)
-                                loft_vols = [(d, t) for d, t in cut_r if d == 3]
-                    _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)))
-                    states[fid] = refmod.datum_feature_state(
-                        secs[0]["profile"], plane, float(secs[0]["offset"]), float(secs[-1]["offset"]) - float(secs[0]["offset"])
-                    )
-                    built_ops.append(f"{fid}:loft({len(secs)}s)")
+                            wires.append(_add_profile_wire(occ, sec["profile"], mapper, 0.0, analytic_circle=False))
+                        out = occ.addThruSections(
+                            wires,
+                            makeSolid=True,
+                            makeRuled=make_ruled,
+                            maxDegree=3,
+                        )
+                        loft_vols = [(d, t) for d, t in out if d == 3]
+                        if wall is not None and float(wall) > 0.0 and loft_vols:
+                            inner_wires = []
+                            offs = [float(s["offset"]) for s in secs]
+                            dir_sgn = 1.0 if offs[-1] > offs[0] else -1.0
+                            all_ok = True
+                            for s_i, sec in enumerate(secs):
+                                ip = _inset_profile(sec["profile"], float(wall))
+                                if ip is None:
+                                    all_ok = False
+                                    break
+                                off = float(sec["offset"])
+                                if s_i == 0:
+                                    off -= dir_sgn * 0.5
+                                elif s_i == len(secs) - 1:
+                                    off += dir_sgn * 0.5
+                                mapper = lambda u, v, w=0.0, pl=plane, o=off: _plane_uv_to_world(pl, u, v, o + w)
+                                inner_wires.append(_add_profile_wire(occ, ip, mapper, 0.0, analytic_circle=False))
+                            if all_ok and len(inner_wires) >= 2:
+                                in_out = occ.addThruSections(inner_wires, makeSolid=True, makeRuled=make_ruled)
+                                in_vols = [(d, t) for d, t in in_out if d == 3]
+                                if in_vols:
+                                    cut_r, _ = occ.cut(loft_vols, in_vols, removeObject=True, removeTool=True)
+                                    loft_vols = [(d, t) for d, t in cut_r if d == 3]
+                        _fuse_into_solids(loft_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
+                        states[fid] = refmod.datum_feature_state(
+                            secs[0]["profile"], plane, float(secs[0]["offset"]), float(secs[-1]["offset"]) - float(secs[0]["offset"])
+                        )
+                        built_ops.append(f"{fid}:loft({len(secs)}s)")
 
                 elif op == "sweep":
                     plane = str(f.get("plane") or "front").lower()
+                    w_off = float(f.get("start_offset") or 0.0)
+                    tri_req = str(f.get("trihedron") or "").strip()
+                    tri_seq = list(dict.fromkeys([tri_req, "", "DiscreteTrihedron", "CorrectedFrenet", "Frenet"]))
                     mapper = lambda u, v, w=0.0, pl=plane: _plane_uv_to_world(pl, u, v, w)
-                    surf_outer = _add_profile_surface(occ, f["profile"], mapper, 0.0)
+                    surf_outer = _add_profile_surface(occ, f["profile"], mapper, w_off)
                     wire_outer = _build_sweep_spine_wire(occ, f["path"], extend_ends_mm=0.0)
-                    out = occ.addPipe([(2, surf_outer)], wire_outer)
-                    sweep_vols = [(d, t) for d, t in out if d == 3]
+                    sweep_vols: list[tuple[int, int]] = []
+                    for tri_try in tri_seq:
+                        try:
+                            out = occ.addPipe([(2, surf_outer)], wire_outer, trihedron=tri_try)
+                            sweep_vols = [(d, t) for d, t in out if d == 3]
+                            if sweep_vols:
+                                break
+                        except Exception:
+                            continue
                     wall = f.get("wall_thickness")
                     if wall is not None and float(wall) > 0.0 and sweep_vols:
                         ip = _inset_profile(f["profile"], float(wall))
@@ -1945,10 +2615,17 @@ def build_part_occ(
                             inner_mapper = lambda u, v, w=0.0, pl=plane, tvec=t0: tuple(
                                 _plane_uv_to_world(pl, u, v, w)[k] - tvec[k] * ext_mm for k in range(3)
                             )
-                            surf_in = _add_profile_surface(occ, ip, inner_mapper, 0.0)
+                            surf_in = _add_profile_surface(occ, ip, inner_mapper, w_off)
                             wire_in = _build_sweep_spine_wire(occ, f["path"], extend_ends_mm=ext_mm)
-                            in_out = occ.addPipe([(2, surf_in)], wire_in)
-                            in_vols = [(d, t) for d, t in in_out if d == 3]
+                            in_vols: list[tuple[int, int]] = []
+                            for tri_try in tri_seq:
+                                try:
+                                    in_out = occ.addPipe([(2, surf_in)], wire_in, trihedron=tri_try)
+                                    in_vols = [(d, t) for d, t in in_out if d == 3]
+                                    if in_vols:
+                                        break
+                                except Exception:
+                                    continue
                             if in_vols:
                                 cut_r, _ = occ.cut(sweep_vols, in_vols, removeObject=True, removeTool=True)
                                 sweep_vols = [(d, t) for d, t in cut_r if d == 3]
@@ -1959,11 +2636,21 @@ def build_part_occ(
                     if not solids:
                         raise RuntimeError(f"{fid}: 扫掠切除前不存在基础实体")
                     plane = str(f.get("plane") or "front").lower()
+                    w_off = float(f.get("start_offset") or 0.0)
+                    tri_req = str(f.get("trihedron") or "").strip()
+                    tri_seq = list(dict.fromkeys([tri_req, "", "DiscreteTrihedron", "CorrectedFrenet", "Frenet"]))
                     mapper = lambda u, v, w=0.0, pl=plane: _plane_uv_to_world(pl, u, v, w)
-                    surf_cut = _add_profile_surface(occ, f["profile"], mapper, 0.0)
+                    surf_cut = _add_profile_surface(occ, f["profile"], mapper, w_off)
                     wire_cut = _build_sweep_spine_wire(occ, f["path"], extend_ends_mm=0.0)
-                    out_cs = occ.addPipe([(2, surf_cut)], wire_cut)
-                    cut_vols = [(d, t) for d, t in out_cs if d == 3]
+                    cut_vols: list[tuple[int, int]] = []
+                    for tri_try in tri_seq:
+                        try:
+                            out_cs = occ.addPipe([(2, surf_cut)], wire_cut, trihedron=tri_try)
+                            cut_vols = [(d, t) for d, t in out_cs if d == 3]
+                            if cut_vols:
+                                break
+                        except Exception:
+                            continue
                     if not cut_vols:
                         raise RuntimeError(f"{fid}: OpenCASCADE cut_sweep 未生成有效扫掠切除工具体")
                     occ.synchronize()

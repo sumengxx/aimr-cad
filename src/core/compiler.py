@@ -90,21 +90,44 @@ def _static_loft_state(f: dict) -> dict | None:
     if len(secs) < 2:
         return None
     xs, ys, zs = [], [], []
-    for sec in secs:
-        u0, v0, u1, v1 = _profile_bounds(sec["profile"])
-        off = float(sec.get("offset") or 0.0)
-        if plane == "front":
-            xs += [u0, u1]; ys += [v0, v1]; zs.append(off)
-        elif plane == "top":
-            xs += [u0, u1]; ys.append(off); zs += [-v1, -v0]
-        elif plane == "right":
-            xs.append(off); ys += [v0, v1]; zs += [-u1, -u0]
+    is_oriented = any(isinstance(s, dict) and "origin" in s for s in secs)
+    if is_oriented:
+        for sec in secs:
+            u0, v0, u1, v1 = _profile_bounds(sec["profile"])
+            ox, oy, oz = (float(c) for c in sec["origin"])
+            nx, ny, nz = (float(c) for c in sec["normal"])
+            nl = math.hypot(nx, ny, nz) or 1.0
+            nx, ny, nz = nx / nl, ny / nl, nz / nl
+            if sec.get("u_axis"):
+                ux, uy, uz = (float(c) for c in sec["u_axis"])
+            else:
+                ref = (0.0, 0.0, 1.0) if abs(nz) < 0.9 else (1.0, 0.0, 0.0)
+                dot = ref[0] * nx + ref[1] * ny + ref[2] * nz
+                ux, uy, uz = ref[0] - dot * nx, ref[1] - dot * ny, ref[2] - dot * nz
+                ul = math.hypot(ux, uy, uz) or 1.0
+                ux, uy, uz = ux / ul, uy / ul, uz / ul
+            vx, vy, vz = ny * uz - nz * uy, nz * ux - nx * uz, nx * uy - ny * ux
+            for uu in (u0, u1):
+                for vv in (v0, v1):
+                    xs.append(ox + uu * ux + vv * vx)
+                    ys.append(oy + uu * uy + vv * vy)
+                    zs.append(oz + uu * uz + vv * vz)
+    else:
+        for sec in secs:
+            u0, v0, u1, v1 = _profile_bounds(sec["profile"])
+            off = float(sec.get("offset") or 0.0)
+            if plane == "front":
+                xs += [u0, u1]; ys += [v0, v1]; zs.append(off)
+            elif plane == "top":
+                xs += [u0, u1]; ys.append(off); zs += [-v1, -v0]
+            elif plane == "right":
+                xs.append(off); ys += [v0, v1]; zs += [-u1, -u0]
     if not xs:
         return None
     return {
         "op": "loft",
         "plane": plane,
-        "side_plane": None if plane == "front" else plane,
+        "side_plane": None if (is_oriented or plane == "front") else plane,
         "bounds": (min(xs), min(ys), max(xs), max(ys)),
         "z0": min(zs), "z1": max(zs),
         "sections": secs,
@@ -303,13 +326,19 @@ def _static_angled_state(f: dict) -> dict | None:
         )
 
     nr = rot(n0)
+    raw_origin = f.get("origin")
+    if isinstance(raw_origin, (list, tuple)) and len(raw_origin) == 3:
+        ox, oy, oz = float(raw_origin[0]), float(raw_origin[1]), float(raw_origin[2])
+        origin_eff = (ox + nr[0] * off, oy + nr[1] * off, oz + nr[2] * off)
+    else:
+        origin_eff = pivot
     sgn = -1.0 if rev else 1.0
     xs, ys, zs = [], [], []
     for u, v in pts_2d:
         p = to3(u, v)
         rel = (p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2])
         pr = rot(rel)
-        base_pt = (pivot[0] + pr[0], pivot[1] + pr[1], pivot[2] + pr[2])
+        base_pt = (origin_eff[0] + pr[0], origin_eff[1] + pr[1], origin_eff[2] + pr[2])
         for step in (0.0, sgn * depth):
             xs.append(base_pt[0] + nr[0] * step)
             ys.append(base_pt[1] + nr[1] * step)
@@ -352,10 +381,18 @@ def static_states(features: list) -> dict:
         elif op == "sphere":
             r = float(f.get("diameter") or 0.0) / 2.0
             cx, cy = (f.get("center") or [0.0, 0.0])[:2]
-            states[fid] = {"op": "sphere", "center_x": float(cx),
-                           "center_y": float(cy), "center_z": 0.0,
-                           "radius": r, "bounds": (cx - r, cy - r, cx + r, cy + r),
-                           "z0": -r, "z1": r}
+            pl = str(f.get("plane") or "front").lower()
+            w_off = float(f.get("start_offset") or 0.0)
+            if pl == "right":
+                wx, wy, wz = w_off, float(cy), -float(cx)
+            elif pl == "top":
+                wx, wy, wz = float(cx), w_off, -float(cy)
+            else:
+                wx, wy, wz = float(cx), float(cy), w_off
+            states[fid] = {"op": "sphere", "center_x": wx,
+                           "center_y": wy, "center_z": wz,
+                           "radius": r, "bounds": (wx - r, wy - r, wx + r, wy + r),
+                           "z0": wz - r, "z1": wz + r}
         elif op == "loft":
             st = _static_loft_state(f)
             if st is not None:
@@ -837,6 +874,12 @@ def compile_plan(norm: dict, *, intent: dict | None = None) -> dict:
                 except Exception as exc:
                     issues.append(_issue("error", "L1", "REF_UNRESOLVED",
                                          f"{fid}: 抽壳开口面无法解析（{exc}）", fid))
+            for ft in f.get("face_thicknesses") or []:
+                try:
+                    refmod.resolve_face(ft["face"], states)
+                except Exception as exc:
+                    issues.append(_issue("error", "L1", "REF_UNRESOLVED",
+                                         f"{fid}: 抽壳多厚度面无法解析（{exc}）", fid))
             if not f.get("outward") and ub_all:
                 min_dim = min(ub_all[3] - ub_all[0], ub_all[4] - ub_all[1], ub_all[5] - ub_all[2])
                 t = float(f.get("thickness") or 0.0)
@@ -846,6 +889,14 @@ def compile_plan(norm: dict, *, intent: dict | None = None) -> dict:
                         f"{fid}: 向内抽壳壁厚 {t:g} mm 过大（2×{t:g} ≥ 实体最小尺寸 {min_dim:.2f} mm），将导致自交失败",
                         fid,
                     ))
+                for ft in f.get("face_thicknesses") or []:
+                    tf = float(ft.get("thickness") or 0.0)
+                    if min_dim > 0 and tf >= min_dim - 1e-6:
+                        issues.append(_issue(
+                            "error", "L1", "SHELL_THICKNESS_EXCEEDS_BODY",
+                            f"{fid}: 多厚度面壁厚 {tf:g} mm 过大（≥ 实体最小尺寸 {min_dim:.2f} mm）",
+                            fid,
+                        ))
         elif op == "mirror":
             for sid in f.get("source") or []:
                 if sid not in by_id:
@@ -865,19 +916,35 @@ def compile_plan(norm: dict, *, intent: dict | None = None) -> dict:
         elif op == "helix":
             sec = f.get("section") or {}
             pitch = float(f.get("pitch") or 0.0)
+            revs_h = float(f.get("revolutions") or 0.0)
+            diam_h = float(f.get("diameter") or 0.0)
+            taper_h = float(f.get("taper_angle") or 0.0)
             if sec.get("type") == "circle":
                 sec_h = float(sec.get("diameter") or 0.0)
+                sec_min_dr = -sec_h * 0.5
             elif sec.get("type") == "rect":
                 sec_h = float(sec.get("h") or 0.0)
+                sec_min_dr = float(sec.get("cx") or 0.0) - float(sec.get("w") or 0.0) * 0.5
             elif sec.get("type") == "polygon" and sec.get("points"):
                 as_vals = [float(p[1]) for p in sec["points"]]
                 sec_h = max(as_vals) - min(as_vals)
+                sec_min_dr = min(float(p[0]) for p in sec["points"])
             else:
                 sec_h = 0.0
+                sec_min_dr = 0.0
             if pitch > 0 and sec_h >= pitch - 1e-4:
                 issues.append(_issue(
                     "error", "L1", "HELIX_SELF_INTERSECTION",
-                    f"{fid}: 螺旋截面轴向高度 {sec_h:g} mm ≥ 螺距 {pitch:g} mm，相邻圈自交，SolidWorks 无法扫掠",
+                    f"{fid}: 螺旋截面轴向高度 {sec_h:g} mm ≥ 螺距 {pitch:g} mm，相邻圈自交，无法扫掠",
+                    fid,
+                ))
+            # S10 taper end-radius & axis-crossing L1 guard
+            r_start_h = diam_h * 0.5
+            r_end_h = r_start_h + (pitch * revs_h) * math.tan(math.radians(taper_h))
+            if r_end_h <= 0.2 or (min(r_start_h, r_end_h) + sec_min_dr) <= 0.05:
+                issues.append(_issue(
+                    "error", "L1", "HELIX_TAPER_AXIS_CROSSING",
+                    f"{fid}: 螺旋末端半径 {r_end_h:.3f} mm 或截面内侧 {min(r_start_h, r_end_h) + sec_min_dr:.3f} mm 越过旋转轴心（请减小负锥角或截面内伸量）",
                     fid,
                 ))
             if str(f.get("mode") or "add").lower() == "cut" and not layering.body_states_of(states):

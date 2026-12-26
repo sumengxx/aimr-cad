@@ -41,6 +41,7 @@ try:
         occ_direct_edit,
         occ_kinematics_gcs,
         occ_mechanism_sim,
+        occ_section_slice,
         occ_topology_opt,
         parametric_equations,
         schema,
@@ -64,6 +65,7 @@ except ImportError:
         occ_direct_edit,
         occ_kinematics_gcs,
         occ_mechanism_sim,
+        occ_section_slice,
         occ_topology_opt,
         parametric_equations,
         schema,
@@ -668,6 +670,28 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "passive_boxes": {"type": "array", "items": {"type": "array"}, "description": "非设计保形实体区域列表"},
                     "void_boxes": {"type": "array", "items": {"type": "array"}, "description": "挖空排除区域列表"},
                     "export_step": {"type": "boolean", "description": "是否导出 OpenCASCADE 水密 STEP（默认 true）"},
+                    "out_dir": {"type": "string", "description": "输出子目录（仅限 output/ 下，可选）"},
+                },
+            },
+        },
+        {
+            "name": "occ_slice_section",
+            "description": "纯开源零 COM B-rep 任意平面纵剖/横剖切片与筋根连续性/流道避空验收工具：自动检出 RIB_BACK_VOID（筋背悬空暗腔）、UNINTENDED_THROUGH_GAP（意外透空）与 CAVITY_INTRUSION（流道侵入），并输出剖面 PNG 图与实测 JSON。",
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_path"],
+                "properties": {
+                    "step_path": {"type": "string", "description": "待剖切的 .STEP/.STP 路径（仅限 output/、deliverables/、examples/ 或授权工作区）"},
+                    "rib_spec": {
+                        "type": "object",
+                        "description": "可选：按筋起止点一键生成「纵剖 + 横剖」双剖面并自动检验筋背实心连续性（start_point, end_point, depth_axis, depth_range, transverse_half_span_mm, max_allowed_gap_mm 等）",
+                    },
+                    "slices": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "可选：自定义剖面数组（每项含 id, label, origin, u_axis, v_axis, u_range, v_range, u_step_mm 及可选 continuity_zones / must_be_solid_zones / must_be_void_zones）",
+                    },
+                    "render_png": {"type": "boolean", "description": "是否渲染多联剖面标注 PNG（默认 true）"},
                     "out_dir": {"type": "string", "description": "输出子目录（仅限 output/ 下，可选）"},
                 },
             },
@@ -1526,6 +1550,28 @@ def _tool_run_topology_optimization_3d(args: dict[str, Any], *, project_root: Pa
     return make_json_result(compact)
 
 
+def _tool_occ_slice_section(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    raw_step = str(args.get("step_path") or "").strip()
+    if not raw_step:
+        return make_json_result({"ok": False, "error": "参数 step_path 不能为空"}, is_error=True)
+    safe_step = resolve_safe_read_path(raw_step, project_root=project_root, must_exist=True)
+    if safe_step.suffix.casefold() not in {".step", ".stp"}:
+        return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{safe_step.name}"}, is_error=True)
+    safe_out = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/sections")
+    slices = args.get("slices") if isinstance(args.get("slices"), list) else None
+    rib_spec = args.get("rib_spec") if isinstance(args.get("rib_spec"), dict) else None
+    res = occ_section_slice.slice_step_sections(
+        safe_step,
+        slices=slices,
+        rib_spec=rib_spec,
+        out_dir=safe_out,
+        render_png=bool(args.get("render_png", True)),
+        project_root=project_root,
+    )
+    res["ok"] = res.get("status") == "PASS"
+    return make_json_result(res)
+
+
 # ---------------------------------------------------------------------------
 # Legacy Wave-3 Tool Implementations (100% Backward-Compatible Text Output)
 # ---------------------------------------------------------------------------
@@ -1627,6 +1673,7 @@ _TOOL_HANDLERS = {
     "build_mechanism_simulation": _tool_build_mechanism_simulation,
     "list_topology_presets": _tool_list_topology_presets,
     "run_topology_optimization_3d": _tool_run_topology_optimization_3d,
+    "occ_slice_section": _tool_occ_slice_section,
     # Legacy Wave-3 tools
     "check_instruction": _tool_legacy_check_instruction,
     "build_part": _tool_legacy_build_part,

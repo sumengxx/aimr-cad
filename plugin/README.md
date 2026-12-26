@@ -19,8 +19,8 @@ General-purpose multimodal AI agents are great at conversing and writing code, y
 | Layer | What Your AI Agent Gains |
 | :--- | :--- |
 | **Rules (`rules/AGENTS.md`)** | 7 non-negotiable mechanical engineering red lines (zero silent guessing, zoom-crop before claiming missing, independent B-rep + reopen audit, editable mates only, honest material/scope provenance). |
-| **Skills (`skills/`)** | 3 distilled workflows: `cad-drawing-reconstruction` (with v3 contract & R1–R12 pitfalls), `cad-editable-assembly`, and `cad-gb-standards-and-verify`. |
-| **Unified MCP Server (`--profile full`)** | **Zero-COM Cross-Platform Kernel** (21 tools: OpenCASCADE 3D CAD, direct B-rep editing, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reading, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA) **+** **Guarded SolidWorks Native Suite** (drawing zoom-crop, v3 draft scaffold, rational dimension closure preflight, guarded single-PID async build, read-only reopen audit, editable `.SLDASM` assembly). |
+| **Skills (`skills/`)** | 3 distilled workflows + **9 verified mechanical playbooks (`S3–S11`)**: `cad-drawing-reconstruction` (v3 contract, R1–R12 pitfalls, cast lids, shells/ribs, swept elbows, 3D lofts, oblique valve bodies, helical springs/3D threads/turned shafts, 6-face cast enclosures), `cad-editable-assembly` (multi-part assemblies & coupled geared sweeps), and `cad-gb-standards-and-verify` (multi-bend sheet metal, bent-leg cutouts, `2.5t+R` DFM & 1:1 4-layer laser-cut DXF). |
+| **Unified MCP Server (`--profile full`)** | **Zero-COM Cross-Platform Kernel** (22 tools: OpenCASCADE 3D CAD, arbitrary-plane B-rep section slicer & rib-void auditor `occ_slice_section`, direct B-rep editing, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reading, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA) **+** **Guarded SolidWorks Native Suite** (drawing zoom-crop, v3 draft scaffold, rational dimension closure + `section_scopes` / `junction_continuity` preflight, guarded single-PID async build, read-only reopen audit, editable `.SLDASM` assembly). |
 
 ---
 

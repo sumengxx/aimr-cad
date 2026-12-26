@@ -624,25 +624,35 @@ def _build_v2(norm: dict, session=None, out_dir=None, visible=True,
         elif op == "sphere":
             r = f["diameter"] / 2.0
             cx, cy = f["center"]
+            w_off = float(f.get("start_offset", 0.0) or 0.0)
             feat = _step(model, f"{path} 球 Ø{f['diameter']:g}",
-                         lambda f=f, r=r, cx=cx, cy=cy: api.revolve_sphere_at(
-                             model, f["plane"], cx, cy, r, f["merge"]))
+                         lambda f=f, r=r, cx=cx, cy=cy, w_off=w_off: api.revolve_sphere_at(
+                             model, f["plane"], cx, cy, r, f["merge"], start_offset_mm=w_off))
             api.set_feature_name(feat, fid)
             api.rebuild(model)
-            bounds_list.append((cx - r, cy - r, -r, cx + r, cy + r, r))
-            states[fid] = {"op": "sphere", "center_x": float(cx),
-                           "center_y": float(cy), "center_z": 0.0,
+            pl = str(f.get("plane") or "front").lower()
+            if pl == "right":
+                wx, wy, wz = w_off, float(cy), -float(cx)
+            elif pl == "top":
+                wx, wy, wz = float(cx), w_off, -float(cy)
+            else:
+                wx, wy, wz = float(cx), float(cy), w_off
+            bounds_list.append((wx - r, wy - r, wz - r, wx + r, wy + r, wz + r))
+            states[fid] = {"op": "sphere", "center_x": wx,
+                           "center_y": wy, "center_z": wz,
                            "radius": float(r),
-                           "bounds": (cx - r, cy - r, cx + r, cy + r),
-                           "z0": -float(r), "z1": float(r)}
+                           "bounds": (wx - r, wy - r, wx + r, wy + r),
+                           "z0": wz - r, "z1": wz + r}
             prev_vol, _iss = _post_body_check(model, fid, prev_vol,
                                               mode="add" if f.get("merge", True) else "new", already_rebuilt=True)
             warnings.extend(_iss)
-            print(f"[build-v2] {fid} 球 Ø{f['diameter']:g} @({cx:g},{cy:g})")
+            print(f"[build-v2] {fid} 球 Ø{f['diameter']:g} @({wx:g},{wy:g},{wz:g})")
 
         elif op == "cut_sweep":
             feat = _step(model, f"{path} 原生扫掠切除",
-                         lambda f=f: api.sweep_cut(model,f['plane'],f['profile'],f['path'],fid))
+                         lambda f=f: api.sweep_cut(
+                             model, f['plane'], f['profile'], f['path'], fid,
+                             start_offset_mm=f.get('start_offset', 0.0)))
             api.set_feature_name(feat,fid);api.rebuild(model)
             prev_vol,_iss=_post_body_check(model,fid,prev_vol,mode='cut',already_rebuilt=True)
             warnings.extend(_iss)
@@ -653,7 +663,8 @@ def _build_v2(norm: dict, session=None, out_dir=None, visible=True,
                          lambda f=f: api.sweep_boss(
                              model, f["plane"], f["profile"], f["path"], fid,
                              merge=f.get("merge", True),
-                             wall_thickness_mm=f.get("wall_thickness")))
+                             wall_thickness_mm=f.get("wall_thickness"),
+                             start_offset_mm=f.get("start_offset", 0.0)))
             api.set_feature_name(feat, fid)
             api.rebuild(model)
             st = compiler._static_sweep_state(f)

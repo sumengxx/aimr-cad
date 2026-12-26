@@ -52,6 +52,18 @@ GB70_1_SHCS: dict[str, dict[str, float]] = {
     "M20": {"d": 20.0, "pitch": 2.50, "dk": 30.0, "k": 20.0, "s": 17.0, "t": 10.0, "default_l": 60.0},
 }
 
+# 1b. DIN 7984 Low-Head Socket Head Cap Screw (d, pitch, dk, k_low, s_hex, t_socket_min, default_L)
+DIN7984_LOW_HEAD_SHCS: dict[str, dict[str, float]] = {
+    "M4":  {"d": 4.0,  "pitch": 0.70, "dk": 7.0,  "k": 2.8,  "s": 2.5, "t": 1.6, "default_l": 12.0},
+    "M5":  {"d": 5.0,  "pitch": 0.80, "dk": 8.5,  "k": 3.5,  "s": 3.0, "t": 2.1, "default_l": 16.0},
+    "M6":  {"d": 6.0,  "pitch": 1.00, "dk": 10.0, "k": 4.0,  "s": 4.0, "t": 2.5, "default_l": 16.0},
+    "M8":  {"d": 8.0,  "pitch": 1.25, "dk": 13.0, "k": 5.0,  "s": 5.0, "t": 3.2, "default_l": 20.0},
+    "M10": {"d": 10.0, "pitch": 1.50, "dk": 16.0, "k": 6.0,  "s": 7.0, "t": 3.8, "default_l": 25.0},
+    "M12": {"d": 12.0, "pitch": 1.75, "dk": 18.0, "k": 7.0,  "s": 8.0, "t": 4.5, "default_l": 20.0},
+    "M16": {"d": 16.0, "pitch": 2.00, "dk": 24.0, "k": 9.0,  "s": 12.0, "t": 6.0, "default_l": 35.0},
+    "M20": {"d": 20.0, "pitch": 2.50, "dk": 30.0, "k": 11.0, "s": 14.0, "t": 7.5, "default_l": 45.0},
+}
+
 # 2. GB/T 5782-2016 / GB/T 5783 Hex Head Bolt (d, pitch, s_across_flats, e_across_corners, k_head_h, default_L)
 GB5782_HEX_BOLT: dict[str, dict[str, float]] = {
     "M4":  {"d": 4.0,  "pitch": 0.70, "s": 7.0,  "e": 7.66,  "k": 2.8,  "default_l": 16.0},
@@ -254,36 +266,42 @@ def generate_cots_part(
     grade: str | None = None,
     key_form: str = "A",
     shaft_d_mm: float | None = None,
+    head_style: str = "standard",
 ) -> dict[str, Any]:
-    """Generate authentic COTS GB standard part metadata, ERP SKU, unit mass & Schema v2 CAD instruction."""
+    """Generate authentic COTS GB/DIN standard part metadata, ERP SKU, unit mass & Schema v2 CAD instruction."""
     fam = str(family or "").strip().lower()
     if fam not in COTS_FAMILIES:
         raise ValueError(f"不支持的标准件类别：{family!r}（可选：{', '.join(COTS_FAMILIES)}）")
 
-    # 1. Socket Head Cap Screw (GB/T 70.1)
+    # 1. Socket Head Cap Screw (GB/T 70.1 or DIN 7984 Low-Head)
     if fam == "socket_head_cap_screw":
         m = _norm_metric_spec(spec)
-        if m not in GB70_1_SHCS:
-            raise ValueError(f"GB/T 70.1 不支持规格 {spec!r}（可选：{', '.join(GB70_1_SHCS)}）")
-        row = GB70_1_SHCS[m]
+        hs = str(head_style or "standard").strip().lower()
+        is_low_head = hs in ("low", "low_head", "din7984", "din_7984")
+        table = DIN7984_LOW_HEAD_SHCS if is_low_head else GB70_1_SHCS
+        std_label = "DIN 7984" if is_low_head else "GB/T 70.1-2008"
+        if m not in table:
+            raise ValueError(f"{std_label} 不支持规格 {spec!r}（可选：{', '.join(table)}）")
+        row = table[m]
         L = float(length_mm) if length_mm is not None else row["default_l"]
         if L < row["d"] or L > 300.0:
             raise ValueError(f"螺钉公称长度 L={L:g} mm 超出合理范围 [{row['d']:g}, 300]")
-        gr = str(grade or "12.9").strip()
-        sku = f"GB/T 70.1-{m}×{L:g}-{gr}"
+        gr = str(grade or ("8.8" if is_low_head else "12.9")).strip()
+        sku = f"{'DIN 7984' if is_low_head else 'GB/T 70.1'}-{m}×{L:g}-{gr}"
         vol_head = math.pi * (row["dk"] * 0.5) ** 2 * row["k"] - _hex_area_mm2(row["s"]) * row["t"]
         vol_shank = math.pi * (row["d"] * 0.5) ** 2 * L * 0.94  # slight thread root factor
         mass_kg = round((vol_head + vol_shank) * _STEEL_DENSITY_KG_MM3, 5)
+        name_prefix = "DIN7984_LowSHCS" if is_low_head else "GB70_1_SHCS"
         instr = {
             "version": "2.0",
             "unit": "mm",
-            "name": f"GB70_1_SHCS_{m}x{int(L) if L.is_integer() else L}",
+            "name": f"{name_prefix}_{m}x{int(L) if L.is_integer() else L}",
             "manufacturing": {
                 "material": "40Cr",
                 "drawing_no": sku,
-                "heat_treatment": f"性能等级 {gr} 级（调质 HRC39~44）",
+                "heat_treatment": f"性能等级 {gr} 级（调质）",
                 "surface_finish": "氧化发黑",
-                "general_tolerance": "GB/T 70.1-2008",
+                "general_tolerance": std_label,
                 "surface_roughness": "外购标准件",
                 "process": "外购标准件 (COTS)",
             },
@@ -318,12 +336,13 @@ def generate_cots_part(
         }
         return {
             "family": fam,
-            "family_label": COTS_FAMILIES[fam]["label"],
-            "standard": "GB/T 70.1-2008",
+            "family_label": "薄圆柱头内六角螺钉" if is_low_head else COTS_FAMILIES[fam]["label"],
+            "standard": std_label,
+            "head_style": "din7984" if is_low_head else "standard",
             "spec": m,
             "sku": sku,
-            "designation": f"螺钉 GB/T 70.1 {m}×{L:g} ({gr}级)",
-            "name": f"内六角圆柱头螺钉 {m}×{L:g}",
+            "designation": f"螺钉 {'DIN 7984' if is_low_head else 'GB/T 70.1'} {m}×{L:g} ({gr}级)",
+            "name": f"{'低头' if is_low_head else ''}内六角圆柱头螺钉 {m}×{L:g}",
             "is_purchased": True,
             "category": "外购标准件",
             "material": "SCM435 / 40Cr",

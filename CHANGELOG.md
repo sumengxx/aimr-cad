@@ -4,6 +4,37 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.1.0] - 2026-12-26 — 11 类高阶机械形态专题突破、OpenCASCADE 内核深度加固与 9 本实战手册体系
+
+### Added — 9 本渐进式机械形态与工程专题实战手册 (`plugin/skills/**/references/`)
+- **零件重建专题手册（`cad-drawing-reconstruction/references/`）**：
+  - `rib_and_section_reading.md`：铸件加强筋、纵剖不画剖面线规则、`section_scopes` / `junction_continuity` 拓扑门禁与 `occ_slice_section` 双剖面防背空验收；
+  - `shape_playbooks/03_dual_sided_lids_and_tangent_contours.md`（S3）：双面铸件盖板、多圆弧相切轮廓、内腔分隔筋与外缘定向倒圆；
+  - `shape_playbooks/04_multithickness_shell_and_ribs.md`（S4）：变壁厚抽壳、中空拱顶、斜交孔与内置加强筋；
+  - `shape_playbooks/05_swept_elbows_and_passages.md`（S5）：弯头、多口歧管与带符号偏移扫掠内流道；
+  - `shape_playbooks/06_variable_lofts_and_spatial_curves.md`（S6）：3D 空间非平行截面变径放样、平行传输防扭曲与 G1 球头过渡；
+  - `shape_playbooks/07_oblique_passages_and_valve_bodies.md`（S7）：斜轴阀体、斜臂与腰形流道扫掠切除；
+  - `shape_playbooks/08_helical_springs_threads_and_turned_shafts.md`（S10）：磨平压缩弹簧、M16×2 3D 实体螺纹与 GB/T 6403.5—2008 图 1e 砂轮越程槽阶梯轴；
+  - `shape_playbooks/09_multi_face_cast_enclosures_and_datum_frames.md`（S11）：六面铸铝变速箱体、`extrude` 与 `from_plane` 切削局部坐标系对照、正交轴承孔与显式 DIN/ISO 非国标倒角。
+- **装配与钣金专题手册**：
+  - `cad-editable-assembly/references/01_single_sheet_multipart_and_coupled_motion.md`（S8）：单页多件装配图拆解、DIN 7984 矮头内六角螺钉、横钻油孔同轴鲁棒性与齿轮副耦合运动干涉扫掠；
+  - `cad-gb-standards-and-verify/references/01_sheet_metal_multibend_and_flat_dxf.md`（S9）：正反交替（`UP/DOWN`）与斜角（`60°/90°`）多折弯钣金、折弯斜腿冲孔、`2.5t+R` 孔边距 DFM 门禁与 1:1 四图层激光切割展开 DXF。
+
+### Added & Fixed — OpenCASCADE 几何内核、装配与工艺规则系统级升级 (`src/core/`)
+- **任意平面 B-rep 剖面切片与连续性验收工具（`occ_slice_section`，MCP `full` 扩至 30 工具）**：支持单实体与多实体贴合装配体逐面扫描线区间并集剖切（彻底消除共面贴合偶奇反转），自动拦截 `RIB_BACK_VOID`、`UNINTENDED_THROUGH_GAP`、`CAVITY_INTRUSION` 并输出矢量剖面 PNG 与 JSON。
+- **草图与扫掠/放样内核加固（`schema.py`, `occ_builder.py`）**：
+  - `path` 支持拐角 `fillet_r` 与切线闭合；`fillet`/`chamfer` 支持 3D `bbox` 空间精准选边、`outer_top_edges` 目标及 `allow_nonstandard: true` 显式放行图纸实标 DIN/ISO 尺寸（如 `C1.5`），同时默认严格保留 GB/T 6403.4 门禁；
+  - `sweep`/`cut_sweep` 支持带符号 `start_offset` 与多标架（`trihedron`）自动回退；`loft` 原生支持 3D 非平行空间截面平行传输防扭曲放样与 `maxDegree=3`；解析面（plane/cylinder/cone/sphere/torus）与 B 样条面分离计算精确包围盒。
+- **多折弯钣金与 1:1 四图层 DXF（`manufacturing_primitives.py`, `occ_builder.py`）**：升级 `_build_bent_sheet_metal_solid` 为逐折角独立 `UP/DOWN` 符号的解析圆柱圆弧折弯（零蝴蝶结自交），新增 `leg_cutouts`（`circle`/`slot`/`rect` 含 `fillet_r`）局部法向防贯通冲孔、`compute_bent_polyline_flat_blank` 中性层展开与 `HOLE_TOO_CLOSE_TO_BEND`（`< 2.5t + R`）/`CUTOUT_TOO_CLOSE_TO_EDGE`（`< 1.5t`）DFM 审校，升级 `write_sheet_metal_flat_dxf` 导出 `OUTER_CONTOUR`、`INNER_CUTOUTS`、`BEND_LINES`（绿 UP / 蓝 DOWN）、`BEND_NOTES` 四图层 1:1 激光下料 DXF。
+- **螺旋弹簧、3D 实体螺纹与 GB/T 6403.5 真实圆弧越程槽（`occ_builder.py`, `compiler.py`, `manufacturing_primitives.py`）**：
+  - 修复原 `helix` 使用 `addBSpline` 控制点内缩及首弦切线导致牙底逐圈漂移的缺陷，升级为固定径向四弧锁缝 `addThruSections` 放样（及长圈 `addSpline` 插值 + 解析起切线）；
+  - 针对含 `helix(mode="cut")` 的圆柱毛坯改用原生单缝 `occ.addCylinder` 偏相 `+0.42 rad`，根治四象限圆弧接缝引发的布尔空切；
+  - 新增 L1 `HELIX_TAPER_AXIS_CROSSING` 负锥越轴守卫；`skf_shaft_shoulder_spec` 与 `shaft_undercut` 升级为 GB/T 6403.5 图 1a/1e 真实解析圆弧 + 45° 过渡并支持显式 `b1/b2/h/r` 覆盖。
+- **装配体与标准件升级（`occ_assembly.py`, `cots_standard_parts.py`）**：新增 DIN 7984 矮头内六角圆柱头螺钉（M4–M20）；新增 `mate_to.source_center_mm`、15° 同轴过滤防横钻油孔劫持与 `motion_joints[].coupled_drives` 齿轮/同步机构耦合防撞扫掠。
+- **零 COM 全量回归护栏**：新增 `tests/test_workbench_occ_section_slice.py`（12 项涵盖 S1–S11 正反例）与 `tests/test_shape_study_s10_helix_shaft.py`（独立 STEP 往返剖面实测）。
+
+---
+
 ## [Plugin 1.0.0 / 4.9.0] - 2026-12-24 — 面向任意 AI Agent 的跨端机械工程 CAD 插件正式版（GitHub 发布就绪）
 
 ### Added — 跨端 Agent 插件包与经验沉淀层 (`plugin/` + `.claude-plugin/`)

@@ -25,6 +25,14 @@ Before writing CAD instructions, classify every dimension into one of three buck
 2. **Uniquely derived**: exact formula from explicit dimensions + visible geometric relation (e.g. step height `36 - 23 = 13 mm`, concentric/tangent/symmetric).
 3. **Unconfirmed / Conflicting**: unclear callout, missing depth, or conflict between detail view and BOM (e.g. `57/25` vs `55/22`). Keep BOTH values recorded and mark `status: "ambiguous"` or `manual` + `critical: true` so preflight blocks until the user clarifies.
 
+### Mandatory Extra Gate for Castings, Ribs & Compound Sections
+Whenever the drawing has **ribs/stiffeners, mounting ears, internal flow passages, or compound/offset sections (`A-A`, `B-B`)**, read [references/rib_and_section_reading.md](references/rib_and_section_reading.md) BEFORE modeling and enforce all 5 rules:
+- **GB/T 4458.6 Longitudinal Rib Rule**: unhatched regions in a longitudinal section can be *solid ribs*, not cavities; never 360°-revolve an asymmetric compound section (`A-A` cutting rib on one side and ear/lug on another).
+- **Section-Plane Scope Binding (`section_scopes`)**: locate the cutting line on the parent view first; bind section dimensions strictly to the cut segment (`provenance: "section_direct"`). Never silently propagate a radial-rib or adjacent-section dimension onto an uncut sloped segment (if trialed in a `reference_subset`, declare `provenance: "assumption"`).
+- **Pre-Build Local Section Topology Card (`junction_continuity`)**: declare `must_be_solid_check_ids` and `must_be_void_check_ids` across every rib-to-shell/ear/passage junction so through-gaps and hidden back-face voids cannot slip past preflight.
+- **Cast Rib "Up-To-Body + Cavity Trim" Rule**: extrude external stiffening ribs solidly into the parent shell/nozzle/ear wall and trim internal cavities/flow passages afterward — NEVER use a fixed blind depth that leaves an uncastable back-face air pocket behind the rib.
+- **Post-Build Two-Section Audit (`occ_slice_section`)**: slice any `.STEP` solid along longitudinal + transverse rib planes to verify zero `RIB_BACK_VOID`, zero `UNINTENDED_THROUGH_GAP`, and zero `CAVITY_INTRUSION`, and inspect the rendered section PNG visually.
+
 ## Step 3: Scaffold the v3 Reconstruction Contract
 - Read `aimr://solidworks/v3-batch-contract` and `aimr://solidworks/minimal-v3-example` if you need exact JSON fields (or consult [references/v3_contract_cheatsheet.md](references/v3_contract_cheatsheet.md)).
 - Call `solidworks_init_reconstruction_draft` with `source_path`, `part_id`, `part_name`, and `known_dimensions`. It automatically computes `source_sha256` and creates valid linked v3 files (`batch.json`, `requirements.json`, `drawing_audit.json`, `task_requirements.json`).
@@ -64,3 +72,13 @@ Report to the user:
 - Explicit list of any remaining unconfirmed dimensions, conflicts, or out-of-scope details.
 
 For hard-won CAD traps (plane coordinate signs, blind cut depths, C1 seam rays, sub-feature threads, revolved half-profiles), read [references/pitfalls_r1_r12.md](references/pitfalls_r1_r12.md).
+
+### Shape-Family Modeling Playbooks (Load On Demand)
+- **Castings, Ribs & Compound Sections**: [references/rib_and_section_reading.md](references/rib_and_section_reading.md)
+- **Dual-Sided Cast Lids, Multi-Arc Tangent Contours & Pockets (S3)**: [references/shape_playbooks/03_dual_sided_lids_and_tangent_contours.md](references/shape_playbooks/03_dual_sided_lids_and_tangent_contours.md)
+- **Multi-Thickness Shells, Hollow Domes, Internal Ribs & Angled Arch Holes (S4)**: [references/shape_playbooks/04_multithickness_shell_and_ribs.md](references/shape_playbooks/04_multithickness_shell_and_ribs.md)
+- **Swept Elbows, Multi-Port Manifolds & Internal Passages (S5)**: [references/shape_playbooks/05_swept_elbows_and_passages.md](references/shape_playbooks/05_swept_elbows_and_passages.md)
+- **Variable-Section 3D Lofts, Curved Centerlines & Spatial Transitions (S6)**: [references/shape_playbooks/06_variable_lofts_and_spatial_curves.md](references/shape_playbooks/06_variable_lofts_and_spatial_curves.md)
+- **Oblique Valve Bodies, Sloped Cast Arms & Swept Obround Passages (S7)**: [references/shape_playbooks/07_oblique_passages_and_valve_bodies.md](references/shape_playbooks/07_oblique_passages_and_valve_bodies.md)
+- **Helical Compression Springs, 3D Solid Screw Threads & GB/T 6403.5 Turned Shafts (S10)**: [references/shape_playbooks/08_helical_springs_threads_and_turned_shafts.md](references/shape_playbooks/08_helical_springs_threads_and_turned_shafts.md)
+- **6-Face Multi-Axis Cast Enclosures, Datum Frames & Non-GB DIN/ISO Chamfers (S11)**: [references/shape_playbooks/09_multi_face_cast_enclosures_and_datum_frames.md](references/shape_playbooks/09_multi_face_cast_enclosures_and_datum_frames.md)

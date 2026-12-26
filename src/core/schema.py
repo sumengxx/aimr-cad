@@ -621,8 +621,8 @@ def _norm_v2_feature(errors, i, f, strict):
         start = _num(errors, f.get("start_offset", 0), f"features[{i}].start_offset")
         if start is None:
             return None
-        if start < 0 and (op not in ("extrude", "rib", "helix", "angled", "subtract_body", "intersect_body") or f.get("tilt_angle") and op != "angled") and not (op == "cut" and f.get("from_plane") is True):
-            _err(errors, f"features[{i}].start_offset 负值目前仅支持无倾斜的拉伸、加强筋、螺旋或斜面特征，收到 {start}")
+        if start < 0 and (op not in ("extrude", "rib", "helix", "angled", "subtract_body", "intersect_body", "sweep", "cut_sweep", "sphere") or f.get("tilt_angle") and op != "angled") and not (op == "cut" and f.get("from_plane") is True):
+            _err(errors, f"features[{i}].start_offset 负值目前仅支持无倾斜的拉伸、扫掠、球、加强筋、螺旋、斜面或 from_plane 切除特征，收到 {start}")
             return None
         out.update(plane=plane, start_offset=start)
 
@@ -661,14 +661,14 @@ def _norm_v2_feature(errors, i, f, strict):
 
     if op == "cut_sweep":
         from . import sweep_geometry as sweeps
-        if f.get('on') or out['start_offset'] != 0 or f.get('tilt_angle') or f.get('reverse'):
-            _err(errors, f"features[{i}] 扫掠切除暂仅支持无偏置正交基准面轮廓")
+        if f.get('on') or f.get('tilt_angle') or f.get('reverse'):
+            _err(errors, f"features[{i}] 扫掠切除暂仅支持正交基准面或其平行偏置面轮廓")
             return None
         prof = _validate_profile(errors, f.get('profile'), f"features[{i}].profile")
         if prof is None:return None
         try:
             sweep_path=sweeps.normalize_path(f.get('path'))
-            sweeps.validate_start(out['plane'],sweep_path)
+            sweeps.validate_start(out['plane'],sweep_path,start_offset=out['start_offset'])
             if not _point_in_profile(prof,*sweeps.profile_uv(out['plane'],sweep_path['start'])):
                 raise ValueError('Sweep start must pierce the closed profile')
         except (ValueError,KeyError,TypeError) as exc:
@@ -676,20 +676,24 @@ def _norm_v2_feature(errors, i, f, strict):
         checks=f.get('verification_checks')
         if not isinstance(checks,list) or not checks or any(not isinstance(c,str) or not c for c in checks) or len(set(checks))!=len(checks):
             _err(errors,f"features[{i}] 扫掠切除需要明确独立验收项verification_checks");return None
-        out.update(profile=prof,path=sweep_path,verification_checks=list(checks))
+        tri = str(f.get("trihedron") or "").strip()
+        if tri not in ("", "CorrectedFrenet", "DiscreteTrihedron", "Frenet", "Fixed", "ConstantNormal"):
+            _err(errors, f"features[{i}].trihedron 不支持 {tri!r}")
+            return None
+        out.update(profile=prof,path=sweep_path,verification_checks=list(checks),trihedron=tri)
         return out
 
     if op == "sweep":
         from . import sweep_geometry as sweeps
-        if f.get("on") or out["start_offset"] != 0 or f.get("tilt_angle") or f.get("reverse"):
-            _err(errors, f"features[{i}] 实体扫描暂仅支持无偏置正交基准面轮廓")
+        if f.get("on") or f.get("tilt_angle") or f.get("reverse"):
+            _err(errors, f"features[{i}] 实体扫描暂仅支持正交基准面或其平行偏置面轮廓")
             return None
         prof = _validate_profile(errors, f.get("profile"), f"features[{i}].profile")
         if prof is None:
             return None
         try:
             sweep_path = sweeps.normalize_path(f.get("path"))
-            sweeps.validate_start(out["plane"], sweep_path)
+            sweeps.validate_start(out["plane"], sweep_path, start_offset=out["start_offset"])
             if not _point_in_profile(prof, *sweeps.profile_uv(out["plane"], sweep_path["start"])):
                 raise ValueError("Sweep start must pierce the closed profile")
         except (ValueError, KeyError, TypeError) as exc:
@@ -700,38 +704,90 @@ def _norm_v2_feature(errors, i, f, strict):
             wall = _num(errors, wall, f"features[{i}].wall_thickness", min_val=0)
             if wall is None:
                 return None
+        tri = str(f.get("trihedron") or "").strip()
+        if tri not in ("", "CorrectedFrenet", "DiscreteTrihedron", "Frenet", "Fixed", "ConstantNormal"):
+            _err(errors, f"features[{i}].trihedron 不支持 {tri!r}")
+            return None
         out.update(profile=prof, path=sweep_path, merge=bool(f.get("merge", True)),
-                   wall_thickness=wall)
+                   wall_thickness=wall, trihedron=tri)
         return out
 
     if op == "loft":
         if f.get("on") or out["start_offset"] != 0 or f.get("tilt_angle") or f.get("reverse"):
-            _err(errors, f"features[{i}] 放样特征需使用 plane（front/top/right）及各截面 offset，不可与 on/start_offset 混用")
+            _err(errors, f"features[{i}] 放样特征需使用 plane（front/top/right）+ offset 或 3D 定向截面（origin + normal），不可与 on/start_offset 混用")
             return None
         raw_secs = f.get("sections")
-        if not isinstance(raw_secs, list) or not (2 <= len(raw_secs) <= 12):
-            _err(errors, f"features[{i}].sections 需要 2~12 个平行截面")
+        if not isinstance(raw_secs, list) or not (2 <= len(raw_secs) <= 32):
+            _err(errors, f"features[{i}].sections 需要 2~32 个截面")
             return None
+        is_oriented = any(isinstance(s, dict) and ("origin" in s or "normal" in s) for s in raw_secs)
         norm_secs = []
-        seen_offs = []
-        for s_idx, sec in enumerate(raw_secs):
-            if not isinstance(sec, dict):
-                _err(errors, f"features[{i}].sections[{s_idx}] 必须是对象")
+        if is_oriented:
+            prev_origin = None
+            for s_idx, sec in enumerate(raw_secs):
+                if not isinstance(sec, dict):
+                    _err(errors, f"features[{i}].sections[{s_idx}] 必须是对象")
+                    return None
+                raw_org = sec.get("origin")
+                raw_nrm = sec.get("normal")
+                if not isinstance(raw_org, (list, tuple)) or len(raw_org) != 3 or any(isinstance(v, bool) for v in raw_org):
+                    _err(errors, f"features[{i}].sections[{s_idx}].origin 必须是 3D 坐标 [x, y, z]")
+                    return None
+                if not isinstance(raw_nrm, (list, tuple)) or len(raw_nrm) != 3 or any(isinstance(v, bool) for v in raw_nrm):
+                    _err(errors, f"features[{i}].sections[{s_idx}].normal 必须是 3D 法向 [nx, ny, nz]")
+                    return None
+                org = [_num(errors, raw_org[k], f"features[{i}].sections[{s_idx}].origin[{k}]") for k in range(3)]
+                nrm = [_num(errors, raw_nrm[k], f"features[{i}].sections[{s_idx}].normal[{k}]") for k in range(3)]
+                prof = _validate_profile(errors, sec.get("profile"), f"features[{i}].sections[{s_idx}].profile")
+                if None in org or None in nrm or prof is None:
+                    return None
+                nlen = math.hypot(nrm[0], nrm[1], nrm[2])
+                if nlen <= 1e-9:
+                    _err(errors, f"features[{i}].sections[{s_idx}].normal 不能为空向量")
+                    return None
+                nrm_unit = [nrm[0] / nlen, nrm[1] / nlen, nrm[2] / nlen]
+                if prev_origin is not None and math.dist(org, prev_origin) <= 1e-4:
+                    _err(errors, f"features[{i}].sections[{s_idx}].origin 与上一截面重合")
+                    return None
+                prev_origin = org
+                sec_entry = {"origin": org, "normal": nrm_unit, "profile": prof}
+                raw_u = sec.get("u_axis")
+                if raw_u is not None:
+                    if not isinstance(raw_u, (list, tuple)) or len(raw_u) != 3 or any(isinstance(v, bool) for v in raw_u):
+                        _err(errors, f"features[{i}].sections[{s_idx}].u_axis 必须是 3D 向量 [ux, uy, uz]")
+                        return None
+                    uv = [_num(errors, raw_u[k], f"features[{i}].sections[{s_idx}].u_axis[{k}]") for k in range(3)]
+                    if None in uv:
+                        return None
+                    # Orthogonalize u_axis against normal
+                    dot_un = uv[0] * nrm_unit[0] + uv[1] * nrm_unit[1] + uv[2] * nrm_unit[2]
+                    uo = [uv[k] - dot_un * nrm_unit[k] for k in range(3)]
+                    ul = math.hypot(uo[0], uo[1], uo[2])
+                    if ul <= 1e-9:
+                        _err(errors, f"features[{i}].sections[{s_idx}].u_axis 不能与 normal 平行")
+                        return None
+                    sec_entry["u_axis"] = [uo[k] / ul for k in range(3)]
+                norm_secs.append(sec_entry)
+        else:
+            seen_offs = []
+            for s_idx, sec in enumerate(raw_secs):
+                if not isinstance(sec, dict):
+                    _err(errors, f"features[{i}].sections[{s_idx}] 必须是对象")
+                    return None
+                off = _num(errors, sec.get("offset", 0), f"features[{i}].sections[{s_idx}].offset")
+                prof = _validate_profile(errors, sec.get("profile"), f"features[{i}].sections[{s_idx}].profile")
+                if off is None or prof is None:
+                    return None
+                if any(abs(off - prev) <= 1e-4 for prev in seen_offs):
+                    _err(errors, f"features[{i}].sections[{s_idx}].offset={off:g} 与其他截面重合")
+                    return None
+                seen_offs.append(off)
+                norm_secs.append({"offset": off, "profile": prof})
+            # Check strict monotonicity (ascending or descending) so parallel loft never folds back
+            diffs = [seen_offs[k + 1] - seen_offs[k] for k in range(len(seen_offs) - 1)]
+            if not (all(d > 0 for d in diffs) or all(d < 0 for d in diffs)):
+                _err(errors, f"features[{i}].sections 的 offset 必须单调递增或单调递减，收到 {seen_offs}")
                 return None
-            off = _num(errors, sec.get("offset", 0), f"features[{i}].sections[{s_idx}].offset")
-            prof = _validate_profile(errors, sec.get("profile"), f"features[{i}].sections[{s_idx}].profile")
-            if off is None or prof is None:
-                return None
-            if any(abs(off - prev) <= 1e-4 for prev in seen_offs):
-                _err(errors, f"features[{i}].sections[{s_idx}].offset={off:g} 与其他截面重合")
-                return None
-            seen_offs.append(off)
-            norm_secs.append({"offset": off, "profile": prof})
-        # Check strict monotonicity (ascending or descending) so loft never folds back
-        diffs = [seen_offs[k + 1] - seen_offs[k] for k in range(len(seen_offs) - 1)]
-        if not (all(d > 0 for d in diffs) or all(d < 0 for d in diffs)):
-            _err(errors, f"features[{i}].sections 的 offset 必须单调递增或单调递减，收到 {seen_offs}")
-            return None
         wall = f.get("wall_thickness")
         if wall is not None:
             wall = _num(errors, wall, f"features[{i}].wall_thickness", min_val=0)
@@ -739,6 +795,10 @@ def _norm_v2_feature(errors, i, f, strict):
                 return None
         out.update(sections=norm_secs, merge=bool(f.get("merge", True)),
                    closed=bool(f.get("closed", False)), wall_thickness=wall)
+        if is_oriented:
+            out["oriented"] = True
+        if "ruled" in f:
+            out["ruled"] = bool(f.get("ruled"))
         return out
 
     if op in ("subtract_body", "intersect_body"):
@@ -792,6 +852,32 @@ def _norm_v2_feature(errors, i, f, strict):
                 seen_face_keys.add(key)
                 norm_faces.append(parsed)
         out.update(thickness=thickness, open_faces=norm_faces, outward=bool(f.get("outward", False)))
+        raw_ft = f.get("face_thicknesses")
+        if raw_ft is not None:
+            if not isinstance(raw_ft, list):
+                _err(errors, f"features[{i}].face_thicknesses 必须是对象数组（如 [{{'face': 'F1.bottom', 'thickness': 4}}]）")
+                return None
+            norm_ft = []
+            seen_ft_keys = set()
+            for ft_idx, item in enumerate(raw_ft):
+                if not isinstance(item, dict):
+                    _err(errors, f"features[{i}].face_thicknesses[{ft_idx}] 必须是对象")
+                    return None
+                f_parsed = _parse_ref(errors, item.get("face"), f"features[{i}].face_thicknesses[{ft_idx}].face")
+                t_val = _num(errors, item.get("thickness"), f"features[{i}].face_thicknesses[{ft_idx}].thickness", min_val=0)
+                if f_parsed is None or t_val is None:
+                    return None
+                fkey = (f_parsed["target"], f_parsed["kind"])
+                if fkey in seen_face_keys:
+                    _err(errors, f"features[{i}].face_thicknesses[{ft_idx}].face 与 open_faces 重复（开口面不能同时指定多厚度）")
+                    return None
+                if fkey in seen_ft_keys:
+                    _err(errors, f"features[{i}].face_thicknesses[{ft_idx}].face 重复指定")
+                    return None
+                seen_ft_keys.add(fkey)
+                norm_ft.append({"face": f_parsed, "thickness": t_val})
+            if norm_ft:
+                out["face_thicknesses"] = norm_ft
         return out
 
     if op == "mirror":
@@ -917,6 +1003,8 @@ def _norm_v2_feature(errors, i, f, strict):
                 sec_d = _num(errors, sec_d, f"features[{i}].section.diameter", min_val=0)
                 if sec_d is None:
                     return None
+            sec_axial = sec_d
+            sec_min_dr = -sec_d * 0.5
             norm_sec = {"type": "circle", "diameter": sec_d}
         elif sec_type == "rect":
             sw = _num(errors, raw_sec.get("w"), f"features[{i}].section.w", min_val=0)
@@ -928,6 +1016,8 @@ def _norm_v2_feature(errors, i, f, strict):
             if abs(start_angle % 180.0) > 1e-4 and abs((start_angle % 180.0) - 180.0) > 1e-4:
                 _err(errors, f"features[{i}] 矩形截面螺旋扫描的 start_angle 需为 0° 或 180°")
                 return None
+            sec_axial = sh
+            sec_min_dr = scx - sw * 0.5
             norm_sec = {"type": "rect", "w": sw, "h": sh, "cx": scx, "cy": scy}
         elif sec_type == "polygon":
             raw_spts = raw_sec.get("points")
@@ -947,9 +1037,18 @@ def _norm_v2_feature(errors, i, f, strict):
             if abs(start_angle % 180.0) > 1e-4 and abs((start_angle % 180.0) - 180.0) > 1e-4:
                 _err(errors, f"features[{i}] 多边形截面螺旋扫描的 start_angle 需为 0° 或 180°")
                 return None
+            sec_axial = max(p[1] for p in spts) - min(p[1] for p in spts)
+            if sec_axial <= 1e-6:
+                _err(errors, f"features[{i}].section.points 轴向高度不能为零")
+                return None
+            sec_min_dr = min(p[0] for p in spts)
             norm_sec = {"type": "polygon", "points": spts}
         else:
             _err(errors, f"features[{i}].section.type 仅支持 circle/rect/polygon，收到 {sec_type!r}")
+            return None
+        orient = str(f.get("orientation") or "radial").strip().lower()
+        if orient not in ("radial", "normal"):
+            _err(errors, f"features[{i}].orientation 仅支持 radial/normal，收到 {orient!r}")
             return None
         out.update(
             mode=mode,
@@ -962,6 +1061,7 @@ def _norm_v2_feature(errors, i, f, strict):
             reverse=bool(f.get("reverse", False)),
             start_angle=start_angle,
             taper_angle=taper_angle,
+            orientation=orient,
             section=norm_sec,
             merge=bool(f.get("merge", True)),
         )
@@ -1010,6 +1110,18 @@ def _norm_v2_feature(errors, i, f, strict):
         if not (-89.0 < draft < 89.0):
             _err(errors, f"features[{i}].draft_angle 必须在 (-89, 89) 度内，收到 {draft}")
             return None
+        origin_norm = None
+        if f.get("origin") is not None:
+            raw_org = f.get("origin")
+            if not isinstance(raw_org, (list, tuple)) or len(raw_org) != 3 or any(isinstance(v, bool) for v in raw_org):
+                _err(errors, f"features[{i}].origin 必须是 3D 世界坐标 [x, y, z]（mm）")
+                return None
+            ox = _num(errors, raw_org[0], f"features[{i}].origin[0]")
+            oy = _num(errors, raw_org[1], f"features[{i}].origin[1]")
+            oz = _num(errors, raw_org[2], f"features[{i}].origin[2]")
+            if None in (ox, oy, oz):
+                return None
+            origin_norm = [ox, oy, oz]
         out.update(
             mode=mode,
             base_plane=bp,
@@ -1025,6 +1137,8 @@ def _norm_v2_feature(errors, i, f, strict):
             merge=bool(f.get("merge", True)),
             draft_angle=draft,
         )
+        if origin_norm is not None:
+            out["origin"] = origin_norm
         return out
 
     if op in ("extrude", "cut"):
@@ -1316,10 +1430,58 @@ def _norm_v2_feature(errors, i, f, strict):
             width = _num(errors, f.get("width"), f"features[{i}].width", min_val=0)
             if width is None:
                 return None
+            raw_cuts = f.get("leg_cutouts")
+            norm_cuts = []
+            if raw_cuts is not None:
+                if not isinstance(raw_cuts, list):
+                    _err(errors, f"features[{i}].leg_cutouts 必须是数组")
+                    return None
+                n_legs = len(pts_norm) - 1
+                for c_idx, rc in enumerate(raw_cuts):
+                    if not isinstance(rc, dict):
+                        _err(errors, f"features[{i}].leg_cutouts[{c_idx}] 必须是对象")
+                        return None
+                    leg_i = rc.get("leg")
+                    if type(leg_i) is not int or not (0 <= leg_i < n_legs):
+                        _err(errors, f"features[{i}].leg_cutouts[{c_idx}].leg 须为 0..{n_legs - 1} 的整数")
+                        return None
+                    ctype = str(rc.get("type") or "circle").strip().lower()
+                    if ctype not in ("circle", "slot", "rect"):
+                        _err(errors, f"features[{i}].leg_cutouts[{c_idx}].type 仅支持 circle/slot/rect")
+                        return None
+                    s_mm = _num(errors, rc.get("s_mm"), f"features[{i}].leg_cutouts[{c_idx}].s_mm", min_val=0)
+                    w_mm = _num(errors, rc.get("w_mm"), f"features[{i}].leg_cutouts[{c_idx}].w_mm", min_val=0)
+                    if s_mm is None or w_mm is None:
+                        return None
+                    entry = {"leg": leg_i, "type": ctype, "s_mm": s_mm, "w_mm": w_mm}
+                    if rc.get("id"):
+                        entry["id"] = str(rc["id"]).strip()
+                    if ctype == "circle":
+                        dia = _num(errors, rc.get("diameter"), f"features[{i}].leg_cutouts[{c_idx}].diameter", min_val=0)
+                        if dia is None:
+                            return None
+                        entry["diameter"] = dia
+                    else:
+                        clen = _num(errors, rc.get("length"), f"features[{i}].leg_cutouts[{c_idx}].length", min_val=0)
+                        cwid = _num(errors, rc.get("width"), f"features[{i}].leg_cutouts[{c_idx}].width", min_val=0)
+                        ang = _num(errors, rc.get("angle_deg", 0.0), f"features[{i}].leg_cutouts[{c_idx}].angle_deg")
+                        if None in (clen, cwid, ang):
+                            return None
+                        if ctype == "slot" and clen <= cwid:
+                            _err(errors, f"features[{i}].leg_cutouts[{c_idx}] 跑道槽 length 必须大于 width")
+                            return None
+                        entry.update(length=clen, width=cwid, angle_deg=ang)
+                        if ctype == "rect" and rc.get("fillet_r") is not None:
+                            fr = _num(errors, rc.get("fillet_r"), f"features[{i}].leg_cutouts[{c_idx}].fillet_r", min_val=0)
+                            if fr is None:
+                                return None
+                            entry["fillet_r"] = fr
+                    norm_cuts.append(entry)
             out.update(
                 plane=plane, thickness=thick, bend_radius=bend_r, k_factor=k_fac,
                 relief_ratio=relief, bend_points=pts_norm, width=width,
                 export_flat_dxf=bool(f.get("export_flat_dxf", True)),
+                **({"leg_cutouts": norm_cuts} if norm_cuts else {}),
             )
             return out
         prof = _validate_profile(errors, f.get("profile"), f"features[{i}].profile")
@@ -1365,6 +1527,12 @@ def _norm_v2_feature(errors, i, f, strict):
             form=uform, shoulder_diameter=sh_d,
             bearing_code=str(f.get("bearing_code") or "").strip().upper() or None,
         )
+        for opt_k in ("b1", "b2", "h", "r"):
+            if f.get(opt_k) is not None:
+                ov = _num(errors, f.get(opt_k), f"features[{i}].{opt_k}", min_val=0)
+                if ov is None:
+                    return None
+                out[opt_k] = ov
         return out
 
     if op in ("revolve", "cut_revolve"):
@@ -1459,9 +1627,6 @@ def _norm_v2_feature(errors, i, f, strict):
         return out
 
     if op == "sphere":
-        if float(f.get("start_offset", 0) or 0) != 0.0:
-            _err(errors, f"features[{i}] 球暂不支持 start_offset（先建在基准面上）")
-            return None
         center = f.get("center", [0, 0])
         if not isinstance(center, (list, tuple)) or len(center) != 2:
             _err(errors, f"features[{i}].center 必须是 [cx,cy]")
@@ -1482,10 +1647,13 @@ def _norm_v2_feature(errors, i, f, strict):
         if radius is None:
             return None
         ok, msg = check_fillet_radius(radius)
-        if not ok and strict:
+        allow_ns = bool(f.get("allow_nonstandard", False))
+        if not ok and strict and not allow_ns:
             _err(errors, f"features[{i}]: {msg}")
             return None
         out["radius"] = radius
+        if allow_ns:
+            out["allow_nonstandard"] = True
         out["target"] = str(f.get("target") or "base.vertical_corners")
         if 'edge_kind' in f:
             if f['edge_kind'] not in ('all','line','circle'):
@@ -1498,6 +1666,18 @@ def _norm_v2_feature(errors, i, f, strict):
                 _err(errors,f"features[{i}].expected_edges 必须为正整数")
                 return None
             out['expected_edges']=count
+        if "bbox" in f and f["bbox"] is not None:
+            raw_bb = f["bbox"]
+            if not isinstance(raw_bb, (list, tuple)) or len(raw_bb) != 6:
+                _err(errors, f"features[{i}].bbox 必须是 6 数值数组 [xmin,ymin,zmin,xmax,ymax,zmax]")
+                return None
+            bb_vals = [_num(errors, v, f"features[{i}].bbox[{k}]") for k, v in enumerate(raw_bb)]
+            if any(v is None for v in bb_vals):
+                return None
+            if bb_vals[0] >= bb_vals[3] or bb_vals[1] >= bb_vals[4] or bb_vals[2] >= bb_vals[5]:
+                _err(errors, f"features[{i}].bbox 必须满足 min < max")
+                return None
+            out["bbox"] = bb_vals
         return out
 
     if op == "chamfer":
@@ -1505,7 +1685,8 @@ def _norm_v2_feature(errors, i, f, strict):
         if dist is None:
             return None
         ok, msg = check_chamfer_size(dist)
-        if not ok and strict:
+        allow_ns = bool(f.get("allow_nonstandard", False))
+        if not ok and strict and not allow_ns:
             _err(errors, f"features[{i}]: {msg}")
             return None
         angle = _num(errors, f.get("angle", 45), f"features[{i}].angle")
@@ -1519,6 +1700,25 @@ def _norm_v2_feature(errors, i, f, strict):
             _err(errors, f"features[{i}] 倒角需要 target（如 F1.top_edges）")
             return None
         out.update(distance=dist, angle=angle, target=target)
+        if allow_ns:
+            out["allow_nonstandard"] = True
+        if 'edge_kind' in f:
+            if f['edge_kind'] not in ('all', 'line', 'circle'):
+                _err(errors, f"features[{i}].edge_kind 必须为 all/line/circle")
+                return None
+            out['edge_kind'] = f['edge_kind']
+        if "bbox" in f and f["bbox"] is not None:
+            raw_bb = f["bbox"]
+            if not isinstance(raw_bb, (list, tuple)) or len(raw_bb) != 6:
+                _err(errors, f"features[{i}].bbox 必须是 6 数值数组 [xmin,ymin,zmin,xmax,ymax,zmax]")
+                return None
+            bb_vals = [_num(errors, v, f"features[{i}].bbox[{k}]") for k, v in enumerate(raw_bb)]
+            if any(v is None for v in bb_vals):
+                return None
+            if bb_vals[0] >= bb_vals[3] or bb_vals[1] >= bb_vals[4] or bb_vals[2] >= bb_vals[5]:
+                _err(errors, f"features[{i}].bbox 必须满足 min < max")
+                return None
+            out["bbox"] = bb_vals
         return out
 
     # pattern
@@ -1657,6 +1857,10 @@ def _validate_v2(instr, *, strict=True):
                 tid = fref["target"]
                 if tid not in seen:
                     _err(errors, f"features[{i}]/{f['id']} 抽壳开口面引用 {tid} 不在前面")
+            for ft in f.get("face_thicknesses") or []:
+                tid = ft["face"]["target"]
+                if tid not in seen:
+                    _err(errors, f"features[{i}]/{f['id']} 抽壳多厚度面引用 {tid} 不在前面")
         if f["op"] == "mirror":
             mp = f.get("mirror_plane")
             if isinstance(mp, dict) and mp["target"] not in seen:

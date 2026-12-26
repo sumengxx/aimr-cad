@@ -5,7 +5,7 @@
 # AI Modeling Robot (AIMR) · Mechanical CAD Plugin for AI Agents
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.0.0%20(MCP%2029%20Tools)-0f6a52.svg)](plugin/README.md)
+[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.1.0%20(MCP%2030%20Tools)-0f6a52.svg)](plugin/README.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](requirements-plugin.txt)
 [![CAD Kernel](https://img.shields.io/badge/CAD%20Kernel-OpenCASCADE%20%2B%20SolidWorks%202020--2025-2563eb.svg)](#architecture--核心架构)
 
@@ -23,7 +23,7 @@
 | Writes brittle SolidWorks COM scripts that crash or leave dirty sessions | Single-PID live check, dual crash guards, shared lock, cryptographic `preflight_sha256` binding, async non-timeout worker, and clean end-session receipts |
 | Claims "done" when CAD API returns no error, despite wrong hole depth or missing cuts | Independent B-rep metrology (`dims_mm`, cylinders, outside-envelope rays, analytical volume, sub-feature threads, edge blends) + read-only reopen SHA verification |
 | Locks assembly components as `Fixed` and discards mates | `solidworks_assemble_editable` fixes base ONLY, preserves real coaxial/coincident mates, blocks double-fixed locks, and audits mate tree after reopen |
-| Fails on macOS/Linux or without SolidWorks installed | Unified `--profile full` bundles **21 cross-platform zero-COM OpenCASCADE + DFM + GB A3 PDF/DXF + COTS + 3D FEA + GCS + SIMP tools** alongside **8 guarded SolidWorks native tools** |
+| Fails on macOS/Linux or without SolidWorks installed | Unified `--profile full` bundles **22 cross-platform zero-COM OpenCASCADE + B-rep section slicer + DFM + GB A3 PDF/DXF + COTS + 3D FEA + GCS + SIMP tools** alongside **8 guarded SolidWorks native tools** |
 
 ---
 
@@ -78,17 +78,17 @@ Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** ·
 
 ### 1. Distilled Engineering Experience Layer (`plugin/`)
 - **Always-On Engineering Red Lines** ([plugin/rules/AGENTS.md](plugin/rules/AGENTS.md)): 7 hard rules preventing silent guessing, uncropped "missing part" hallucinations, self-referential checks, Fixed-locked assemblies, and unverified material/tolerance promotion.
-- **3 Progressive-Disclosure Agent Skills**:
-  - [`cad-drawing-reconstruction`](plugin/skills/cad-drawing-reconstruction/SKILL.md) (+ v3 contract cheatsheet & R1–R12 pitfalls reference)
-  - [`cad-editable-assembly`](plugin/skills/cad-editable-assembly/SKILL.md)
-  - [`cad-gb-standards-and-verify`](plugin/skills/cad-gb-standards-and-verify/SKILL.md)
+- **3 Progressive-Disclosure Agent Skills + 9 Verified Shape & Domain Playbooks (`S3–S11`)**:
+  - [`cad-drawing-reconstruction`](plugin/skills/cad-drawing-reconstruction/SKILL.md) (v3 contract, R1–R12 pitfalls, rib/section rules + 7 shape playbooks: dual-sided cast lids, multi-thickness shells & ribs, swept elbows, 3D variable lofts, oblique valve bodies, helical springs/3D threads/GB 6403.5 shafts, and 6-face cast enclosures)
+  - [`cad-editable-assembly`](plugin/skills/cad-editable-assembly/SKILL.md) (+ single-sheet multi-part assemblies, DIN 7984 fasteners & coupled geared motion playbook)
+  - [`cad-gb-standards-and-verify`](plugin/skills/cad-gb-standards-and-verify/SKILL.md) (+ alternating multi-bend sheet metal, bent-leg cutouts, `2.5t+R` DFM & 1:1 4-layer laser-cut DXF playbook)
 
 ### 2. Unified Dual-Core MCP Server (`tools/mcp_server.py`)
 
 | Profile | Server Name | Capabilities | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.0.0` | **29 tools · 9 resources · 5 prompts** (all 21 zero-COM OpenCASCADE/CAE tools + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
-| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **21 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD incl. `cut_sweep`/fillets/chamfers/threads, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.1.0` | **30 tools · 9 resources · 5 prompts** (all 22 zero-COM OpenCASCADE/CAE tools incl. `occ_slice_section` + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
+| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **22 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD incl. `cut_sweep`/fillets/chamfers/threads, arbitrary-plane B-rep section slicer & rib-void auditor `occ_slice_section`, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
 | `--profile solidworks` *(alias `--solidworks-agent`)* | `aimr-solidworks-agent` | **8 tools · 4 resources · 2 prompts** (`cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` w/ `async_mode`, `solidworks_read_reconstruction_result`, `solidworks_assemble_editable`, `solidworks_reconstruction_guide`) | Windows + SolidWorks 2020–2025 *(offline tools cross-platform)* |
 
 ```bash

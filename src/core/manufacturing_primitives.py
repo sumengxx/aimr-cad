@@ -748,7 +748,11 @@ def skf_shaft_shoulder_spec(
     z_shoulder_mm: float = 0.0,
     journal_side: str = "negative",  # 'negative' (journal Z < z_shoulder) or 'positive' (journal Z > z_shoulder)
     shoulder_d_mm: float | None = None,
-    undercut_form: str = "F",  # E = cylindrical grinding only, F = cylindrical + shoulder face grinding
+    undercut_form: str = "F",  # E = cylindrical grinding only (GB Fig 1a), F = cylindrical + shoulder face grinding (GB Fig 1e)
+    b1_mm: float | None = None,
+    b2_mm: float | None = None,
+    h_mm: float | None = None,
+    r_mm: float | None = None,
 ) -> dict[str, Any]:
     """Generate GB/T 6403.5 grinding undercut geometry & SKF-compliant shaft fillet / fit baseline."""
     d = float(shaft_d_mm)
@@ -767,20 +771,28 @@ def skf_shaft_shoulder_spec(
             b_u, t_u, r_u = bv, tv, rv
             break
 
+    if b1_mm is not None:
+        b_u = float(b1_mm)
+    if h_mm is not None:
+        t_u = float(h_mm)
+    if r_mm is not None:
+        r_u = float(r_mm)
+
     form = str(undercut_form or "F").upper()
-    face_depth_f = round(t_u * 0.6, 2) if form == "F" else 0.0
+    if form == "F":
+        face_depth_f = round(t_u, 4) if h_mm is not None else round(t_u * 0.6, 2)
+    else:
+        face_depth_f = 0.0
     ra_max = float(brg["ra_max_mm"]) if brg else round(min(r_u * 1.25, 2.0), 2)
     rec_fillet_r = round(min(ra_max, max(0.5, ra_max * 0.8)), 2)
 
-    # Build exact 2D polygon profile (in X-Z or R-Z half-section for cut_revolve around Z-axis!)
-    # Coordinates (r_mm, z_mm): forms a smooth beveled relief pocket cutting into journal & optionally shoulder face.
+    # Build exact 2D polygon profile (legacy compatibility) + true analytical circular-arc path (S10 GB/T 6403.5 Fig 1a/1e!)
     r_j = d * 0.5
     r_bot = r_j - t_u
     r_outer = float(shoulder_d_mm) * 0.5 if shoulder_d_mm and float(shoulder_d_mm) > d else (r_j + 4.0)
     z0 = float(z_shoulder_mm)
     sgn = -1.0 if str(journal_side).lower().startswith("neg") else 1.0
     # Journal sits on side `sgn` from z0; shoulder sits on side `-sgn`
-    # Cut profile: enters slightly outside r_j (+0.4 mm) so Boolean revolve cut cleanly breaks the corner!
     r_air = min(r_j + max(0.5, min(1.5, (r_outer - r_j) * 0.4)), r_outer - 0.1)
     pts_rz = [
         [round(r_air, 4), round(z0 + sgn * b_u, 4)],
@@ -790,8 +802,54 @@ def skf_shaft_shoulder_spec(
         [round(r_air, 4), round(z0 - sgn * face_depth_f, 4)],
     ]
 
+    # Exact analytical circular-arc relief path in (r, z): 45° lead-in + flat floor + tangent quarter arc `r_u` + shoulder relief!
+    z_entry = z0 + sgn * b_u
+    z_bevel = z0 + sgn * (b_u - t_u)
+    z_face = z0 - sgn * face_depth_f
+    r_c = r_bot + r_u
+    z_c = z_face + sgn * r_u
+    # Ensure arc center lies between bevel and shoulder face (avoid self-intersection if custom r is huge)
+    floor_ok = (sgn * (z_bevel - z_c)) >= -1e-6
+    r_sh_target = (r_j + float(b2_mm)) if b2_mm is not None else max(r_air, r_c + face_depth_f + 0.4)
+    r_sh_top = min(r_sh_target, r_outer - 0.1)
+    if r_sh_top <= r_c + face_depth_f + 0.05:
+        r_sh_top = min(r_outer - 0.05, r_c + face_depth_f + 0.25)
+
+    if floor_ok and r_u > 1e-4:
+        buf = 0.25
+        # Start slightly outside journal on the 45° bevel extension so Boolean cut leaves zero tangent sliver
+        p0 = [round(r_j + buf, 4), round(z_entry + sgn * buf, 4)]
+        segs: list[dict[str, Any]] = [
+            {"type": "line", "to": [round(r_bot, 4), round(z_bevel, 4)]},
+        ]
+        if abs(z_bevel - z_c) > 1e-5:
+            segs.append({"type": "line", "to": [round(r_bot, 4), round(z_c, 4)]})
+        segs.append({
+            "type": "arc",
+            "center": [round(r_c, 4), round(z_c, 4)],
+            "to": [round(r_c, 4), round(z_face, 4)],
+            "clockwise": bool(sgn < 0.0),
+        })
+        if face_depth_f > 1e-5:
+            r_sh_bevel = max(r_c + 0.05, r_sh_top - face_depth_f)
+            segs.append({"type": "line", "to": [round(r_sh_bevel, 4), round(z_face, 4)]})
+            # Exit shoulder face along 45° bevel into outside air (z0 + sgn*buf)
+            r_exit = min(r_outer - 0.05, r_sh_top + buf)
+            z_exit = z0 + sgn * (r_exit - r_sh_top)
+            segs.append({"type": "line", "to": [round(r_exit, 4), round(z_exit, 4)]})
+            segs.append({"type": "line", "to": [round(r_exit, 4), round(z_entry + sgn * buf, 4)]})
+        else:
+            r_exit = min(r_outer - 0.05, max(r_air, r_c + 0.5))
+            segs.append({"type": "line", "to": [round(r_exit, 4), round(z0, 4)]})
+            segs.append({"type": "line", "to": [round(r_exit, 4), round(z_entry + sgn * buf, 4)]})
+        segs.append({"type": "line", "to": p0})
+        profile_path: dict[str, Any] = {"type": "path", "start": p0, "segments": segs}
+    else:
+        profile_path = {"type": "polygon", "points": pts_rz}
+
     return {
         "standard": f"GB/T 6403.5-2008 Form {form} / SKF Bearing Mounting",
+        "gb_figure": "Fig 1e (external cylinder + shoulder)" if form == "F" else "Fig 1a (external cylinder)",
         "shaft_d_mm": d,
         "bearing_code": str(bearing_code or "").upper() or None,
         "bearing_info": brg,
@@ -811,6 +869,7 @@ def skf_shaft_shoulder_spec(
         "recommended_housing_fit": brg["housing_fit"] if brg else "H7",
         "recommended_roughness_ra_um": "Ra 0.8 (轴颈精磨) / Ra 1.6 (轴肩端面)",
         "revolve_profile_rz_mm": pts_rz,
+        "revolve_profile_path": profile_path,
     }
 
 
@@ -853,16 +912,18 @@ def compute_sheet_metal_flat_blank(
     tot_ba = 0.0
     tot_bd = 0.0
     bend_lines_from_start: list[float] = []
+    ossb_list = [(r_in + t) * math.tan(math.radians(angles[idx] * 0.5)) for idx in range(n_bends)]
     cursor = 0.0
     for idx in range(n_bends):
         th = angles[idx]
         ba = math.radians(th) * (r_in + k * t)
-        ossb = (r_in + t) * math.tan(math.radians(th * 0.5))
+        ossb = ossb_list[idx]
         bd = 2.0 * ossb - ba
         tot_ba += ba
         tot_bd += bd
-        # Flat distance to bend center line from start of blank
-        leg_flat = legs[idx] - (ossb if idx == 0 else 2.0 * ossb)
+        # Flat distance to bend center line from start of blank (supports mixed bend angles!)
+        prev_ossb = ossb_list[idx - 1] if idx > 0 else 0.0
+        leg_flat = legs[idx] - (prev_ossb + ossb)
         cursor += max(leg_flat, 0.0) + 0.5 * ba
         bend_lines_from_start.append(round(cursor, 3))
         cursor += 0.5 * ba
@@ -898,6 +959,196 @@ def compute_sheet_metal_flat_blank(
             "min_hole_to_bend_mm": min_hole_to_bend,
             "min_flange_height_mm": min_flange,
             "all_flanges_ok": all(lg >= min_flange - 1e-6 for lg in legs),
+            "recommended_relief_width_mm": round(max(t, 1.5), 2),
+            "recommended_relief_depth_mm": round(t + r_in + 0.5, 2),
+        },
+    }
+
+
+def compute_bent_polyline_flat_blank(
+    *,
+    bend_points: list[list[float]],
+    thickness_mm: float,
+    bend_radius_mm: float | None = None,
+    k_factor: float = 0.42,
+    width_mm: float = 60.0,
+    leg_cutouts: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Exact neutral-axis K-factor flat pattern for ANY open multi-bend polyline (L/U/Z/hat-channel/oblique bends)
+    plus exact 1:1 unfolding & hole-to-bend DFM clearance audit of bent-leg cutouts."""
+    pts = [(float(p[0]), float(p[1])) for p in bend_points]
+    t = float(thickness_mm)
+    if t <= 0.0 or len(pts) < 2:
+        raise ValueError("钣金折弯路径至少需要 2 个点且板厚 > 0")
+    r_in = max(float(bend_radius_mm) if bend_radius_mm is not None else t, 0.1)
+    k = float(k_factor)
+    if not (0.2 <= k <= 0.6):
+        raise ValueError("K 因子必须在 [0.2, 0.6] 合理范围内")
+
+    n_seg = len(pts) - 1
+    dirs: list[tuple[float, float]] = []
+    seg_lens: list[float] = []
+    for a, b in zip(pts[:-1], pts[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy)
+        if ln < 1e-6:
+            raise ValueError("钣金折弯路径包含零长度线段")
+        dirs.append((dx / ln, dy / ln))
+        seg_lens.append(ln)
+
+    cross_sum = sum(d0[0] * d1[1] - d0[1] * d1[0] for d0, d1 in zip(dirs[:-1], dirs[1:]))
+    ref_sign = 1.0 if cross_sum >= 0.0 else -1.0
+
+    # Per-corner setback along Side-A (the input polyline itself)
+    sb_a = [0.0] * (n_seg + 1)
+    bend_angles_deg: list[float] = []
+    bend_dirs: list[str] = []
+    bend_bas: list[float] = []
+    bend_ossbs: list[float] = []
+    bend_bds: list[float] = []
+    for i in range(1, n_seg):
+        d0, d1 = dirs[i - 1], dirs[i]
+        cross_i = d0[0] * d1[1] - d0[1] * d1[0]
+        dot_i = max(-1.0, min(1.0, d0[0] * d1[0] + d0[1] * d1[1]))
+        turn_rad = math.acos(dot_i)
+        same_side = (cross_i * ref_sign) >= 0.0
+        r_a = r_in if same_side else (r_in + t)
+        sb_a[i] = r_a * math.tan(turn_rad * 0.5)
+        ba = turn_rad * (r_in + k * t)
+        ossb = (r_in + t) * math.tan(turn_rad * 0.5)
+        bd = 2.0 * ossb - ba
+        bend_angles_deg.append(round(math.degrees(turn_rad), 3))
+        bend_dirs.append("UP" if same_side else "DOWN")
+        bend_bas.append(ba)
+        bend_ossbs.append(ossb)
+        bend_bds.append(bd)
+
+    straight_lens = [seg_lens[j] - sb_a[j] - sb_a[j + 1] for j in range(n_seg)]
+    for j, sl in enumerate(straight_lens):
+        if sl < -1e-4:
+            raise ValueError(f"钣金第 {j} 段直边长度不足以容纳相邻折弯圆角（剩余 {sl:.2f} mm）")
+
+    leg_flat_starts: list[float] = []
+    bend_lines: list[float] = []
+    bends_out: list[dict[str, Any]] = []
+    cursor = 0.0
+    for j in range(n_seg):
+        leg_flat_starts.append(cursor)
+        cursor += max(straight_lens[j], 0.0)
+        if j < n_seg - 1:
+            ba = bend_bas[j]
+            bend_mid = cursor + 0.5 * ba
+            bend_lines.append(round(bend_mid, 3))
+            bends_out.append({
+                "bend_index": j + 1,
+                "angle_deg": bend_angles_deg[j],
+                "direction": bend_dirs[j],
+                "bend_radius_mm": r_in,
+                "bend_allowance_mm": round(ba, 3),
+                "outside_setback_mm": round(bend_ossbs[j], 3),
+                "bend_deduction_mm": round(bend_bds[j], 3),
+                "flat_position_mm": round(bend_mid, 3),
+            })
+            cursor += ba
+
+    flat_len = cursor
+    min_hole_to_bend = round(2.5 * t + r_in, 2)
+    min_flange = round(4.0 * t + r_in, 2)
+    # Effective outside leg lengths for flange DFM reporting
+    eff_legs = [
+        round(straight_lens[j] + (bend_ossbs[j - 1] if j > 0 else 0.0) + (bend_ossbs[j] if j < n_seg - 1 else 0.0), 3)
+        for j in range(n_seg)
+    ]
+
+    flat_cutouts: list[dict[str, Any]] = []
+    cutout_dfm_issues: list[dict[str, Any]] = []
+    for c_idx, rc in enumerate(leg_cutouts or []):
+        leg_i = int(rc["leg"])
+        ctype = str(rc["type"]).lower()
+        s_mm = float(rc["s_mm"])
+        w_mm = float(rc["w_mm"])
+        x_flat = leg_flat_starts[leg_i] + (s_mm - sb_a[leg_i])
+        y_flat = w_mm
+        if ctype == "circle":
+            half_s = float(rc["diameter"]) * 0.5
+            half_w = half_s
+        else:
+            ang_r = math.radians(float(rc.get("angle_deg") or 0.0))
+            hl = float(rc["length"]) * 0.5
+            hw = float(rc["width"]) * 0.5
+            half_s = abs(hl * math.cos(ang_r)) + abs(hw * math.sin(ang_r))
+            half_w = abs(hl * math.sin(ang_r)) + abs(hw * math.cos(ang_r))
+
+        clearances: list[float] = []
+        if leg_i > 0:
+            clearances.append((s_mm - half_s) - sb_a[leg_i])
+        if leg_i < n_seg - 1:
+            clearances.append((seg_lens[leg_i] - sb_a[leg_i + 1]) - (s_mm + half_s))
+        min_bend_clr = round(min(clearances), 3) if clearances else None
+        edge_clr = round(min(w_mm - half_w, float(width_mm) - (w_mm + half_w)), 3)
+        bend_ok = (min_bend_clr is None) or (min_bend_clr >= min_hole_to_bend - 1e-6)
+        edge_ok = edge_clr >= (1.5 * t - 1e-6)
+        cid = str(rc.get("id") or f"CUT_{c_idx + 1}")
+        rec = {
+            "id": cid,
+            "leg": leg_i,
+            "type": ctype,
+            "s_mm": s_mm,
+            "w_mm": w_mm,
+            "flat_center_mm": [round(x_flat, 4), round(y_flat, 4)],
+            **({k: rc[k] for k in ("diameter", "length", "width", "angle_deg", "fillet_r") if k in rc}),
+            "min_bend_clearance_mm": min_bend_clr,
+            "min_width_edge_clearance_mm": edge_clr,
+            "bend_clearance_ok": bend_ok,
+            "edge_clearance_ok": edge_ok,
+        }
+        flat_cutouts.append(rec)
+        if not bend_ok:
+            cutout_dfm_issues.append({
+                "code": "HOLE_TOO_CLOSE_TO_BEND",
+                "cutout_id": cid,
+                "leg": leg_i,
+                "actual_mm": min_bend_clr,
+                "required_mm": min_hole_to_bend,
+                "message": f"孔/槽 {cid}（第 {leg_i} 边）距折弯切线仅 {min_bend_clr} mm < 推荐最小间距 {min_hole_to_bend} mm（2.5t+R），折弯时易拉裂变形。",
+            })
+        if not edge_ok:
+            cutout_dfm_issues.append({
+                "code": "HOLE_TOO_CLOSE_TO_EDGE",
+                "cutout_id": cid,
+                "leg": leg_i,
+                "actual_mm": edge_clr,
+                "required_mm": round(1.5 * t, 2),
+                "message": f"孔/槽 {cid}（第 {leg_i} 边）距板边仅 {edge_clr} mm < 1.5t（{1.5 * t:.1f} mm）。",
+            })
+
+    std_thick = any(abs(t - st) < 0.06 for st in STANDARD_SHEET_THICKNESSES_MM)
+    return {
+        "thickness_mm": t,
+        "is_standard_gb708_thickness": std_thick,
+        "width_mm": float(width_mm),
+        "bend_radius_mm": r_in,
+        "k_factor": k,
+        "outside_legs_mm": eff_legs,
+        "straight_legs_mm": [round(x, 3) for x in straight_lens],
+        "leg_flat_starts_mm": [round(x, 3) for x in leg_flat_starts],
+        "setbacks_side_a_mm": [round(x, 3) for x in sb_a],
+        "bends": bends_out,
+        "total_bend_allowance_mm": round(sum(bend_bas), 3),
+        "total_bend_deduction_mm": round(sum(bend_bds), 3),
+        "flat_blank_length_mm": round(flat_len, 3),
+        "flat_blank_area_mm2": round(flat_len * float(width_mm), 2),
+        "bend_line_positions_mm": bend_lines,
+        "bend_directions": bend_dirs,
+        "cutouts": flat_cutouts,
+        "cutout_dfm_issues": cutout_dfm_issues,
+        "dfm_limits": {
+            "min_bend_radius_mm": t,
+            "bend_radius_ok": r_in >= t - 1e-6,
+            "min_hole_to_bend_mm": min_hole_to_bend,
+            "min_flange_height_mm": min_flange,
+            "all_flanges_ok": all(lg >= min_flange - 1e-6 for lg in eff_legs),
+            "all_cutouts_ok": len(cutout_dfm_issues) == 0,
             "recommended_relief_width_mm": round(max(t, 1.5), 2),
             "recommended_relief_depth_mm": round(t + r_in + 0.5, 2),
         },

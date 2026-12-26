@@ -268,10 +268,11 @@ def _closed_sketch_feature(model, is_3d, segment_count):
     return feature
 
 
-def sweep_cut(model, plane, profile, path, name):
-    """Native closed datum profile + tangent 3D sketch path, in mm."""
+def sweep_cut(model, plane, profile, path, name, start_offset_mm: float = 0.0):
+    """Native closed datum/offset-plane profile + tangent 3D sketch path, in mm."""
     from . import sweep_geometry as sweeps
-    path=sweeps.normalize_path(path);sweeps.validate_start(plane,path)
+    off = float(start_offset_mm or 0.0)
+    path=sweeps.normalize_path(path);sweeps.validate_start(plane,path,start_offset=off)
     clear_selection(model);sk=cast(model.SketchManager,'ISketchManager')
     sk.Insert3DSketch(True)
     active=cast(model.GetActiveSketch2(),'ISketch')
@@ -286,7 +287,13 @@ def sweep_cut(model, plane, profile, path, name):
     finally:sk.Insert3DSketch(True)
     path_feature=_closed_sketch_feature(model,True,len(path['segments']))
     set_feature_name(path_feature,name+'_path')
-    select_plane(model,plane);sk.InsertSketch(True)
+    if abs(off) > 1e-6:
+        ref_plane = create_offset_plane(model, plane, off)
+        if not cast(model.Extension, 'IModelDocExtension').SelectByID2(ref_plane, 'PLANE', 0, 0, 0, False, 0, None, 0):
+            raise RuntimeError(f'Sweep cut offset plane select failed: {ref_plane}')
+    else:
+        select_plane(model,plane)
+    sk.InsertSketch(True)
     active=cast(model.GetActiveSketch2(),'ISketch')
     if active is None or active.Is3D():raise RuntimeError('2D sweep profile sketch not active')
     try:
@@ -1403,13 +1410,21 @@ def revolve_cut_on_edge(model, plane: str, profile: dict, axis_point,
 
 
 def revolve_sphere_at(model, plane: str, cx: float, cy: float, radius_mm: float,
-                      merge: bool = True):
+                      merge: bool = True, start_offset_mm: float = 0.0):
     """球：半圆（圆弧 + 直径线）绕直径线回转 360°。
 
     直径线**就是**回转轴，不再画中心线——实测中心线与轮廓边重合时
     FeatureRevolve2 必失败（2026-10-20 定案）。
     """
-    select_plane(model, plane)
+    off = float(start_offset_mm or 0.0)
+    ext = cast(model.Extension, "IModelDocExtension")
+    if abs(off) > 1e-6:
+        pname = create_offset_plane(model, plane, off)
+        clear_selection(model)
+        if not ext.SelectByID2(pname, "PLANE", 0, 0, 0, False, 0, None, 0):
+            raise RuntimeError(f"球：选择偏置面 {pname} 失败")
+    else:
+        select_plane(model, plane)
     sk = cast(model.SketchManager, "ISketchManager")
     sk.InsertSketch(True)
     r = float(radius_mm)
@@ -1424,9 +1439,15 @@ def revolve_sphere_at(model, plane: str, cx: float, cy: float, radius_mm: float,
     name = last_sketch_name(model)
     if not name or not _select_sketch(model, name):
         raise RuntimeError("球：选择轮廓草图失败")
-    ext = cast(model.Extension, "IModelDocExtension")
+    pl = str(plane or "front").lower()
+    if pl == "right":
+        sx, sy, sz = off, float(cy), -float(cx)
+    elif pl == "top":
+        sx, sy, sz = float(cx), off, -float(cy)
+    else:
+        sx, sy, sz = float(cx), float(cy), off
     if not ext.SelectByID2("", "EXTSKETCHSEGMENT",
-                           mm_to_m(cx), mm_to_m(cy), 0.0, True, 4, None, 0):
+                           mm_to_m(sx), mm_to_m(sy), mm_to_m(sz), True, 4, None, 0):
         raise RuntimeError("球：选择直径线作为回转轴失败")
     feat = _revolve_selected(model, 360.0, merge)
     rebuild(model)
@@ -1793,11 +1814,13 @@ def create_offset_plane(model, base_plane: str, offset_mm: float) -> str:
 
 
 def sweep_boss(model, plane: str, profile: dict, path: dict, name: str,
-               merge: bool = True, wall_thickness_mm: float | None = None):
-    """Native boss sweep: closed datum profile + tangent 3D sketch path, optional thin wall (mm)."""
+               merge: bool = True, wall_thickness_mm: float | None = None,
+               start_offset_mm: float = 0.0):
+    """Native boss sweep: closed datum/offset-plane profile + tangent 3D sketch path, optional thin wall (mm)."""
     from . import sweep_geometry as sweeps
+    off = float(start_offset_mm or 0.0)
     path = sweeps.normalize_path(path)
-    sweeps.validate_start(plane, path)
+    sweeps.validate_start(plane, path, start_offset=off)
     clear_selection(model)
     sk = cast(model.SketchManager, "ISketchManager")
     sk.Insert3DSketch(True)
@@ -1819,7 +1842,12 @@ def sweep_boss(model, plane: str, profile: dict, path: dict, name: str,
     path_feature = _closed_sketch_feature(model, True, len(path["segments"]))
     set_feature_name(path_feature, f"{name}_path")
 
-    select_plane(model, plane)
+    if abs(off) > 1e-6:
+        ref_plane = create_offset_plane(model, plane, off)
+        if not cast(model.Extension, "IModelDocExtension").SelectByID2(ref_plane, "PLANE", 0, 0, 0, False, 0, None, 0):
+            raise RuntimeError(f"Sweep boss offset plane select failed: {ref_plane}")
+    else:
+        select_plane(model, plane)
     sk.InsertSketch(True)
     active = cast(model.GetActiveSketch2(), "ISketch")
     if active is None or active.Is3D():

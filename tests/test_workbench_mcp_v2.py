@@ -103,7 +103,7 @@ class TestMcpV2Server(unittest.TestCase):
         tools_r = mcp.handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         tools = tools_r["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(len(tools), 21)
+        self.assertEqual(len(tools), 22)
         self.assertTrue(
             {
                 "occ_validate_and_autofix",
@@ -123,6 +123,7 @@ class TestMcpV2Server(unittest.TestCase):
                 "build_mechanism_simulation",
                 "list_topology_presets",
                 "run_topology_optimization_3d",
+                "occ_slice_section",
                 "check_instruction",
                 "build_part",
                 "edit_model",

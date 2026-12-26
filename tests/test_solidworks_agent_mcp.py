@@ -180,7 +180,7 @@ class PluginProfileTests(unittest.TestCase):
         full = mcp_server.FullProfile(open_profile, profile)
         expected_tools = open_profile.get_tool_definitions() + profile.get_tool_definitions()
         self.assertEqual(full.get_tool_definitions(), expected_tools)
-        self.assertEqual(len(expected_tools), 29)
+        self.assertEqual(len(expected_tools), 30)
         messages = [dict(id=1, method="initialize"),
                     dict(id=2, method="resources/read", params=dict(uri="aimr://spec/schema-v2")),
                     dict(id=3, method="resources/read", params=dict(uri="aimr://solidworks/v3-batch-contract")),
@@ -192,7 +192,8 @@ class PluginProfileTests(unittest.TestCase):
             capture_output=True, encoding="utf-8", timeout=30, check=True,
         )
         result = {row["id"]: row["result"] for row in map(json.loads, process.stdout.splitlines())}
-        self.assertEqual(result[1]["serverInfo"], {"name": "aimr-cad-plugin", "version": "1.0.0"})
+        expected_ver = json.loads((ROOT / "plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        self.assertEqual(result[1]["serverInfo"], {"name": "aimr-cad-plugin", "version": expected_ver})
         self.assertIn("contents", result[2])
         self.assertIn("task_requirements.json", result[3]["contents"][0]["text"])
         self.assertIn("配合", result[4]["messages"][0]["content"]["text"])
@@ -209,8 +210,8 @@ class PluginProfileTests(unittest.TestCase):
             path = Path(directory).resolve()
             command = [sys.executable, "-B", "-X", "utf8", str(ROOT / "tools/mcp_server.py")]
             for name, count, server in (
-                ("open", 21, "ai-modeling-robot"), ("solidworks", 8, "aimr-solidworks-agent"),
-                ("full", 29, "aimr-cad-plugin"),
+                ("open", 22, "ai-modeling-robot"), ("solidworks", 8, "aimr-solidworks-agent"),
+                ("full", 30, "aimr-cad-plugin"),
             ):
                 with self.subTest(profile=name):
                     env = dict(os.environ, AIMR_USER_WORKSPACE=str(path))

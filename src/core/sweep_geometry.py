@@ -62,9 +62,9 @@ def profile_uv(plane,p):
     if plane=='right':return [-p[2],p[1]]
     raise ValueError('Unsupported sweep profile plane')
 
-def validate_start(plane,path):
+def validate_start(plane,path,start_offset=0.0):
     axis={'front':2,'top':1,'right':0}[plane]
-    if abs(path['start'][axis])>TOL:raise ValueError('Sweep profile must start on its unoffset datum plane')
+    if abs(path['start'][axis]-float(start_offset))>TOL:raise ValueError('Sweep profile must start on its profile plane (plane + start_offset)')
     if abs(next(segments(path))['tangent_start'][axis])<1-1e-8:raise ValueError('Sweep must start perpendicular to the profile plane')
 
 def path_length(path):return sum(s['length'] for s in segments(path))

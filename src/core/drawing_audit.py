@@ -33,7 +33,10 @@ def _number(value):
 
 
 def validate(audit, requirements):
-    fields = {'version','id','scope','sources','views','dimensions','equations','requirements','scope_requirement_ids'}
+    fields = {
+        'version', 'id', 'scope', 'sources', 'views', 'dimensions', 'equations',
+        'requirements', 'scope_requirement_ids', 'section_scopes', 'junction_continuity',
+    }
     if not isinstance(audit, dict) or set(audit)-fields or not _text(audit.get('id')):
         raise ValueError('INVALID_DRAWING_AUDIT_CONTRACT')
     if type(audit.get('version')) is not int or audit['version'] != 1 or audit.get('scope') not in ('complete_part', 'reference_subset'):
@@ -107,6 +110,56 @@ def validate(audit, requirements):
     elif (not isinstance(selected, list) or not selected or any(key not in inventory for key in selected)
             or len(selected) != len(set(selected))):
         raise ValueError('EXPLICIT_SUBSET_REQUIREMENTS_REQUIRED')
+
+    # Optional section-plane scope bindings (preventing cross-segment dimension leakage)
+    raw_sections = audit.get('section_scopes')
+    if raw_sections is not None:
+        if not isinstance(raw_sections, list) or len(raw_sections) > 64:
+            raise ValueError('INVALID_AUDIT_SECTION_SCOPES')
+        sec_by_id = _rows(raw_sections, 'SECTION_SCOPES', 64) if raw_sections else {}
+        sec_fields = {
+            'id', 'section_view', 'parent_view', 'cut_location',
+            'applies_to_segment', 'dimension_ids', 'provenance', 'evidence',
+        }
+        for row in sec_by_id.values():
+            if set(row) != sec_fields:
+                raise ValueError('INVALID_AUDIT_SECTION_SCOPE_ENTRY')
+            if row['section_view'] not in views or row['parent_view'] not in views:
+                raise ValueError('UNKNOWN_SECTION_SCOPE_VIEW')
+            if not all(_text(row[k]) for k in ('cut_location', 'applies_to_segment', 'evidence')):
+                raise ValueError('SECTION_SCOPE_TEXT_REQUIRED')
+            if row['provenance'] not in ('section_direct', 'assumption'):
+                raise ValueError('INVALID_SECTION_SCOPE_PROVENANCE')
+            dids = row.get('dimension_ids')
+            if (not isinstance(dids, list) or not dids or any(not _text(d) for d in dids)
+                    or len(dids) != len(set(dids)) or set(dids) - set(dimensions)):
+                raise ValueError('INVALID_SECTION_SCOPE_DIMENSIONS')
+
+    # Optional rib/ear/cavity junction continuity declarations (must_be_solid + must_be_void)
+    raw_junctions = audit.get('junction_continuity')
+    if raw_junctions is not None:
+        if not isinstance(raw_junctions, list) or len(raw_junctions) > 64:
+            raise ValueError('INVALID_AUDIT_JUNCTION_CONTINUITY')
+        junc_by_id = _rows(raw_junctions, 'JUNCTION_CONTINUITY', 64) if raw_junctions else {}
+        junc_fields = {
+            'id', 'label', 'view', 'feature_ids',
+            'must_be_solid_check_ids', 'must_be_void_check_ids', 'evidence',
+        }
+        for row in junc_by_id.values():
+            if set(row) != junc_fields:
+                raise ValueError('INVALID_AUDIT_JUNCTION_ENTRY')
+            if row['view'] not in views or not _text(row['label']) or not _text(row['evidence']):
+                raise ValueError('JUNCTION_VIEW_AND_EVIDENCE_REQUIRED')
+            for field, allow_empty in (
+                ('feature_ids', False),
+                ('must_be_solid_check_ids', False),
+                ('must_be_void_check_ids', True),
+            ):
+                refs = row.get(field)
+                if (not isinstance(refs, list) or (not allow_empty and not refs)
+                        or any(not _text(ref) for ref in refs) or len(refs) != len(set(refs))):
+                    raise ValueError('INVALID_JUNCTION_LINKS: ' + field)
+
     return views, dimensions, equations_by_id, inventory
 
 
@@ -217,8 +270,76 @@ def preflight(audit, instruction, requirements):
             issues.append('UNREVIEWED_DRAWING_VIEWS')
         if closure['status'] != 'SOLVED_UNIQUE':
             issues.append('INCOMPLETE_DIMENSION_CLOSURE')
-    ready = not issues and all(not row['issues'] for row in rows if row['in_scope'])
+
+    # Section-plane scope gate
+    section_scope_rows = []
+    section_scope_warnings = []
+    for entry in (audit.get('section_scopes') or []):
+        s_issues = []
+        if not views[entry['section_view']]['reviewed'] or not views[entry['parent_view']]['reviewed']:
+            s_issues.append('SECTION_SCOPE_VIEW_NOT_REVIEWED')
+        if entry['provenance'] == 'assumption':
+            if audit['scope'] == 'complete_part':
+                s_issues.append('UNCONFIRMED_SECTION_ASSUMPTION')
+            else:
+                section_scope_warnings.append(dict(
+                    id=entry['id'],
+                    code='SECTION_ASSUMPTION_IN_SUBSET',
+                    applies_to_segment=entry['applies_to_segment'],
+                    dimension_ids=entry['dimension_ids'],
+                    evidence=entry['evidence'],
+                ))
+        if s_issues:
+            for code in s_issues:
+                if code not in issues:
+                    issues.append(code)
+        section_scope_rows.append(dict(
+            id=entry['id'],
+            section_view=entry['section_view'],
+            parent_view=entry['parent_view'],
+            cut_location=entry['cut_location'],
+            applies_to_segment=entry['applies_to_segment'],
+            provenance=entry['provenance'],
+            issues=s_issues,
+            status='VALID' if not s_issues else 'BLOCKED',
+        ))
+
+    # Junction continuity gate (must_be_solid + must_be_void)
+    junction_rows = []
+    for entry in (audit.get('junction_continuity') or []):
+        j_issues = []
+        if not views[entry['view']]['reviewed']:
+            j_issues.append('JUNCTION_VIEW_NOT_REVIEWED')
+        if set(entry['feature_ids']) - feature_ids:
+            j_issues.append('MISSING_JUNCTION_FEATURE')
+        if any(ref not in checks or not checks[ref]['critical'] or checks[ref]['metric'] == 'manual'
+               for ref in entry['must_be_solid_check_ids']):
+            j_issues.append('MISSING_JUNCTION_SOLID_CHECK')
+        if any(ref not in checks or not checks[ref]['critical'] or checks[ref]['metric'] == 'manual'
+               for ref in entry['must_be_void_check_ids']):
+            j_issues.append('MISSING_JUNCTION_VOID_CHECK')
+        if j_issues and 'UNRESOLVED_JUNCTION_CONTINUITY' not in issues:
+            issues.append('UNRESOLVED_JUNCTION_CONTINUITY')
+        junction_rows.append(dict(
+            id=entry['id'],
+            label=entry['label'],
+            view=entry['view'],
+            feature_ids=entry['feature_ids'],
+            must_be_solid_check_ids=entry['must_be_solid_check_ids'],
+            must_be_void_check_ids=entry['must_be_void_check_ids'],
+            issues=j_issues,
+            status='PLANNED' if not j_issues else 'UNRESOLVED',
+        ))
+
+    ready = (
+        not issues
+        and all(not row['issues'] for row in rows if row['in_scope'])
+        and all(not row['issues'] for row in section_scope_rows)
+        and all(not row['issues'] for row in junction_rows)
+    )
     return dict(ready=ready, scope=audit['scope'], solver=closure, requirements=rows,
+                section_scopes=section_scope_rows, section_scope_warnings=section_scope_warnings,
+                junction_continuity=junction_rows,
                 issues=issues, unmapped_plan_features=sorted(feature_ids-mapped),
                 outside_scope=sorted(set(inventory)-selected),
                 inventory_fully_planned=ready and audit['scope']=='complete_part',
@@ -247,6 +368,14 @@ def verify(audit, instruction, requirements, observed_checks, native_tree):
         if any(checks.get(ref, {}).get('status') != 'passed' for ref in entry['check_ids']):
             row['issues'].append('INDEPENDENT_CHECK_NOT_PASSED')
         row['status'] = 'VERIFIED' if not row['issues'] else 'UNVERIFIED'
-    result['geometry_verified'] = result['ready'] and all(
-        row['status']=='VERIFIED' for row in result['requirements'] if row['in_scope'])
+    for jrow in result.get('junction_continuity', []):
+        all_j_checks = [*jrow['must_be_solid_check_ids'], *jrow['must_be_void_check_ids']]
+        if any(checks.get(ref, {}).get('status') != 'passed' for ref in all_j_checks):
+            jrow['issues'].append('JUNCTION_CONTINUITY_NOT_VERIFIED')
+        jrow['status'] = 'VERIFIED' if not jrow['issues'] else 'UNVERIFIED'
+    result['geometry_verified'] = (
+        result['ready']
+        and all(row['status'] == 'VERIFIED' for row in result['requirements'] if row['in_scope'])
+        and all(jrow['status'] == 'VERIFIED' for jrow in result.get('junction_continuity', []))
+    )
     return result

@@ -198,8 +198,12 @@ def _axis_residual(source, target, reference, axis):
             candidates.append((float(np.linalg.norm(offset)), angle(direction, nominal), offset, direction))
         if not candidates:
             return None
-        best = min(candidates, key=lambda c: (round(c[0], 6), c[1]))
-        for dist, tilt, offset, direction in candidates:
+        # Prefer cylinders parallel to the declared mate axis (<=15 deg) so cross-drilled
+        # oil holes / pin holes passing through a shaft centerline never hijack axial checks!
+        aligned = [c for c in candidates if c[1] <= 15.0]
+        pool = aligned if aligned else candidates
+        best = min(pool, key=lambda c: (round(c[0], 6), c[1]))
+        for dist, tilt, offset, direction in pool:
             if (abs(dist - best[0]) < 1e-6 and abs(tilt - best[1]) < 1e-6
                     and (np.linalg.norm(offset - best[2]) > 1e-6 or angle(direction, best[3]) > 1e-6)):
                 return None
@@ -275,17 +279,51 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
         steps = int(raw.get("steps", 5))
         if not 2 <= steps <= 15:
             raise ValueError(f"motion_joints[{idx}].steps 须在 2 至 15 之间，收到 {steps}")
+        primary_parts = list(dict.fromkeys(moving))
+        used_parts = set(primary_parts)
+        coupled_drives: list[dict[str, Any]] = []
+        for c_idx, raw_c in enumerate(raw.get("coupled_drives") or []):
+            if not isinstance(raw_c, dict):
+                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 必须是对象。")
+            ctype = str(raw_c.get("type") or jtype).strip().lower()
+            if ctype not in ("prismatic", "revolute"):
+                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].type 仅支持 prismatic 或 revolute")
+            c_raw_parts = raw_c.get("parts")
+            if not isinstance(c_raw_parts, (list, tuple)) or not c_raw_parts:
+                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 必须指定至少 1 个联动零件 parts。")
+            c_moving = list(dict.fromkeys(_safe_slug(str(p), "") for p in c_raw_parts))
+            c_missing = [p for p in c_moving if p not in valid_ids]
+            if c_missing:
+                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 引用了不存在的零件：{c_missing}")
+            overlap_p = sorted(used_parts.intersection(c_moving))
+            if overlap_p:
+                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 零件重复绑定：{overlap_p}")
+            used_parts.update(c_moving)
+            c_axis = _parse_axis_vec(raw_c.get("axis", raw.get("axis", "z")), f"motion_joints[{idx}].coupled_drives[{c_idx}].axis")
+            c_raw_pivot = raw_c.get("pivot_mm", [0.0, 0.0, 0.0])
+            if not isinstance(c_raw_pivot, (list, tuple)) or len(c_raw_pivot) != 3:
+                raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].pivot_mm 必须是三维坐标 [x,y,z]。")
+            c_pivot = [_finite(v, f"motion_joints[{idx}].coupled_drives[{c_idx}].pivot_mm[{k}]") for k, v in enumerate(c_raw_pivot)]
+            c_ratio = _finite(raw_c.get("ratio", -1.0), f"motion_joints[{idx}].coupled_drives[{c_idx}].ratio")
+            coupled_drives.append({
+                "type": ctype,
+                "parts": c_moving,
+                "axis": [round(c, 6) for c in c_axis],
+                "pivot_mm": c_pivot,
+                "ratio": c_ratio,
+            })
         validated.append({
             "id": jid,
             "label": str(raw.get("label") or jid).strip(),
             "type": jtype,
-            "parts": list(dict.fromkeys(moving)),
+            "parts": primary_parts,
             "axis": [round(c, 6) for c in axis_vec],
             "pivot_mm": pivot,
             "min_val": min_v,
             "max_val": max_v,
             "steps": steps,
             "unit": "mm" if jtype == "prismatic" else "deg",
+            "coupled_drives": coupled_drives,
         })
     return validated
 
@@ -359,6 +397,11 @@ def _validate_placements(parts, threaded_mates):
                     if not isinstance(cm, (list, tuple)) or len(cm) != 3:
                         raise ValueError(f"{pid}.mate_to.center_mm 必须是三维坐标 [x,y,z]。")
                     norm_mate["center_mm"] = [_finite(v, f"{pid}.mate_to.center_mm[{k}]") for k, v in enumerate(cm)]
+                if mate.get("source_center_mm") is not None:
+                    scm = mate["source_center_mm"]
+                    if not isinstance(scm, (list, tuple)) or len(scm) != 3:
+                        raise ValueError(f"{pid}.mate_to.source_center_mm 必须是三维坐标 [x,y,z]。")
+                    norm_mate["source_center_mm"] = [_finite(v, f"{pid}.mate_to.source_center_mm[{k}]") for k, v in enumerate(scm)]
                 norm_mate["align_axes"] = bool(mate.get("align_axes", align in ("axis_align", "bolt_circle_align")))
                 norm_mate["auto_orient"] = bool(mate.get("auto_orient", align in ("axis_align", "bolt_circle_align")))
                 if align == "bolt_circle_align":
@@ -538,26 +581,48 @@ def _pair_intersection(gmsh, a, b, left, right, thread_pairs, auto_threads):
             occ.synchronize()
 
 
-def _check_moved_pairs(gmsh, joint, value, moving, fixed, volumes, boxes, records, thread_pairs, auto_threads):
+def _check_moved_pairs(gmsh, joint, value, moving_groups, fixed, volumes, boxes, records, thread_pairs, auto_threads):
+    """Transform one or more coupled rigid-body groups by `value * ratio` and check:
+    1) Every moving part against every stationary `fixed` part;
+    2) Every pair of moving parts belonging to DIFFERENT coupled groups (e.g., meshing gears!)."""
     occ = gmsh.model.occ
-    copies = {}
+    copies: dict[int, list[tuple[int, int]]] = {}
+    moved_boxes: dict[int, list[float]] = {}
+    group_of: dict[int, int] = {}
     results = []
     try:
-        for i in sorted(moving):
-            copies[i] = [v for v in occ.copy(volumes[i]) if v[0] == 3]
-            if len(copies[i]) != len(volumes[i]):
-                raise RuntimeError("行程检查复制实体不完整，已停止检查。")
-            if joint["type"] == "prismatic":
-                occ.translate(copies[i], *(v * value for v in joint["axis"]))
-            else:
-                occ.rotate(copies[i], *joint["pivot_mm"], *joint["axis"], math.radians(value))
+        for g_idx, (drive_spec, part_indices) in enumerate(moving_groups):
+            dval = float(value) * float(drive_spec.get("ratio", 1.0))
+            for i in sorted(part_indices):
+                group_of[i] = g_idx
+                copies[i] = [v for v in occ.copy(volumes[i]) if v[0] == 3]
+                if len(copies[i]) != len(volumes[i]):
+                    raise RuntimeError("行程检查复制实体不完整，已停止检查。")
+                if abs(dval) > 1e-12:
+                    if drive_spec["type"] == "prismatic":
+                        occ.translate(copies[i], *(v * dval for v in drive_spec["axis"]))
+                    else:
+                        occ.rotate(copies[i], *drive_spec["pivot_mm"], *drive_spec["axis"], math.radians(dval))
         occ.synchronize()
         for i, moved in copies.items():
             bounds = [gmsh.model.getBoundingBox(3, t) for _, t in moved]
-            box = [min(bb[k] for bb in bounds) for k in range(3)] + [max(bb[k] for bb in bounds) for k in range(3, 6)]
+            moved_boxes[i] = [min(bb[k] for bb in bounds) for k in range(3)] + [max(bb[k] for bb in bounds) for k in range(3, 6)]
+        # 1) Moving vs stationary
+        for i, moved in copies.items():
+            box_i = moved_boxes[i]
             for j in sorted(fixed):
-                if _bboxes_overlap(box, boxes[j]):
+                if _bboxes_overlap(box_i, boxes[j]):
                     item = _pair_intersection(gmsh, records[i], records[j], moved, volumes[j], thread_pairs, auto_threads)
+                    if item:
+                        results.append(item)
+        # 2) Inter-group moving vs moving (e.g., coupled meshing gear teeth!)
+        moved_ids = sorted(copies.keys())
+        for idx_a, ia in enumerate(moved_ids):
+            for ib in moved_ids[idx_a + 1:]:
+                if group_of[ia] == group_of[ib]:
+                    continue
+                if _bboxes_overlap(moved_boxes[ia], moved_boxes[ib]):
+                    item = _pair_intersection(gmsh, records[ia], records[ib], copies[ia], copies[ib], thread_pairs, auto_threads)
                     if item:
                         results.append(item)
         return results
@@ -735,7 +800,8 @@ def build_occ_assembly(
                         min(b[0] for b in l_bbs), min(b[1] for b in l_bbs), min(b[2] for b in l_bbs),
                         max(b[3] for b in l_bbs), max(b[4] for b in l_bbs), max(b[5] for b in l_bbs),
                     ]
-                    l_center = [0.5 * (l_bb[k] + l_bb[k + 3]) for k in range(3)]
+                    l_center_bbox = [0.5 * (l_bb[k] + l_bb[k + 3]) for k in range(3)]
+                    l_center = list(mate.get("source_center_mm") or l_center_bbox)
                     t_center = list(mate.get("center_mm") or [0.5 * (t_bb[k] + t_bb[k + 3]) for k in range(3)])
                     align = str(mate.get("align") or "on_top").lower()
                     off = float(mate.get("offset_mm") or 0.0)
@@ -863,7 +929,11 @@ def build_occ_assembly(
                         actual = bb_list[fax + 3] if intended_check["source_side"] == "max" else bb_list[fax]
                         errs.append(abs(actual - float(intended_check["expected"])))
                     for cax, exp_c in (intended_check.get("center_axes") or {}).items():
-                        act_c = 0.5 * (bb_list[int(cax)] + bb_list[int(cax) + 3])
+                        ci = int(cax)
+                        if mate.get("source_center_mm") is not None:
+                            act_c = float(mate["source_center_mm"][ci]) + float(spec["pos_mm"][ci])
+                        else:
+                            act_c = 0.5 * (bb_list[ci] + bb_list[ci + 3])
                         errs.append(abs(act_c - float(exp_c)))
                     measured = {"angle_error_deg": None}
                     angle_ok = True
@@ -930,24 +1000,30 @@ def build_occ_assembly(
                             else:
                                 interferences.append(item)
 
-            # One joint at a time. Only moving vs stationary pairs change relative pose.
+            # One joint (with optional coupled_drives for geared/multi-axis synchronous sweeps) at a time.
             idx_by_id = {rec["id"]: idx for idx, rec in enumerate(part_records)}
             for joint in validated_joints if check_interference else ():
-                moving = {idx_by_id[pid] for pid in joint["parts"]}
-                fixed = set(range(len(comp_vols))) - moving
-                if not fixed:
+                moving_groups: list[tuple[dict[str, Any], set[int]]] = [
+                    ({**joint, "ratio": 1.0}, {idx_by_id[pid] for pid in joint["parts"]})
+                ]
+                for cd in (joint.get("coupled_drives") or []):
+                    moving_groups.append((cd, {idx_by_id[pid] for pid in cd["parts"]}))
+                all_moving = set().union(*(g for _, g in moving_groups))
+                fixed = set(range(len(comp_vols))) - all_moving
+                if not fixed and len(moving_groups) < 2:
                     continue
+                group_map = {idx_p: g_i for g_i, (_, grp) in enumerate(moving_groups) for idx_p in grp}
                 stations = []
                 for s_idx in range(joint["steps"]):
                     frac = s_idx / (joint["steps"] - 1)
                     val = joint["min_val"] + frac * (joint["max_val"] - joint["min_val"])
                     if val == 0.0:
-                        # Reuse failures and unresolved candidates as well as successful checks.
+                        # Reuse failures and unresolved candidates for pairs whose relative pose changes.
                         results = [item for group in (interferences, thread_engagements, failed_pairs, thread_candidates)
                                    for item in group
-                                   if (idx_by_id[item["part_a_id"]] in moving) != (idx_by_id[item["part_b_id"]] in moving)]
+                                   if group_map.get(idx_by_id[item["part_a_id"]], -1) != group_map.get(idx_by_id[item["part_b_id"]], -1)]
                     else:
-                        results = _check_moved_pairs(gmsh, joint, val, moving, fixed, comp_vols, comp_bboxes,
+                        results = _check_moved_pairs(gmsh, joint, val, moving_groups, fixed, comp_vols, comp_bboxes,
                                                      part_records, explicit_thread_pairs, auto_classify_threads)
                     failures = [item for item in results if "error" in item]
                     candidates = [item for item in results if item.get("classification") == "possible_thread"]
@@ -1096,23 +1172,30 @@ def build_occ_assembly(
                         jnt = cs.get("joint")
                         val_m = float(cs.get("value") or 0.0)
                         if jnt is not None and val_m != 0.0:
-                            moving_set = set(jnt.get("parts") or [])
-                            if cs["part_a_id"] in moving_set:
-                                c_left = [v for v in occ.copy(left_v) if v[0] == 3]
-                                if jnt["type"] == "prismatic":
-                                    occ.translate(c_left, *(vv * val_m for vv in jnt["axis"]))
+                            drive_by_part: dict[str, dict[str, Any]] = {
+                                pid: {**jnt, "ratio": 1.0} for pid in (jnt.get("parts") or [])
+                            }
+                            for cd in (jnt.get("coupled_drives") or []):
+                                for pid in (cd.get("parts") or []):
+                                    drive_by_part[pid] = cd
+                            for side_key, side_pid in (("left", cs["part_a_id"]), ("right", cs["part_b_id"])):
+                                drv = drive_by_part.get(side_pid)
+                                if drv is None:
+                                    continue
+                                dval = val_m * float(drv.get("ratio", 1.0))
+                                if abs(dval) <= 1e-12:
+                                    continue
+                                src_v = left_v if side_key == "left" else right_v
+                                c_side = [v for v in occ.copy(src_v) if v[0] == 3]
+                                if drv["type"] == "prismatic":
+                                    occ.translate(c_side, *(vv * dval for vv in drv["axis"]))
                                 else:
-                                    occ.rotate(c_left, *jnt["pivot_mm"], *jnt["axis"], math.radians(val_m))
-                                temp_copies_all.extend(c_left)
-                                left_v = c_left
-                            if cs["part_b_id"] in moving_set:
-                                c_right = [v for v in occ.copy(right_v) if v[0] == 3]
-                                if jnt["type"] == "prismatic":
-                                    occ.translate(c_right, *(vv * val_m for vv in jnt["axis"]))
+                                    occ.rotate(c_side, *drv["pivot_mm"], *drv["axis"], math.radians(dval))
+                                temp_copies_all.extend(c_side)
+                                if side_key == "left":
+                                    left_v = c_side
                                 else:
-                                    occ.rotate(c_right, *jnt["pivot_mm"], *jnt["axis"], math.radians(val_m))
-                                temp_copies_all.extend(c_right)
-                                right_v = c_right
+                                    right_v = c_side
                         res_int, _ = occ.intersect(left_v, right_v, removeObject=False, removeTool=False)
                         cvols = [v for v in (res_int or []) if v[0] == 3]
                         if cvols:

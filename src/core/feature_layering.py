@@ -44,6 +44,8 @@ OP_LAYER = {
     "cut_sweep": 2,
     "cut_revolve": 2,
     "shaft_undercut": 2,
+    "subtract_body": 2,
+    "intersect_body": 2,
     "rib": 2,
     "shell": 2,
     "mirror": 2,
@@ -96,6 +98,17 @@ def _dependencies(f: dict) -> list:
                 deps.append(rf["target"])
             elif isinstance(rf, str) and "." in rf:
                 deps.append(rf.split(".", 1)[0].strip())
+        for ft in (f.get("face_thicknesses") or []):
+            rf = ft.get("face") if isinstance(ft, dict) else None
+            if isinstance(rf, dict) and rf.get("target"):
+                deps.append(rf["target"])
+            elif isinstance(rf, str) and "." in rf:
+                deps.append(rf.split(".", 1)[0].strip())
+    if f.get("op") in ("subtract_body", "intersect_body"):
+        for key in ("tool", "target"):
+            ref_id = f.get(key)
+            if ref_id:
+                deps.append(ref_id)
     if f.get("op") == "mirror":
         mp = f.get("mirror_plane")
         if isinstance(mp, dict) and mp.get("target"):
@@ -141,12 +154,22 @@ def plan_execution_order(features: list) -> tuple:
             for j, g in enumerate(features):
                 if j != i and str(g.get("id")) == str(d):
                     deps[i].add(j)
-        # Whole-body mirror and shell operate on the accumulated solid before them:
-        # preserve preceding features so layering never reorders them past mirror_body/shell.
+        # Whole-body mirror and shell act as bidirectional phase barriers:
+        # keep preceding features before them AND keep subsequent features (e.g. internal ribs,
+        # capsules, bosses added inside a shelled housing) strictly after them!
+        _BARRIER_OPS = (
+            "extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base",
+            "rib", "helix", "angled", "cut", "cut_sweep", "cut_revolve",
+            "shaft_undercut", "subtract_body", "intersect_body", "hole",
+            "pattern", "mirror", "shell",
+        )
         if (f.get("op") == "mirror" and f.get("mirror_body")) or f.get("op") == "shell":
             for j in range(i):
-                if features[j].get("op") in ("extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base", "rib", "helix", "angled", "cut", "cut_sweep", "cut_revolve", "shaft_undercut", "hole", "pattern", "mirror", "shell"):
+                if features[j].get("op") in _BARRIER_OPS:
                     deps[i].add(j)
+            for k in range(i + 1, n):
+                if features[k].get("op") in _BARRIER_OPS:
+                    deps[k].add(i)
         # Rib must wait for preceding solid bodies it attaches to
         if f.get("op") == "rib":
             for j in range(i):

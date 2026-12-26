@@ -42,6 +42,7 @@ V2_TOOLS = {
     "build_mechanism_simulation",
     "list_topology_presets",
     "run_topology_optimization_3d",
+    "occ_slice_section",
 }
 
 

@@ -29,10 +29,10 @@ def make_json_result(payload, *, is_error=False):
         result["isError"] = True
     return result
 
-GUIDE = """1. 固定原图、页码和 SHA-256。对大图调用 cad_crop_drawing_region，先看有重叠的网格，再用 box 检查 BOM、详图和剖面。逐项记录来源、视图方向、单位及基准。
-2. 用 solidworks_init_reconstruction_draft 创建 v3 四件套。依据原图填写特征、读图审查、尺寸任务契约和独立几何检查。只录入明示值和有证据的唯一推导。先主体及定位特征，再加入孔槽、回转和边缘处理。
-3. 用 solidworks_preflight_reconstruction 核对待确认项。只有 ready_for_native 会返回 preflight_sha256。输入或执行代码变化后重新预检。
-4. 获得建模授权后，用 solidworks_get_native_host 核对实时 PID 与守卫，再用新 run_id 调用 solidworks_build_reconstruction。长任务设 async_mode=true，按原 run_id 查询 solidworks_read_reconstruction_result。仅在 native_geometry_verified 为 true 时报告通过。
+GUIDE = """1. 固定原图、页码和 SHA-256。对大图调用 cad_crop_drawing_region，先看有重叠的网格，再用 box 检查 BOM、详图和剖面。逐项记录来源、视图方向、单位及基准；遇铸件筋板与复合剖面时，先在主视图定位剖切线作用域（section_scopes），按 GB/T 4458.6 区分纵剖实心筋与空腔，严禁直接整圈回转复合剖面。
+2. 用 solidworks_init_reconstruction_draft 创建 v3 四件套。依据原图填写特征、读图审查、尺寸任务契约和独立几何检查。只录入明示值和有证据的唯一推导；对筋根/耳座/流道交汇区补充 junction_continuity（must_be_solid 与 must_be_void 关键探针），外部加强筋先贯入母体再切内腔/流道，禁止盲拉固定深度留筋背暗空。
+3. 用 solidworks_preflight_reconstruction 核对待确认项、剖切作用域告警与交汇连续性门禁。只有 ready_for_native 会返回 preflight_sha256。输入或执行代码变化后重新预检。
+4. 获得建模授权后，用 solidworks_get_native_host 核对实时 PID 与守卫，再用新 run_id 调用 solidworks_build_reconstruction。长任务设 async_mode=true，按原 run_id 查询 solidworks_read_reconstruction_result。仅在 native_geometry_verified 为 true 时报告通过；对 STEP 可补充 occ_slice_section 做同位纵横剖切片复核筋背暗空与流道净空。
 5. 单件核验后，用 solidworks_assemble_editable 的 preflight 检查组件、基座和配合面。获得装配授权后以同一指纹和实时 PID 提交 build，核对只读重开的配合树与干涉记录。
 """
 
@@ -342,6 +342,9 @@ def _preflight(args, root):
                                if row["status"] != "SOLVED_UNIQUE"},
         task_issues=task["issues"], task_source_unit=task["source_unit"],
         task_ambiguous_dimensions=task["ambiguous_dimensions"],
+        section_scope_warnings=audit.get("section_scope_warnings", []),
+        junction_continuity=[dict(id=j["id"], status=j["status"], issues=j["issues"])
+                             for j in audit.get("junction_continuity", [])],
         warnings=item["preflight_warnings"],
     )
     return reply

@@ -505,7 +505,290 @@ def heal_inverted_path_arcs(raw: dict) -> dict | None:
     return best_norm
 
 
+def _intersect_offset_loci(loc_a: dict, loc_b: dict) -> list[tuple[float, float]]:
+    """Intersect two infinite 2D offset primitives (line or circle) for exact fillet center solving."""
+    if loc_a["kind"] == "circle" and loc_b["kind"] == "line":
+        return _intersect_offset_loci(loc_b, loc_a)
+
+    if loc_a["kind"] == "line" and loc_b["kind"] == "line":
+        px, py = loc_a["p"]
+        ux, uy = loc_a["u"]
+        qx, qy = loc_b["p"]
+        vx, vy = loc_b["u"]
+        det = ux * vy - uy * vx
+        if abs(det) <= 1e-12:
+            return []
+        dx, dy = qx - px, qy - py
+        t = (dx * vy - dy * vx) / det
+        return [(px + t * ux, py + t * uy)]
+
+    if loc_a["kind"] == "line" and loc_b["kind"] == "circle":
+        px, py = loc_a["p"]
+        ux, uy = loc_a["u"]
+        cx, cy = loc_b["c"]
+        r = loc_b["r"]
+        fx, fy = px - cx, py - cy
+        # |f + t*u|^2 = r^2  (|u| == 1)
+        b_coef = 2.0 * (fx * ux + fy * uy)
+        c_coef = fx * fx + fy * fy - r * r
+        disc = b_coef * b_coef - 4.0 * c_coef
+        if disc < -1e-7:
+            return []
+        root = math.sqrt(max(0.0, disc))
+        ts = [(-b_coef - root) * 0.5]
+        if root > 1e-9:
+            ts.append((-b_coef + root) * 0.5)
+        return [(px + t * ux, py + t * uy) for t in ts]
+
+    # circle-circle
+    (x1, y1), r1 = loc_a["c"], loc_a["r"]
+    (x2, y2), r2 = loc_b["c"], loc_b["r"]
+    dx, dy = x2 - x1, y2 - y1
+    d = math.hypot(dx, dy)
+    if d <= 1e-9 or d > r1 + r2 + 1e-6 or d < abs(r1 - r2) - 1e-6:
+        return []
+    a = (r1 * r1 - r2 * r2 + d * d) / (2.0 * d)
+    h2 = max(0.0, r1 * r1 - a * a)
+    h = math.sqrt(h2)
+    mx, my = x1 + a * dx / d, y1 + a * dy / d
+    rx, ry = -dy * h / d, dx * h / d
+    if h <= 1e-9:
+        return [(mx, my)]
+    return [(mx + rx, my + ry), (mx - rx, my - ry)]
+
+
+def _seg_offset_locus(seg: dict, side: float, r: float) -> dict | None:
+    """Return infinite offset locus (line or circle) at signed distance `side * r` to the left of `seg`."""
+    if seg["type"] == "line":
+        ax, ay = seg["start"]
+        bx, by = seg["end"]
+        dx, dy = bx - ax, by - ay
+        ln = math.hypot(dx, dy)
+        if ln <= TOL:
+            return None
+        ux, uy = dx / ln, dy / ln
+        nx, ny = -uy, ux  # left unit normal
+        return {"kind": "line", "p": (ax + side * r * nx, ay + side * r * ny), "u": (ux, uy)}
+    cx, cy = seg["center"]
+    inward = 1.0 if not seg["clockwise"] else -1.0
+    r_off = seg["radius"] - side * inward * r
+    if r_off <= TOL:
+        return None
+    return {"kind": "circle", "c": (cx, cy), "r": r_off}
+
+
+def _seg_tangent_foot(seg: dict, cf: tuple[float, float]) -> tuple[tuple[float, float], float, tuple[float, float]] | None:
+    """Return `(foot_point, param_t_in_0_1, unit_tangent_at_foot)` for candidate fillet center `cf`."""
+    if seg["type"] == "line":
+        ax, ay = seg["start"]
+        bx, by = seg["end"]
+        dx, dy = bx - ax, by - ay
+        ln = math.hypot(dx, dy)
+        if ln <= TOL:
+            return None
+        ux, uy = dx / ln, dy / ln
+        t = ((cf[0] - ax) * ux + (cf[1] - ay) * uy) / ln
+        return (ax + t * dx, ay + t * dy), t, (ux, uy)
+    cx, cy = seg["center"]
+    vx, vy = cf[0] - cx, cf[1] - cy
+    dist = math.hypot(vx, vy)
+    if dist <= 1e-9:
+        return None
+    ang = math.atan2(vy, vx)
+    px, py = cx + seg["radius"] * math.cos(ang), cy + seg["radius"] * math.sin(ang)
+    t = _arc_fraction(seg, ang)
+    sgn = -1.0 if seg["clockwise"] else 1.0
+    tx, ty = -math.sin(ang) * sgn, math.cos(ang) * sgn
+    return (px, py), t, (tx, ty)
+
+
+def _seg_arc_length(seg: dict) -> float:
+    if seg["type"] == "line":
+        return math.dist(seg["start"], seg["end"])
+    return abs(seg["sweep"]) * seg["radius"]
+
+
+def _expand_path_fillets(raw: dict) -> dict:
+    """Expand per-segment `fillet_r` (at vertex `seg[i].end -> seg[i+1].start`) into exact G1-tangent arcs.
+
+    Handles all four 2D corner combinations analytically: line-line, line-arc, arc-line, and arc-arc.
+    """
+    start = _point(raw.get("start"))
+    items = raw.get("segments")
+    if not isinstance(items, list) or not 2 <= len(items) <= 256:
+        raise ValueError("path.segments 需要 2 至 256 段")
+
+    # First resolve all raw segment centers/radii into clean unfilleted geometry
+    base_segs: list[dict] = []
+    fillet_rs: list[float] = []
+    prev = start
+    for i, item in enumerate(items):
+        if not isinstance(item, dict) or item.get("type") not in ("line", "arc"):
+            raise ValueError(f"segments[{i}] 僅支援 line / arc")
+        end = _point(item.get("to"))
+        if i == len(items) - 1 and math.dist(end, start) <= TOL:
+            end = start[:]
+        if math.dist(prev, end) <= TOL:
+            raise ValueError(f"segments[{i}] 長度為零；整圓請使用 circle 或兩段圓弧")
+        fr_raw = item.get("fillet_r", 0.0)
+        if fr_raw is None:
+            fr_raw = 0.0
+        if isinstance(fr_raw, bool) or not isinstance(fr_raw, (int, float)) or not math.isfinite(fr_raw) or fr_raw < 0:
+            raise ValueError(f"segments[{i}].fillet_r 必須為非負有限數")
+        fillet_rs.append(float(fr_raw))
+        seg = {"type": item["type"], "to": end}
+        if item["type"] == "arc":
+            cw = item.get("clockwise")
+            if not isinstance(cw, bool):
+                side = str(item.get("side") or "").strip().lower()
+                if side == "left":
+                    cw = True
+                elif side == "right":
+                    cw = False
+                else:
+                    raise ValueError(f"segments[{i}].clockwise 必須明確指定布林值")
+            if item.get("center") is not None:
+                center = _point(item.get("center"))
+                r = math.dist(prev, center)
+                if r <= TOL or abs(math.dist(end, center) - r) > max(TOL, r * 1e-9):
+                    if item.get("radius") is not None:
+                        center = _solve_arc_center_from_radius(prev, end, item["radius"], cw, bool(item.get("large_arc", False)))
+                    else:
+                        raise ValueError(f"segments[{i}] 圓弧端點半徑不一致或半徑為零")
+            elif item.get("radius") is not None:
+                center = _solve_arc_center_from_radius(prev, end, item["radius"], cw, bool(item.get("large_arc", False)))
+            else:
+                raise ValueError(f"segments[{i}] 圓弧必須提供 center 或 radius")
+            seg.update(center=center, clockwise=cw)
+        base_segs.append(seg)
+        prev = end
+
+    if math.dist(prev, start) > TOL:
+        raise ValueError("path 必須首尾閉合，最後一段 to 必須回到 start")
+
+    parts = list(segments({"type": "path", "start": start, "segments": base_segs}))
+    n = len(parts)
+    trim_start = [0.0] * n
+    trim_end = [1.0] * n
+    pt_start = [list(p["start"]) for p in parts]
+    pt_end = [list(p["end"]) for p in parts]
+    corner_fillets: list[dict | None] = [None] * n
+
+    for i in range(n):
+        r = fillet_rs[i]
+        if r <= TOL:
+            continue
+        j = (i + 1) % n
+        seg_a, seg_b = parts[i], parts[j]
+        t_a = _tangent(seg_a, at_end=True)
+        t_b = _tangent(seg_b, at_end=False)
+        cross = t_a[0] * t_b[1] - t_a[1] * t_b[0]
+        dot = t_a[0] * t_b[0] + t_a[1] * t_b[1]
+        if abs(cross) <= 1e-6:
+            if dot > 0.0:
+                continue  # Already G1 tangent
+            raise ValueError(f"segments[{i}] 與 segments[{j}] 夾角為 180° 折返，無法添加 R{r:g} 圓角")
+
+        side = 1.0 if cross > 0.0 else -1.0
+        fillet_cw = side < 0.0
+        loc_a = _seg_offset_locus(seg_a, side, r)
+        loc_b = _seg_offset_locus(seg_b, side, r)
+        if loc_a is None or loc_b is None:
+            raise ValueError(f"segments[{i}]→segments[{j}] 的圓角半徑 R{r:g} 超過相鄰圓弧半徑")
+
+        cands = _intersect_offset_loci(loc_a, loc_b)
+        len_a, len_b = _seg_arc_length(seg_a), _seg_arc_length(seg_b)
+        best = None
+        for cf in cands:
+            fa = _seg_tangent_foot(seg_a, cf)
+            fb = _seg_tangent_foot(seg_b, cf)
+            if fa is None or fb is None:
+                continue
+            ta_pt, ta, tan_a = fa
+            tb_pt, tb, tan_b = fb
+            if abs(math.dist(cf, ta_pt) - r) > 1e-3 or abs(math.dist(cf, tb_pt) - r) > 1e-3:
+                continue
+            if not (-1e-6 <= ta <= 1.0 + 1e-6 and -1e-6 <= tb <= 1.0 + 1e-6):
+                continue
+            ta = max(0.0, min(1.0, ta))
+            tb = max(0.0, min(1.0, tb))
+            if math.dist(ta_pt, tb_pt) <= TOL:
+                continue
+            a_in = math.atan2(ta_pt[1] - cf[1], ta_pt[0] - cf[0])
+            a_out = math.atan2(tb_pt[1] - cf[1], tb_pt[0] - cf[0])
+            sweep = ((a_in - a_out) % TAU) if fillet_cw else ((a_out - a_in) % TAU)
+            if sweep <= 1e-6 or sweep >= math.pi + 1e-3:
+                continue
+            # Check exact G1 tangent direction at both entry and exit of fillet arc
+            f_sgn = -1.0 if fillet_cw else 1.0
+            ft_in = (-math.sin(a_in) * f_sgn, math.cos(a_in) * f_sgn)
+            ft_out = (-math.sin(a_out) * f_sgn, math.cos(a_out) * f_sgn)
+            if (tan_a[0] * ft_in[0] + tan_a[1] * ft_in[1]) < 0.995:
+                continue
+            if (tan_b[0] * ft_out[0] + tan_b[1] * ft_out[1]) < 0.995:
+                continue
+            trim_cost = (1.0 - ta) * len_a + tb * len_b
+            if best is None or trim_cost < best[0]:
+                best = (trim_cost, ta, tb, list(ta_pt), list(tb_pt), [cf[0], cf[1]], fillet_cw)
+
+        if best is None:
+            raise ValueError(f"segments[{i}]→segments[{j}] 無法求解有效 R{r:g} 相切圓角（可能半徑過大超出段長）")
+
+        _, ta, tb, ta_pt, tb_pt, cf_pt, f_cw = best
+        trim_end[i] = ta
+        pt_end[i] = ta_pt
+        trim_start[j] = tb
+        pt_start[j] = tb_pt
+        corner_fillets[i] = {
+            "type": "arc",
+            "from": ta_pt,
+            "to": tb_pt,
+            "center": cf_pt,
+            "clockwise": f_cw,
+        }
+
+    for k in range(n):
+        if trim_start[k] > trim_end[k] + 1e-5:
+            raise ValueError(
+                f"path.segments[{k}] 兩端圓角切點重疊（t_start={trim_start[k]:.4f} > t_end={trim_end[k]:.4f}），請減小相鄰 fillet_r"
+            )
+
+    # Assemble expanded closed segment list (omitting zero-length trimmed remnants cleanly)
+    out_segs: list[dict] = []
+    out_start = pt_start[0][:]
+    for k in range(n):
+        if trim_end[k] - trim_start[k] > 1e-6 and math.dist(pt_start[k], pt_end[k]) > TOL:
+            if parts[k]["type"] == "line":
+                out_segs.append({"type": "line", "to": pt_end[k][:]})
+            else:
+                out_segs.append({
+                    "type": "arc",
+                    "to": pt_end[k][:],
+                    "center": list(parts[k]["center"]),
+                    "clockwise": bool(parts[k]["clockwise"]),
+                })
+        cf_seg = corner_fillets[k]
+        if cf_seg is not None:
+            out_segs.append({
+                "type": "arc",
+                "to": cf_seg["to"][:],
+                "center": cf_seg["center"][:],
+                "clockwise": cf_seg["clockwise"],
+            })
+
+    if not out_segs:
+        raise ValueError("path 圓角展開後無有效段")
+    # Ensure exact closure on the final segment
+    out_segs[-1]["to"] = out_start[:]
+    return {"type": "path", "start": out_start, "segments": out_segs, "tangent_joins": []}
+
+
 def normalize_path(raw):
+    items_raw = raw.get("segments")
+    if isinstance(items_raw, list) and any(
+        isinstance(it, dict) and it.get("fillet_r") not in (None, 0, 0.0) for it in items_raw
+    ):
+        raw = _expand_path_fillets(raw)
     start = _point(raw.get("start"))
     items = raw.get("segments")
     if not isinstance(items, list) or not 2 <= len(items) <= 256:
