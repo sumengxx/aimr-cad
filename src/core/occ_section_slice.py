@@ -731,10 +731,33 @@ def slice_step_sections(
                 cl_tag = occ.addCurveLoop(ln_tags)
                 sf_tag = occ.addPlaneSurface([cl_tag])
 
-                # Intersect plane sheet with solid (preserving original 3D solids for subsequent slices)
-                out_ents, _ = occ.intersect([(2, sf_tag)], vols, removeObject=True, removeTool=False)
-                occ.synchronize()
-                sec_faces = [e for e in out_ents if e[0] == 2]
+                # Intersect plane sheet with solid(s) while preserving original 3D solids for subsequent slices.
+                # For multi-body assemblies (len(vols) > 1), slice each solid individually against a fresh sheet
+                # copy so contacting/thread-overlapping bodies (e.g. spindle inside threaded cover) are never
+                # silently dropped by OpenCASCADE's single-call multi-tool Boolean compound.
+                sec_faces: list[tuple[int, int]] = []
+                if len(vols) <= 1:
+                    out_ents, _ = occ.intersect([(2, sf_tag)], vols, removeObject=True, removeTool=False)
+                    occ.synchronize()
+                    sec_faces = [e for e in out_ents if e[0] == 2]
+                else:
+                    for vol_ent in vols:
+                        sheet_copy = [e for e in occ.copy([(2, sf_tag)]) if e[0] == 2]
+                        if not sheet_copy:
+                            continue
+                        try:
+                            out_v, _ = occ.intersect(sheet_copy, [vol_ent], removeObject=True, removeTool=False)
+                            sec_faces.extend(e for e in out_v if e[0] == 2)
+                        except Exception:
+                            try:
+                                occ.remove(sheet_copy, recursive=True)
+                            except Exception:
+                                pass
+                    try:
+                        occ.remove([(2, sf_tag)], recursive=True)
+                    except Exception:
+                        pass
+                    occ.synchronize()
 
                 section_area = 0.0
                 polylines_2d: list[list[list[float]]] = []

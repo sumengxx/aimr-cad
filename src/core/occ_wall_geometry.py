@@ -145,7 +145,13 @@ def exterior_breakouts(
         side = axis + (3 if face["outward_sign"] > 0 else 0)
         if abs(face["level_mm"] - bounds[side]) <= 0.01:
             exterior.update(face["_edges"])
-    curved = set().union(*(face["edges"] for face in cylinders if face["kind"] == "boss"))
+    curved_axes: dict[int, set[str]] = {}
+    for face in cylinders:
+        if face["kind"] == "boss":
+            b_ax = str(face.get("axis") or "")
+            for etag in face["edges"]:
+                curved_axes.setdefault(etag, set()).add(b_ax)
+    curved = set(curved_axes.keys())
     exterior.update(curved)
     split_ok = allowed_split_edges or set()
 
@@ -174,6 +180,12 @@ def exterior_breakouts(
             f_span = float(face.get("span_hi", 0.0)) - float(face.get("span_lo", 0.0))
             f_sweep = math.degrees(abs(float(face.get("u_hi", 0.0)) - float(face.get("u_lo", 0.0))))
             if edge in curved and f_sweep <= 105.0 and f_span > 1.0 and edge_span < min(0.5, 0.15 * f_span):
+                continue
+            # An external concave cast gusset/rib arc (center strictly outside stock bbox,
+            # shallow <= 105 deg sweep) terminating on a perpendicular cylindrical boss
+            # (e.g. R30 rib web bridging a Z-axis flange to an X-axis nozzle) is an outer rib
+            # contour, never a parallel hole breaking out of a boss wall.
+            if outside and edge in curved and f_sweep <= 105.0 and face["axis"] not in curved_axes.get(edge, set()):
                 continue
             # A tangent fillet also has a common edge. Require a sharp
             # intersection, with distinct surface normals at the edge.
@@ -222,12 +234,92 @@ def is_planar_bevel(model, tag: int, edges: list, axes: tuple[int, int], length:
     return len(supports) == 2
 
 
+def _tight_torus_face_bbox(model, ftag: int) -> tuple[float, float, float, float, float, float]:
+    """Compute exact tight bbox of a trimmed Torus face via UV sampling + local extrema zoom + boundary curves.
+
+    OpenCASCADE BRepBndLib wraps trimmed torus fillets (e.g. an R12 flange-neck concave blend) with
+    the untrimmed analytical torus envelope + ~4.5% tolerance bloat. Evaluating the trimmed UV domain
+    and boundary curves yields sub-micron accuracy without inflating part dimensions.
+    """
+    raw = model.getBoundingBox(2, ftag)
+    try:
+        lo, hi = model.getParametrizationBounds(2, ftag)
+        u0, v0 = float(lo[0]), float(lo[1])
+        u1, v1 = float(hi[0]), float(hi[1])
+        if not (math.isfinite(u0) and math.isfinite(u1) and math.isfinite(v0) and math.isfinite(v1)):
+            return raw
+        nu, nv = 25, 13
+        du = (u1 - u0) / (nu - 1) if nu > 1 else 0.0
+        dv = (v1 - v0) / (nv - 1) if nv > 1 else 0.0
+        uv_flat: list[float] = []
+        uv_pairs: list[tuple[float, float]] = []
+        for iu in range(nu):
+            uu = u0 + du * iu
+            for iv in range(nv):
+                vv = v0 + dv * iv
+                uv_flat.extend((uu, vv))
+                uv_pairs.append((uu, vv))
+        vals = model.getValue(2, ftag, uv_flat)
+        pts = [(vals[k], vals[k + 1], vals[k + 2]) for k in range(0, len(vals), 3)]
+        if not pts:
+            return raw
+
+        # Local 9x9 refinement around each of the 6 coordinate extrema for arbitrary rotated tori
+        ext_indices: set[int] = set()
+        for ax in range(3):
+            ext_indices.add(min(range(len(pts)), key=lambda i: pts[i][ax]))
+            ext_indices.add(max(range(len(pts)), key=lambda i: pts[i][ax]))
+        ref_uv: list[float] = []
+        for idx in ext_indices:
+            uc, vc = uv_pairs[idx]
+            ua, ub = max(u0, uc - du), min(u1, uc + du)
+            va, vb = max(v0, vc - dv), min(v1, vc + dv)
+            for iu in range(9):
+                uu = ua + (ub - ua) * (iu / 8.0)
+                for iv in range(9):
+                    vv = va + (vb - va) * (iv / 8.0)
+                    ref_uv.extend((uu, vv))
+        if ref_uv:
+            rvals = model.getValue(2, ftag, ref_uv)
+            pts.extend((rvals[k], rvals[k + 1], rvals[k + 2]) for k in range(0, len(rvals), 3))
+
+        # Include trimmed boundary edges so clipped non-rectangular torus rims are exact
+        for ed, et in model.getBoundary([(2, ftag)], combined=False, oriented=False, recursive=False):
+            if ed != 1:
+                continue
+            etag = abs(et)
+            try:
+                elo, ehi = model.getParametrizationBounds(1, etag)
+                t0, t1 = float(elo[0]), float(ehi[0])
+                ts = [t0 + (t1 - t0) * (k / 16.0) for k in range(17)]
+                evals = model.getValue(1, etag, ts)
+                pts.extend((evals[k], evals[k + 1], evals[k + 2]) for k in range(0, len(evals), 3))
+            except Exception:
+                continue
+
+        return (
+            float(max(raw[0], min(p[0] for p in pts))),
+            float(max(raw[1], min(p[1] for p in pts))),
+            float(max(raw[2], min(p[2] for p in pts))),
+            float(min(raw[3], max(p[0] for p in pts))),
+            float(min(raw[4], max(p[1] for p in pts))),
+            float(min(raw[5], max(p[2] for p in pts))),
+        )
+    except Exception:
+        return raw
+
+
 def tight_face_union_bounds(model, bodies: list[tuple[int, int]]) -> list[float]:
-    """Compute tight B-rep bounds from 2D boundary faces to avoid OCCT solid-bbox tolerance bloat."""
+    """Compute tight B-rep bounds from 2D boundary faces to avoid OCCT solid/torus bbox tolerance bloat."""
     face_entities = model.getBoundary(bodies, combined=False, oriented=False, recursive=False)
     face_tags = sorted({abs(t) for d, t in face_entities if d == 2})
     if face_tags:
-        bbs = [model.getBoundingBox(2, ftag) for ftag in face_tags]
+        bbs = [
+            _tight_torus_face_bbox(model, ftag)
+            if model.getType(2, ftag) == "Torus"
+            else model.getBoundingBox(2, ftag)
+            for ftag in face_tags
+        ]
     else:
         bbs = [model.getBoundingBox(3, tag) for _, tag in bodies]
     return [

@@ -1366,20 +1366,28 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         h_max = round(max(min_d / 2.2, diag / 12.0, 2.0), 3)
 
     mesh = None
-    curvature_schedule = (12, 10, 8)
-    for attempt in range(3):
-        mesh = workbench_fea_engine.mesh_geometry_in_memory(
-            geom_path,
-            h_max_mm=h_max,
-            extract_surface_tris=False,
-            curvature_pts=curvature_schedule[attempt],
-        )
+    curvature_schedule = (12, 10, 8, 0)
+    last_err: Exception | None = None
+    for attempt, curv_pts in enumerate(curvature_schedule):
+        try:
+            mesh = workbench_fea_engine.mesh_geometry_in_memory(
+                geom_path,
+                h_max_mm=h_max,
+                extract_surface_tris=False,
+                curvature_pts=curv_pts,
+            )
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            if attempt < len(curvature_schedule) - 1:
+                h_max = round(h_max * 1.15, 3)
+                continue
+            raise
         dofs_est = 3 * int(mesh["nodes"].shape[0])
         if dofs_est <= max_dofs:
             break
         scale = ((dofs_est / float(max_dofs)) ** (1.0 / 3.0)) * 1.18
         h_max = round(h_max * max(scale, 1.25), 3)
-        if attempt == 2:
+        if attempt == len(curvature_schedule) - 1:
             return make_json_result(
                 {
                     "ok": False,
@@ -1389,6 +1397,8 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
                 },
                 is_error=True,
             )
+    if mesh is None and last_err is not None:
+        raise last_err
 
     assert mesh is not None
     nodes = mesh["nodes"]

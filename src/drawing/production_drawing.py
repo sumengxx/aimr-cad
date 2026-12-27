@@ -29,10 +29,10 @@ from typing import Any
 from uuid import uuid4
 
 try:
-    from core import app_paths
+    from core import app_paths, occ_wall_geometry
     from drawing import dxf_drawing, gdt_engine
 except ImportError:
-    from src.core import app_paths
+    from src.core import app_paths, occ_wall_geometry
     from src.drawing import dxf_drawing, gdt_engine
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -77,7 +77,11 @@ def extract_step_wireframe(step_path: str | Path, *, samples_per_edge: int = 18)
             gmsh.model.add("aimr_drw_proj")
             gmsh.model.occ.importShapes(str(p))
             gmsh.model.occ.synchronize()
-            xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.getBoundingBox(-1, -1)
+            vols_proj = [(3, t) for _d, t in gmsh.model.getEntities(3)]
+            if vols_proj:
+                xmin, ymin, zmin, xmax, ymax, zmax = occ_wall_geometry.tight_face_union_bounds(gmsh.model, vols_proj)
+            else:
+                xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.getBoundingBox(-1, -1)
             curves = gmsh.model.getEntities(1)
             for _dim, tag in curves:
                 try:
@@ -213,7 +217,7 @@ def extract_step_section_a_a(
             vols = [(3, tag) for _d, tag in gmsh.model.getEntities(3)]
             if not vols:
                 return {"enabled": False, "reason": "STEP 中未检测到 3D 实体"}
-            xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.getBoundingBox(-1, -1)
+            xmin, ymin, zmin, xmax, ymax, zmax = occ_wall_geometry.tight_face_union_bounds(gmsh.model, vols)
             bounds_3d = [xmin, ymin, zmin, xmax, ymax, zmax]
             dx, dy, dz = max(xmax - xmin, 1.0), max(ymax - ymin, 1.0), max(zmax - zmin, 1.0)
             pad = max(10.0, 0.25 * math.hypot(dx, dy, dz))

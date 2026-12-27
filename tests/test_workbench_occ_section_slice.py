@@ -1974,6 +1974,82 @@ class TestOccSectionSliceAndRibGates(unittest.TestCase):
         self.assertEqual(d_rib["geometry_metrics"]["undercut_face_count"], 0)
         self.assertAlmostEqual(d_rib["geometry_metrics"]["min_side_draft_deg"], 1.5, delta=0.05)
 
+    def test_multibody_assembly_with_thread_overlap_preserves_spindle_on_symmetry_plane(self):
+        """Multi-body assembly slicing (Y=0) slices each volume individually so a revolved spindle
+        with annular thread overlap inside a threaded cover is never dropped, while a real gap still fails."""
+        from src.core import occ_assembly, occ_section_slice
+
+        work = ROOT / "output" / "_test_mb_thread_slice"
+        if work.exists():
+            shutil.rmtree(work)
+        work.mkdir(parents=True, exist_ok=True)
+        try:
+            cover_instr = {
+                "version": "2.0", "name": "ThreadCover", "unit": "mm",
+                "features": [{
+                    "id": "C1", "op": "revolve", "plane": "top", "angle": 360.0,
+                    "axis": {"from": [0.0, 0.0], "to": [0.0, -10.0]},
+                    "profile": {"type": "path", "start": [11.7, 0.0], "segments": [
+                        {"type": "line", "to": [24.0, 0.0]},
+                        {"type": "line", "to": [24.0, -40.0]},
+                        {"type": "line", "to": [11.7, -40.0]},
+                        {"type": "line", "to": [11.7, 0.0]},
+                    ]},
+                }],
+            }
+            spindle_instr = {
+                "version": "2.0", "name": "ThreadSpindle", "unit": "mm",
+                "features": [{
+                    "id": "S1", "op": "revolve", "plane": "top", "angle": 360.0,
+                    "axis": {"from": [0.0, 0.0], "to": [0.0, -10.0]},
+                    "profile": {"type": "path", "start": [0.0, 0.0], "segments": [
+                        {"type": "line", "to": [12.5, 0.0]},
+                        {"type": "line", "to": [12.5, -60.0]},
+                        {"type": "line", "to": [0.0, -60.0]},
+                        {"type": "line", "to": [0.0, 0.0]},
+                    ]},
+                }],
+            }
+            asm_ok = occ_assembly.build_occ_assembly(
+                "ThreadSpindleAsm",
+                parts=[
+                    {"id": "COVER", "name": "Cover", "instruction": cover_instr, "pos_mm": [0.0, 0.0, 0.0]},
+                    {"id": "SPINDLE", "name": "Spindle", "role": "spindle", "instruction": spindle_instr, "pos_mm": [0.0, 0.0, -10.0]},
+                ],
+                threaded_mates=[{"part_a": "SPINDLE", "part_b": "COVER"}],
+                out_dir=work / "asm_ok",
+                project_root=ROOT,
+            )
+            self.assertTrue(asm_ok["interference_free"])
+            sec_ok = occ_section_slice.slice_step_sections(
+                asm_ok["step"],
+                slices=[{
+                    "id": "AA_Y0", "origin": [0.0, 0.0, 0.0],
+                    "u_axis": [1.0, 0.0, 0.0], "v_axis": [0.0, 0.0, 1.0],
+                    "u_range": [-28.0, 28.0], "v_range": [-12.0, 52.0], "u_step_mm": 1.0,
+                    "must_be_solid_zones": [{"label": "Spindle_Core", "u_range": [-8.0, 8.0], "v_range": [-5.0, 45.0]}],
+                }],
+                out_dir=work / "sec_ok", render_png=False, project_root=ROOT,
+            )
+            self.assertEqual(sec_ok["status"], "PASS", sec_ok["findings"])
+            self.assertEqual(sec_ok["finding_count"], 0)
+
+            # Negative control: missing spindle inside the same hollow cover MUST trigger UNINTENDED_THROUGH_GAP!
+            sec_neg = occ_section_slice.slice_step_sections(
+                work / "asm_ok" / "_parts" / "01_COVER" / "ThreadCover.step",
+                slices=[{
+                    "id": "AA_Y0_NEG", "origin": [0.0, 0.0, 0.0],
+                    "u_axis": [1.0, 0.0, 0.0], "v_axis": [0.0, 0.0, 1.0],
+                    "u_range": [-28.0, 28.0], "v_range": [-12.0, 52.0], "u_step_mm": 1.0,
+                    "must_be_solid_zones": [{"label": "Spindle_Core", "u_range": [-8.0, 8.0], "v_range": [5.0, 35.0]}],
+                }],
+                out_dir=work / "sec_neg", render_png=False, project_root=ROOT,
+            )
+            self.assertEqual(sec_neg["status"], "FAIL")
+            self.assertTrue(any(f["code"] == "UNINTENDED_THROUGH_GAP" for f in sec_neg["findings"]))
+        finally:
+            if work.exists():
+                shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == "__main__":

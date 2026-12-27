@@ -44,7 +44,7 @@ if str(PROJECT / "src") not in sys.path:
 
 class FullProfile:
     MCP_SERVER_NAME = "aimr-cad-plugin"
-    MCP_SERVER_VERSION = "1.3.1"
+    MCP_SERVER_VERSION = "1.3.2"
 
     def __init__(self, open_profile, solidworks_profile):
         self.MCP_PROTOCOL_VERSION = open_profile.MCP_PROTOCOL_VERSION

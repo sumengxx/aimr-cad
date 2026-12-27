@@ -22,9 +22,9 @@ from typing import Any
 from uuid import uuid4
 
 try:
-    from core import app_paths, cots_standard_parts, factory_release_pack, manufacturing_primitives as mfg_prim, occ_builder, parametric_equations as param_eq
+    from core import app_paths, cots_standard_parts, factory_release_pack, manufacturing_primitives as mfg_prim, occ_builder, occ_wall_geometry, parametric_equations as param_eq
 except ImportError:
-    from src.core import app_paths, cots_standard_parts, factory_release_pack, manufacturing_primitives as mfg_prim, occ_builder, parametric_equations as param_eq
+    from src.core import app_paths, cots_standard_parts, factory_release_pack, manufacturing_primitives as mfg_prim, occ_builder, occ_wall_geometry, parametric_equations as param_eq
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -865,11 +865,7 @@ def build_occ_assembly(
                 if mate:
                     occ.synchronize()
                     t_bb = bbox_by_id[str(mate["target"])]
-                    l_bbs = [gmsh.model.getBoundingBox(3, t) for _, t in vols]
-                    l_bb = [
-                        min(b[0] for b in l_bbs), min(b[1] for b in l_bbs), min(b[2] for b in l_bbs),
-                        max(b[3] for b in l_bbs), max(b[4] for b in l_bbs), max(b[5] for b in l_bbs),
-                    ]
+                    l_bb = occ_wall_geometry.tight_face_union_bounds(gmsh.model, vols)
                     l_center_bbox = [0.5 * (l_bb[k] + l_bb[k + 3]) for k in range(3)]
                     l_center = list(mate.get("source_center_mm") or l_center_bbox)
                     t_center = list(mate.get("center_mm") or [0.5 * (t_bb[k] + t_bb[k + 3]) for k in range(3)])
@@ -977,19 +973,14 @@ def build_occ_assembly(
                 # Compute exact per-component volume, centroid, and bounding box
                 vol_mm3 = sum(abs(float(occ.getMass(3, t))) for _, t in vols)
                 com = [0.0, 0.0, 0.0]
-                bx0 = by0 = bz0 = float("inf")
-                bx1 = by1 = bz1 = float("-inf")
                 for _, t in vols:
                     vm = abs(float(occ.getMass(3, t)))
                     cx, cy, cz = occ.getCenterOfMass(3, t)
                     com[0] += cx * vm
                     com[1] += cy * vm
                     com[2] += cz * vm
-                    bb = gmsh.model.getBoundingBox(3, t)
-                    bx0, by0, bz0 = min(bx0, bb[0]), min(by0, bb[1]), min(bz0, bb[2])
-                    bx1, by1, bz1 = max(bx1, bb[3]), max(by1, bb[4]), max(bz1, bb[5])
                 centroid = [round(c / vol_mm3, 3) for c in com] if vol_mm3 > 0 else [0.0, 0.0, 0.0]
-                bb_list = [bx0, by0, bz0, bx1, by1, bz1]
+                bb_list = occ_wall_geometry.tight_face_union_bounds(gmsh.model, vols)
                 if spec["id"] in axial_ids:
                     axes_by_id[spec["id"]] = _cylinder_axes(gmsh.model, vols)
                 if mate and intended_check is not None:

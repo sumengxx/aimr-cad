@@ -374,6 +374,58 @@ class FeaAutoRedesignLoopTests(unittest.TestCase):
         self.assertIn("3D 结构模态固有频率", md_resp.text)
         self.assertIn("3D FEA 闭环自动改模寻优轨迹", md_resp.text)
 
+    def test_mcp_run_fea_c3d10_curvature_zero_fallback_recovers_from_empty_curvature_mesh(self):
+        """When Gmsh curvature meshing raises or overruns max_dofs on complex curved parts,
+        run_fea_c3d10 steps down to curvature_pts=0 isotropic fallback and solves cleanly."""
+        import json
+        from unittest import mock
+        from src.core import mcp_cad_engine
+
+        # Use an authorized path under project output/ so resolve_safe_read_path accepts it
+        tmp_dir = ROOT / "output" / "_test_fea_curv_fallback"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        sp = tmp_dir / "beam.step"
+        try:
+            _export_box_step(sp, 100.0, 20.0, 20.0)
+            seen_curv: list[int] = []
+            real_mesh = fea_engine.mesh_geometry_in_memory
+
+            def _flaky_curv_mesh(geom_path, h_max_mm, **kwargs):
+                c = int(kwargs.get("curvature_pts", 12))
+                seen_curv.append(c)
+                if c > 0:
+                    raise RuntimeError("Gmsh 3D 网格划分未产生节点")
+                return real_mesh(geom_path, h_max_mm=h_max_mm, **kwargs)
+
+            with mock.patch.object(fea_engine, "mesh_geometry_in_memory", side_effect=_flaky_curv_mesh):
+                res = mcp_cad_engine.dispatch_tool(
+                    "run_fea_c3d10",
+                    {
+                        "step_path": str(sp),
+                        "material": "45_QT",
+                        "fixed_face": "x_min",
+                        "load_face": "x_max",
+                        "load_vector_n": [0.0, 0.0, -500.0],
+                        "h_max_mm": 12.0,
+                        "n_modes": 1,
+                        "max_dofs": 24000,
+                    },
+                    project_root=ROOT,
+                )
+            self.assertFalse(res.get("isError"), res)
+            payload = json.loads(res["content"][0]["text"])
+            self.assertTrue(payload["ok"])
+            self.assertEqual(seen_curv, [12, 10, 8, 0])
+            self.assertGreater(payload["results"]["dofs"], 300)
+            self.assertGreater(payload["safety_factor"], 1.0)
+        finally:
+            if sp.is_file():
+                sp.unlink()
+            try:
+                tmp_dir.rmdir()
+            except OSError:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

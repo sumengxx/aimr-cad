@@ -746,18 +746,38 @@ def mesh_geometry_in_memory(
                 gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay (fast, robust)
             gmsh.option.setNumber("Mesh.Optimize", 1)
-            try:
-                gmsh.model.mesh.generate(3)
-            except Exception:
-                # Complex multi-port castings with small steps can hit coarse-surface PLC intersections;
-                # clear and retry once with HXT (Algorithm3D=10) + finer local h_min before giving up.
-                gmsh.model.mesh.clear()
-                gmsh.option.setNumber("Mesh.CharacteristicLengthMin", min(h_min, max(float(h_max_mm) * 0.12, 0.5)))
-                gmsh.option.setNumber("Mesh.Algorithm3D", 10)  # HXT parallel Delaunay
-                gmsh.model.mesh.generate(3)
-
-            ntags, ncoords, _ = gmsh.model.mesh.getNodes()
+            mesh_strategies: list[tuple[int, float, int | None]] = [
+                (1, h_min, max(0, int(curvature_pts)) if source_kind == "step_brep" else None),
+                (10, min(h_min, max(float(h_max_mm) * 0.12, 0.5)), max(0, int(curvature_pts)) if source_kind == "step_brep" else None),
+            ]
+            # Complex multi-flange castings with toroidal fillets can stall Gmsh curvature refinement
+            # at coarse h_max (returning 0 nodes/tets); fall back to clean isotropic Delaunay (curv=0).
+            if source_kind == "step_brep" and int(curvature_pts) > 0:
+                mesh_strategies.append((1, min(h_min, max(float(h_max_mm) * 0.2, 0.8)), 0))
+            last_mesh_exc: Exception | None = None
+            ntags, ncoords = [], []
+            tet10_conn = None
+            for s_idx, (alg3d, s_hmin, s_curv) in enumerate(mesh_strategies):
+                if s_idx > 0:
+                    gmsh.model.mesh.clear()
+                gmsh.option.setNumber("Mesh.CharacteristicLengthMin", s_hmin)
+                gmsh.option.setNumber("Mesh.Algorithm3D", alg3d)
+                if s_curv is not None:
+                    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", s_curv)
+                try:
+                    gmsh.model.mesh.generate(3)
+                except Exception as exc:  # noqa: BLE001
+                    last_mesh_exc = exc
+                    continue
+                ntags, ncoords, _ = gmsh.model.mesh.getNodes()
+                if len(ntags) == 0:
+                    continue
+                etypes, _etags, enodes = gmsh.model.mesh.getElements(3)
+                if any(int(et) == 11 and len(en) > 0 for et, en in zip(etypes, enodes)):
+                    break
             if len(ntags) == 0:
+                if last_mesh_exc is not None:
+                    raise last_mesh_exc
                 raise RuntimeError("Gmsh 3D 网格划分未产生节点")
             coords = np.asarray(ncoords, dtype=np.float64).reshape(-1, 3)
             # Map Gmsh 1-based tags to compact 0-based indices
@@ -766,7 +786,6 @@ def mesh_geometry_in_memory(
             tag_to_idx[np.asarray(ntags, dtype=np.int64)] = np.arange(len(ntags), dtype=np.int64)
 
             etypes, _etags, enodes = gmsh.model.mesh.getElements(3)
-            tet10_conn = None
             for et, en in zip(etypes, enodes):
                 if int(et) == 11:
                     tet10_conn = tag_to_idx[np.asarray(en, dtype=np.int64)].reshape(-1, 10)

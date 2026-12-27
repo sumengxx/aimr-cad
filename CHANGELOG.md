@@ -4,6 +4,24 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.3.2] - 2026-12-27 — 裁剪圆环面精确包络、铸造外凹筋圆弧壁厚防误报、C3D10 FEA 曲率兜底与多实体含螺纹装配无损剖切
+
+### Fixed — 由 11 项 BOM / 24 实例 `FEED CHECK VALVE` 全套装配盲测暴露的 4 项内核根因 (`src/core/`, `src/drawing/`)
+- **裁剪圆环面（`Torus`）精确参数 UV 极值包围盒（`src/core/occ_wall_geometry.py`, `src/drawing/production_drawing.py`, `src/core/occ_assembly.py`）**：
+  - 新增 `_tight_torus_face_bbox`，对 `Torus` 裁剪面执行 `25×13` UV 采样 + `9×9` 局部极值精化 + 边界曲线采样，彻底消除 OpenCASCADE `BRepBndLib` 对回转凹圆角（如 `R12` 法兰过渡角）和手轮圆环面产生的 `+1.47 ~ +6.8 mm` 分析包围盒虚涨；
+  - 同步接入 `production_drawing.py`（A3 零件图/装配图）与 `occ_assembly.py`（装配组件包络），使 `1. Body` 实测与出图尺寸由虚涨 `265.472 × 208.945 × 251 mm` 恢复精确 **`264.0 × 206.0 × 251.0 mm`**、`3. Hand Wheel` 恢复精确 **`166.0 × 166.0 × 26.0 mm`**（全链路纯 Python `float`）。
+- **铸造外凹加强筋圆弧不再误判为孔边距穿壁（`src/core/occ_wall_geometry.py`）**：
+  - 在 `exterior_breakouts` 中校验曲面凸台轴向，豁免同时满足「圆心严格位于坯料外部（`outside=True`）+ 浅包角（`sweep ≤ 105°`）+ 仅与正交轴向凸台相交（如 `Y` 向 `R30` 顶筋圆弧接 `Z` 向法兰）」的外凹铸造筋圆弧，使 `1. Body` 实测最小孔边距恢复真实 **`10.5 mm`**；平行轴破壁孔负向对照仍 100% 拦截 `THIN_EDGE_WALL`。
+- **复杂多孔圆角铸件 C3D10 FEA 自动网格曲率 `0` 兜底（`src/core/workbench_fea_engine.py`, `src/core/mcp_cad_engine.py`）**：
+  - 当 Gmsh 在粗 `h_max` + 曲率加密（`curvature_pts > 0`）下返回空节点/空单元或超出 `max_dofs` 时，自动按 `(12, 10, 8, 0)` 阶梯降级至 `MeshSizeFromCurvature=0` 各向同性 Delaunay 兜底，`1. Body` 无需手调 `h_max_mm` 即可在 `35,781 DOFs` 一次自动收敛（`SF=17.87`, `f1=500.35 Hz`）。
+- **多实体含螺纹重叠装配体 `occ_slice_section` 逐体无损剖切（`src/core/occ_section_slice.py`）**：
+  - 当 `len(vols) > 1` 时改为对每个实体分别复制切面执行独立 `occ.intersect` 再合并 2D 截线区间，根治单次复合布尔在含螺纹旋合重叠（如 `7. Spindle` 与 `2. Cover` / `M10` 螺母）时静默丢弃阀杆实体的缺陷；24 实例 `FEED CHECK VALVE` 在精确 `Y = 0.0` 全剖面一次 `PASS`（0 缺陷，剖面面积 `46,526.90 mm²`）。
+- **零 COM 正反回归扩充与 24 实例 `FEED CHECK VALVE` 全链路验证（`tests/`）**：
+  - 新增 4 项正/负向永久回归：`test_trimmed_torus_bbox_is_exact_without_occt_bloat`、`test_exterior_concave_gusset_rib_passes_while_parallel_boss_breakout_fails`、`test_multibody_assembly_with_thread_overlap_preserves_spindle_on_symmetry_plane` 与 `test_mcp_run_fea_c3d10_curvature_zero_fallback_recovers_from_empty_curvature_mesh`；
+  - 完整复验 11 项 BOM / 24 实例 `FEED CHECK VALVE` 全套装配（23/23 配合误差 `≤ 3.1e-7 mm`、0 结构干涉、18/18 螺纹副自动识别、阀杆+阀芯联动升程与手轮 `360°` 扫掠全程无碰撞、反向超程对照组检出 2 处真实碰撞）。
+
+---
+
 ## [Plugin 1.3.1] - 2026-12-27 — 剖分式轴承箱盖 B-rep 壁厚计量与倒圆精准包络强化补丁
 
 ### Fixed — 复杂剖分铸件与环面倒圆 B-rep 独立计量 4 项修复 (`src/core/`)

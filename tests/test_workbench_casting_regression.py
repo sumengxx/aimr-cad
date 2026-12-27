@@ -211,6 +211,135 @@ class CastingRegression(unittest.TestCase):
         self.assertFalse(res_pkt["passed"])
         self.assertIn("THIN_POCKET_WALL", {f["code"] for f in res_pkt["failures"]})
 
+    def test_trimmed_torus_bbox_is_exact_without_occt_bloat(self):
+        """Trimmed revolved torus fillets (R12 flange neck) and handwheel tori report exact dims, not bloated OCCT bounds."""
+        from src.core import occ_builder, occ_step_measurement
+        # 1) Axisymmetric flanged neck with concave R12 revolved torus (major R=88, minor r=12 -> true max R=103 flange)
+        neck_instr = {
+            "version": "2.0",
+            "name": "TorusNeckTest",
+            "unit": "mm",
+            "features": [
+                {
+                    "id": "REV",
+                    "op": "revolve",
+                    "plane": "top",
+                    "angle": 360.0,
+                    "axis": {"from": [0.0, 0.0], "to": [0.0, -10.0]},
+                    "profile": {
+                        "type": "path",
+                        "start": [40.0, 0.0],
+                        "segments": [
+                            {"type": "line", "to": [76.0, 0.0]},
+                            {"type": "line", "to": [76.0, -40.0]},
+                            {"type": "arc", "center": [88.0, -40.0], "to": [88.0, -52.0], "clockwise": False},
+                            {"type": "line", "to": [103.0, -52.0]},
+                            {"type": "line", "to": [103.0, -72.0]},
+                            {"type": "line", "to": [40.0, -72.0]},
+                            {"type": "line", "to": [40.0, 0.0]},
+                        ],
+                    },
+                }
+            ],
+        }
+        r_neck = occ_builder.build_part_occ(neck_instr, out_dir=self.folder / "torus_neck", project_root=self.folder)
+        m_neck = occ_step_measurement.measure_step_geometry(r_neck["step"])
+        self.assertAlmostEqual(m_neck["dims_mm"][0], 206.0, delta=0.05, msg=m_neck["dims_mm"])
+        self.assertAlmostEqual(m_neck["dims_mm"][1], 206.0, delta=0.05, msg=m_neck["dims_mm"])
+        self.assertAlmostEqual(m_neck["dims_mm"][2], 72.0, delta=0.05, msg=m_neck["dims_mm"])
+        # Ensure plain Python floats (JSON serializable without numpy scalar leakage)
+        self.assertTrue(all(type(v) is float for v in m_neck["bounds_mm"]))
+
+        # 2) Circular torus handwheel rim + crossbar spoke (R=70, r=13 -> exact OD=166.0, height=26.0)
+        rim_instr = {
+            "version": "2.0",
+            "name": "TorusRimTest",
+            "unit": "mm",
+            "features": [
+                {
+                    "id": "RIM",
+                    "op": "revolve",
+                    "plane": "right",
+                    "angle": 360.0,
+                    "axis": {"from": [0.0, 0.0], "to": [-10.0, 0.0]},
+                    "profile": {"type": "circle", "cx": 0.0, "cy": 70.0, "r": 13.0},
+                },
+                {
+                    "id": "SPOKE",
+                    "op": "extrude",
+                    "plane": "front",
+                    "start_offset": -5.0,
+                    "depth": 10.0,
+                    "profile": {"type": "rect", "x": -64.0, "y": -4.0, "w": 128.0, "h": 8.0},
+                },
+            ],
+        }
+        r_rim = occ_builder.build_part_occ(rim_instr, out_dir=self.folder / "torus_rim", project_root=self.folder)
+        m_rim = occ_step_measurement.measure_step_geometry(r_rim["step"])
+        self.assertAlmostEqual(m_rim["dims_mm"][0], 166.0, delta=0.05, msg=m_rim["dims_mm"])
+        self.assertAlmostEqual(m_rim["dims_mm"][1], 166.0, delta=0.05, msg=m_rim["dims_mm"])
+        self.assertAlmostEqual(m_rim["dims_mm"][2], 26.0, delta=0.05, msg=m_rim["dims_mm"])
+
+    def test_exterior_concave_gusset_rib_passes_while_parallel_boss_breakout_fails(self):
+        """A shallow exterior concave cast gusset arc (center outside stock) meeting a perpendicular flange passes;
+        a parallel drilled hole breaking out of a cylindrical boss still fails with THIN_EDGE_WALL."""
+        import math
+        from src.core import occ_builder
+        # Compute exact R30 arc center through (80, -76) and (58, -80) above Z_max=80 (v < -80)
+        p0, p1, rad = (80.0, -76.0), (58.0, -80.0), 30.0
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        chord = math.hypot(dx, dy)
+        h = math.sqrt(rad * rad - 0.25 * chord * chord)
+        cx = round(0.5 * (p0[0] + p1[0]) + h * (-dy / chord), 6)
+        cy = round(0.5 * (p0[1] + p1[1]) + h * (dx / chord), 6)
+        if cy > -80.0:
+            cx = round(0.5 * (p0[0] + p1[0]) - h * (-dy / chord), 6)
+            cy = round(0.5 * (p0[1] + p1[1]) - h * (dx / chord), 6)
+        # Positive: Z-axis top flange + X-axis side flange bridged by Y-extruded 12 mm gusset with concave R30 arc
+        gusset_instr = {
+            "version": "2.0",
+            "name": "ConcaveGussetBody",
+            "unit": "mm",
+            "features": [
+                {"id": "BODY", "op": "extrude", "plane": "front", "start_offset": 0.0, "depth": 80.0,
+                 "profile": {"type": "circle", "cx": 0.0, "cy": 0.0, "r": 40.0}},
+                {"id": "TOP_FLG", "op": "extrude", "plane": "front", "start_offset": 64.0, "depth": 16.0,
+                 "profile": {"type": "circle", "cx": 0.0, "cy": 0.0, "r": 60.0}},
+                {"id": "SIDE_PIPE", "op": "extrude", "plane": "right", "start_offset": 30.0, "depth": 52.0,
+                 "profile": {"type": "circle", "cx": -40.0, "cy": 0.0, "r": 24.0}},
+                {"id": "SIDE_FLG", "op": "extrude", "plane": "right", "start_offset": 80.0, "depth": 12.0,
+                 "profile": {"type": "circle", "cx": -40.0, "cy": 0.0, "r": 36.0}},
+                # Concave R30 top gusset rib on Y=-6..+6: arc center lies strictly above Z_max=80
+                {"id": "TOP_RIB", "op": "extrude", "plane": "top", "start_offset": -6.0, "depth": 12.0,
+                 "profile": {
+                     "type": "path",
+                     "start": [35.0, -56.0],
+                     "segments": [
+                         {"type": "line", "to": [82.0, -56.0]},
+                         {"type": "line", "to": [82.0, -76.0]},
+                         {"type": "line", "to": [80.0, -76.0]},
+                         {"type": "arc", "center": [cx, cy], "to": [58.0, -80.0], "clockwise": True},
+                         {"type": "line", "to": [35.0, -80.0]},
+                         {"type": "line", "to": [35.0, -56.0]},
+                     ],
+                 }},
+                {"id": "BORE_Z", "op": "cut", "plane": "front", "from_plane": True, "start_offset": 82.0, "depth": 84.0,
+                 "profile": {"type": "circle", "cx": 0.0, "cy": 0.0, "r": 25.0}},
+            ],
+        }
+        r_ok = occ_builder.build_part_occ(gusset_instr, out_dir=self.folder / "gusset_ok", project_root=self.folder)
+        res_ok = occ_acceptance.evaluate_step_acceptance(r_ok["step"], min_wall_mm=3.0)
+        self.assertTrue(res_ok["passed"], res_ok["failures"])
+        self.assertEqual(res_ok["measurement"]["exterior_breakouts"], [])
+        self.assertGreaterEqual(res_ok["measurement"]["wall_summary"]["min_hole_to_edge_mm"], 10.0)
+
+        # Negative: parallel hole breaking out of a cylindrical boss (even centered outside boss) MUST still FAIL!
+        def parallel_breakout(occ):
+            return occ.addCylinder(0, 0, 0, 0, 0, 16, 20), [occ.addCylinder(22.0, 0, 0, 0, 0, 16, 6.0)]
+        res_bad = occ_acceptance.evaluate_step_acceptance(self.build(parallel_breakout), min_wall_mm=2.0)
+        self.assertFalse(res_bad["passed"])
+        self.assertIn("THIN_EDGE_WALL", {f["code"] for f in res_bad["failures"]})
+
     @unittest.skipUnless((ROOT / "output/blind_test_pump_body/build/PumpBody_BlindTest.step").is_file(),
                          "Local blind STEP unavailable")
     def test_blind_casting(self):
