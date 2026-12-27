@@ -220,3 +220,91 @@ def is_planar_bevel(model, tag: int, edges: list, axes: tuple[int, int], length:
             normal = model.getNormal(neighbor, uv)
             supports.update(axis for axis in axes if abs(normal[axis]) > 0.999)
     return len(supports) == 2
+
+
+def tight_face_union_bounds(model, bodies: list[tuple[int, int]]) -> list[float]:
+    """Compute tight B-rep bounds from 2D boundary faces to avoid OCCT solid-bbox tolerance bloat."""
+    face_entities = model.getBoundary(bodies, combined=False, oriented=False, recursive=False)
+    face_tags = sorted({abs(t) for d, t in face_entities if d == 2})
+    if face_tags:
+        bbs = [model.getBoundingBox(2, ftag) for ftag in face_tags]
+    else:
+        bbs = [model.getBoundingBox(3, tag) for _, tag in bodies]
+    return [
+        round(min(b[0] for b in bbs), 4),
+        round(min(b[1] for b in bbs), 4),
+        round(min(b[2] for b in bbs), 4),
+        round(max(b[3] for b in bbs), 4),
+        round(max(b[4] for b in bbs), 4),
+        round(max(b[5] for b in bbs), 4),
+    ]
+
+
+def has_exposed_outer_drop(
+    model, ftag: int, b_edges: list, fbb, ai: int, u_i: int, v_i: int, level: float, out_sign: int
+) -> bool:
+    """True when an outer-perimeter straight edge meets a planar neighbor dropping behind this face."""
+    for ed, et in b_edges:
+        if ed != 1:
+            continue
+        etag = abs(et)
+        if model.getType(1, etag) != "Line":
+            continue
+        ebb = model.getBoundingBox(1, etag)
+        touches_outer = (
+            abs(ebb[u_i] - fbb[u_i]) <= 0.02
+            or abs(ebb[u_i + 3] - fbb[u_i + 3]) <= 0.02
+            or abs(ebb[v_i] - fbb[v_i]) <= 0.02
+            or abs(ebb[v_i + 3] - fbb[v_i + 3]) <= 0.02
+        )
+        if not touches_outer:
+            continue
+        for nf in model.getAdjacencies(1, etag)[0]:
+            if nf == ftag or model.getType(2, nf) != "Plane":
+                continue
+            nbb = model.getBoundingBox(2, nf)
+            if (level - nbb[ai]) >= 0.05 if out_sign > 0 else (nbb[ai + 3] - level) >= 0.05:
+                return True
+    return False
+
+
+def apply_split_half_bore_walls(
+    model, cylinders: list[dict], planar_faces: list[dict], bounds: list[float], perp_axes: dict
+) -> set[int]:
+    """Mark verified 180-deg split half-bores, recompute closed-side wall thicknesses, and return seam edges."""
+    allowed_split_edges: set[int] = set()
+    boss_list = [c for c in cylinders if c["kind"] == "boss" and c["axis"] in perp_axes]
+    for h in cylinders:
+        if h["kind"] != "hole":
+            continue
+        sinfo = split_half_bore_info(model, h, planar_faces, bounds)
+        if sinfo is None:
+            continue
+        open_side, seam_edges = sinfo
+        h["split_half_bore"] = True
+        allowed_split_edges.update(seam_edges)
+        ax_h = h["axis"]
+        u_i, v_i = perp_axes[ax_h]
+        ctr = h["center_mm"]
+        rad = float(h["diameter_mm"]) * 0.5
+        lo_h, hi_h = float(h["span_mm"][0]), float(h["span_mm"][1])
+        side_walls = {
+            u_i: (ctr[u_i] - rad) - bounds[u_i],
+            u_i + 3: bounds[u_i + 3] - (ctr[u_i] + rad),
+            v_i: (ctr[v_i] - rad) - bounds[v_i],
+            v_i + 3: bounds[v_i + 3] - (ctr[v_i] + rad),
+        }
+        side_walls.pop(open_side, None)
+        edge_wall = min(side_walls.values())
+        for bg in boss_list:
+            if bg["axis"] != ax_h:
+                continue
+            if float(bg["span_mm"][1]) < lo_h + 0.02 or float(bg["span_mm"][0]) > hi_h - 0.02:
+                continue
+            bp = bg["center_mm"]
+            b_r = float(bg["diameter_mm"]) * 0.5
+            dist_c = math.hypot(ctr[u_i] - bp[u_i], ctr[v_i] - bp[v_i])
+            if dist_c + rad <= b_r + 0.5:
+                edge_wall = min(edge_wall, b_r - (dist_c + rad))
+        h["min_edge_wall_mm"] = round(edge_wall, 4)
+    return allowed_split_edges

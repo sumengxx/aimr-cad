@@ -19,22 +19,10 @@ from typing import Any
 
 try:
     from core import occ_builder
-    from core.occ_wall_geometry import (
-        exterior_breakouts,
-        flush_spotface,
-        is_planar_bevel,
-        opens_into_recess,
-        split_half_bore_info,
-    )
+    from core import occ_wall_geometry as _wall_geo
 except ImportError:
     from src.core import occ_builder
-    from src.core.occ_wall_geometry import (
-        exterior_breakouts,
-        flush_spotface,
-        is_planar_bevel,
-        opens_into_recess,
-        split_half_bore_info,
-    )
+    from src.core import occ_wall_geometry as _wall_geo
 
 
 _AXIS_NAMES = ("x", "y", "z")
@@ -328,23 +316,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                 }
 
             vol_mm3 = sum(abs(float(occ.getMass(3, tag))) for _, tag in bodies)
-            # Compute tight B-rep bounds from the union of boundary 2D face bboxes rather than
-            # 3D solid `getBoundingBox(3, tag)`, because OCCT's `BRepBndLib::Add(TopoDS_Solid)`
-            # pads solid bounds by max sewing/fillet vertex tolerance (e.g. +/-0.0366 mm after torus fillets).
-            face_entities = gmsh.model.getBoundary(bodies, combined=False, oriented=False, recursive=False)
-            face_tags = sorted({abs(t) for d, t in face_entities if d == 2})
-            if face_tags:
-                bbs = [gmsh.model.getBoundingBox(2, ftag) for ftag in face_tags]
-            else:
-                bbs = [gmsh.model.getBoundingBox(3, tag) for _, tag in bodies]
-            bounds = [
-                round(min(b[0] for b in bbs), 4),
-                round(min(b[1] for b in bbs), 4),
-                round(min(b[2] for b in bbs), 4),
-                round(max(b[3] for b in bbs), 4),
-                round(max(b[4] for b in bbs), 4),
-                round(max(b[5] for b in bbs), 4),
-            ]
+            bounds = _wall_geo.tight_face_union_bounds(gmsh.model, bodies)
             dims = [round(bounds[k + 3] - bounds[k], 4) for k in range(3)]
 
             raw_cyls: list[dict[str, Any]] = []
@@ -457,7 +429,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                                     c_area = (area_ch / max_el) / math.sqrt(2.0) if max_el > 1e-4 else c_leg
                                     if (
                                         0.15 <= c_leg <= 20.0
-                                        and is_planar_bevel(gmsh.model, ftag, b_ed, (a0, a1), max_el)
+                                        and _wall_geo.is_planar_bevel(gmsh.model, ftag, b_ed, (a0, a1), max_el)
                                         and abs(sp0 - sp1) <= max(0.25, 0.18 * c_leg)
                                         and abs(c_leg - c_area) <= max(0.45, 0.30 * c_leg)
                                     ):
@@ -513,44 +485,14 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                         area = abs(float(occ.getMass(2, ftag)))
                         b_edges = gmsh.model.getBoundary([(2, ftag)], combined=False, oriented=False, recursive=False)
                         etypes = {gmsh.model.getType(1, abs(et)).lower() for ed, et in b_edges if ed == 1}
-                        # Detect exposed protruding rib/boss side faces: an outer-perimeter straight edge
-                        # whose planar neighbor drops strictly behind this face (-out_sign) proves the face
-                        # is not an enclosed recessed pocket floor bounded by rising walls.
-                        has_exposed_outer_drop = False
-                        for ed, et in b_edges:
-                            if ed != 1:
-                                continue
-                            etag = abs(et)
-                            if gmsh.model.getType(1, etag) != "Line":
-                                continue
-                            ebb = gmsh.model.getBoundingBox(1, etag)
-                            touches_outer_2d = (
-                                abs(ebb[u_i] - fbb[u_i]) <= 0.02
-                                or abs(ebb[u_i + 3] - fbb[u_i + 3]) <= 0.02
-                                or abs(ebb[v_i] - fbb[v_i]) <= 0.02
-                                or abs(ebb[v_i + 3] - fbb[v_i + 3]) <= 0.02
-                            )
-                            if not touches_outer_2d:
-                                continue
-                            for nf in gmsh.model.getAdjacencies(1, etag)[0]:
-                                if nf == ftag or gmsh.model.getType(2, nf) != "Plane":
-                                    continue
-                                nbb = gmsh.model.getBoundingBox(2, nf)
-                                if out_sign > 0:
-                                    if (level - nbb[ai]) >= 0.05:
-                                        has_exposed_outer_drop = True
-                                        break
-                                else:
-                                    if (nbb[ai + 3] - level) >= 0.05:
-                                        has_exposed_outer_drop = True
-                                        break
-                            if has_exposed_outer_drop:
-                                break
+                        exposed_drop = _wall_geo.has_exposed_outer_drop(
+                            gmsh.model, ftag, b_edges, fbb, ai, u_i, v_i, level, out_sign
+                        )
                         planar_faces.append({
                             "axis": ax_name,
                             "outward_sign": out_sign,
                             "ray_clear_to_outer": ray_clear_to_outer,
-                            "has_exposed_outer_drop": has_exposed_outer_drop,
+                            "has_exposed_outer_drop": exposed_drop,
                             "level_mm": level,
                             "bounds_2d": [round(fbb[u_i], 4), round(fbb[v_i], 4), round(fbb[u_i + 3], 4), round(fbb[v_i + 3], 4)],
                             "size_2d_mm": [round(fbb[u_i + 3] - fbb[u_i], 4), round(fbb[v_i + 3] - fbb[v_i], 4)],
@@ -602,44 +544,10 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
                         continue
             # Merge cylinders INSIDE gmsh session so 3D point-in-solid probe can inspect end closures!
             cylinders = _merge_cylinders(raw_cyls, bounds, point_inside_fn=_point_inside_any)
-            # Identify genuine 180-deg split-housing half-bore saddles on outer flat split planes,
-            # recomputing their wall thickness strictly across the 3 closed directions + enclosing bosses.
-            allowed_split_edges: set[int] = set()
-            boss_list = [c for c in cylinders if c["kind"] == "boss" and c["axis"] in _AXIS_VECS]
-            for h in cylinders:
-                if h["kind"] != "hole":
-                    continue
-                sinfo = split_half_bore_info(gmsh.model, h, planar_faces, bounds)
-                if sinfo is None:
-                    continue
-                open_side, seam_edges = sinfo
-                h["split_half_bore"] = True
-                allowed_split_edges.update(seam_edges)
-                ax_h = h["axis"]
-                u_i, v_i = _PERP_AXES[ax_h]
-                ctr = h["center_mm"]
-                rad = float(h["diameter_mm"]) * 0.5
-                lo_h, hi_h = float(h["span_mm"][0]), float(h["span_mm"][1])
-                side_walls = {
-                    u_i: (ctr[u_i] - rad) - bounds[u_i],
-                    u_i + 3: bounds[u_i + 3] - (ctr[u_i] + rad),
-                    v_i: (ctr[v_i] - rad) - bounds[v_i],
-                    v_i + 3: bounds[v_i + 3] - (ctr[v_i] + rad),
-                }
-                side_walls.pop(open_side, None)
-                edge_wall = min(side_walls.values())
-                for bg in boss_list:
-                    if bg["axis"] != ax_h:
-                        continue
-                    if float(bg["span_mm"][1]) < lo_h + 0.02 or float(bg["span_mm"][0]) > hi_h - 0.02:
-                        continue
-                    bp = bg["center_mm"]
-                    b_r = float(bg["diameter_mm"]) * 0.5
-                    dist_c = math.hypot(ctr[u_i] - bp[u_i], ctr[v_i] - bp[v_i])
-                    if dist_c + rad <= b_r + 0.5:
-                        edge_wall = min(edge_wall, b_r - (dist_c + rad))
-                h["min_edge_wall_mm"] = round(edge_wall, 4)
-            breakout = exterior_breakouts(
+            allowed_split_edges = _wall_geo.apply_split_half_bore_walls(
+                gmsh.model, cylinders, planar_faces, bounds, _PERP_AXES
+            )
+            breakout = _wall_geo.exterior_breakouts(
                 gmsh.model, raw_cyls, planar_faces, bounds, allowed_split_edges=allowed_split_edges
             )
         finally:
@@ -797,7 +705,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
     for h in holes:
         if "min_edge_wall_mm" not in h:
             continue
-        if flush_spotface(h, holes, bosses, planar_faces):
+        if _wall_geo.flush_spotface(h, holes, bosses, planar_faces):
             h["flush_spotface"] = True
         else:
             hole_edge_walls.append(h["min_edge_wall_mm"])
@@ -823,7 +731,7 @@ def measure_step_geometry(step_path: str | Path) -> dict[str, Any]:
             if dist_c <= 0.05:
                 continue  # coaxial counterbore step, not adjacent holes
             lig = dist_c - 0.5 * (ha["diameter_mm"] + hb["diameter_mm"])
-            if lig < 0 and opens_into_recess(ha, hb, planar_faces):
+            if lig < 0 and _wall_geo.opens_into_recess(ha, hb, planar_faces):
                 channel_junctions.append({"axis": ha["axis"], "centers_mm": [ha["center_2d_mm"], hb["center_2d_mm"]]})
                 continue
             if min_hole_to_hole is None or lig < min_hole_to_hole:
