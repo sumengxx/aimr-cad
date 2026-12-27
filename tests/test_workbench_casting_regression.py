@@ -150,6 +150,67 @@ class CastingRegression(unittest.TestCase):
         self.assertEqual(drawing["layout"]["overlap_count"], 0)
         self.assertEqual(drawing["drawing_completeness"]["truncated_feature_count"], 0)
 
+    def test_split_housing_half_bore_passes_and_breakout_controls_fail(self):
+        """A 180-deg split bearing saddle centered on Z=0 passes with true arch wall, while thin arches and side breakouts fail."""
+        def split_saddle(bore_r: float):
+            def shape(occ):
+                base = occ.addBox(-50, -25, 0, 100, 50, 8)
+                arch = occ.addCylinder(0, -25, 0, 0, 50, 0, 30)
+                clip = occ.addBox(-60, -30, -40, 120, 60, 40)
+                arch_top = occ.cut([(3, arch)], [(3, clip)])[0][0][1]
+                stock = occ.fuse([(3, base)], [(3, arch_top)])[0][0][1]
+                bore = occ.addCylinder(0, -28, 0, 0, 56, 0, bore_r)
+                return stock, [bore]
+            return shape
+
+        # Positive: R20 bore inside R30 saddle -> 10 mm solid radial wall
+        res_ok = occ_acceptance.evaluate_step_acceptance(self.build(split_saddle(20.0)), min_wall_mm=1.0)
+        self.assertTrue(res_ok["passed"], res_ok["failures"])
+        self.assertAlmostEqual(res_ok["measurement"]["wall_summary"]["min_hole_to_edge_mm"], 10.0, places=2)
+        self.assertTrue(any(h.get("split_half_bore") for h in res_ok["measurement"]["holes"]))
+
+        # Negative A: R29.5 bore inside R30 saddle -> 0.5 mm thin arch wall -> MUST FAIL
+        res_thin = occ_acceptance.evaluate_step_acceptance(self.build(split_saddle(29.5)), min_wall_mm=1.0)
+        self.assertFalse(res_thin["passed"])
+        self.assertIn("THIN_EDGE_WALL", {f["code"] for f in res_thin["failures"]})
+
+        # Negative B: grazing breakout hole centered 2 mm inside a flat wall -> MUST FAIL
+        def grazing_breakout(occ):
+            return occ.addBox(0, -20, 0, 40, 40, 12), [occ.addCylinder(2.0, 0, 0, 0, 0, 12, 5.0)]
+        res_brk = occ_acceptance.evaluate_step_acceptance(self.build(grazing_breakout), min_wall_mm=1.0)
+        self.assertFalse(res_brk["passed"])
+        self.assertIn("THIN_EDGE_WALL", {f["code"] for f in res_brk["failures"]})
+
+    def test_protruding_rib_face_not_pocket_while_thin_blind_pocket_fails(self):
+        """An exterior triangular rib stopping 0.4 mm from an edge is not a blind pocket; a 0.4 mm blind pocket still fails."""
+        def rib_part(occ):
+            base = occ.addBox(0, 0, 0, 60, 40, 8)
+            wall = occ.addBox(0, 0, 0, 60, 10, 36)
+            stock = occ.fuse([(3, base)], [(3, wall)])[0][0][1]
+            # External triangular rib at X=27..33 stopping 0.4 mm short of Y=40
+            p1 = occ.addPoint(27, 10, 8)
+            p2 = occ.addPoint(27, 39.6, 8)
+            p3 = occ.addPoint(27, 10, 34)
+            w = occ.addWire([occ.addLine(p1, p2), occ.addLine(p2, p3), occ.addLine(p3, p1)])
+            rib_f = occ.addPlaneSurface([w])
+            rib_v = [t for d, t in occ.extrude([(2, rib_f)], 6, 0, 0) if d == 3][0]
+            stock = occ.fuse([(3, stock)], [(3, rib_v)])[0][0][1]
+            return stock, []
+
+        # Note: self.build expects non-empty cutters, so cut a safe central Ø8 hole well away from edges
+        def rib_with_hole(occ):
+            stock, _ = rib_part(occ)
+            return stock, [occ.addCylinder(48, 25, 0, 0, 0, 8, 4.0)]
+        res_rib = occ_acceptance.evaluate_step_acceptance(self.build(rib_with_hole), min_wall_mm=1.0)
+        self.assertTrue(res_rib["passed"], res_rib["failures"])
+
+        # Negative: genuine enclosed blind rectangular pocket with 0.4 mm thin side wall -> MUST FAIL
+        def thin_pocket(occ):
+            return occ.addBox(0, 0, 0, 40, 40, 16), [occ.addBox(0.4, 8, 8, 20, 24, 8)]
+        res_pkt = occ_acceptance.evaluate_step_acceptance(self.build(thin_pocket), min_wall_mm=1.0)
+        self.assertFalse(res_pkt["passed"])
+        self.assertIn("THIN_POCKET_WALL", {f["code"] for f in res_pkt["failures"]})
+
     @unittest.skipUnless((ROOT / "output/blind_test_pump_body/build/PumpBody_BlindTest.step").is_file(),
                          "Local blind STEP unavailable")
     def test_blind_casting(self):

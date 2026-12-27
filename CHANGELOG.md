@@ -4,6 +4,24 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.3.1] - 2026-12-27 — 剖分式轴承箱盖 B-rep 壁厚计量与倒圆精准包络强化补丁
+
+### Fixed — 复杂剖分铸件与环面倒圆 B-rep 独立计量 4 项修复 (`src/core/`)
+- **剖分式半圆轴承座（`180°` 开口孔）与内拱正交落面识别（`src/core/occ_wall_geometry.py`, `src/core/occ_step_measurement.py`）**：
+  - 新增 `split_half_bore_info` 拓扑判定，严格要求 `180°` 半圆弧 + 轴心位于外平面 + 直径双侧正交落于外剖分平面（`|n_cyl·n_plane| ≤ 0.02`），仅排除开口底面那一侧并继续严格校验其余三向及外包耳座拱壁厚（薄壁拱反例 `0.5 mm` 与侧面擦边穿壁孔依然 100% 拦截 `THIN_EDGE_WALL`）；
+  - 在 `exterior_breakouts` 中同步识别正交落于外剖分平面的内拱腔壁，不再将剖分箱盖底面内拱开口误判为穿壁。
+- **外露加强筋侧面不再误报薄壁盲腔（`src/core/occ_step_measurement.py`）**：
+  - 通过外周直边邻接平面向实体侧延伸（`≥ 0.05 mm`）的拓扑探测，精准区分外露凸起筋/凸台侧面与真正四面围墙的封闭盲腔，同步消除 A3 续表伪盲腔标注；真封闭 `0.4 mm` 薄壁盲腔反例依然严格触发 `THIN_POCKET_WALL`。
+- **正交曲拱上的 `90°` 内凹圆角端帽交线防误报（`src/core/occ_wall_geometry.py`）**：
+  - 过滤垂直 `R3` 筋圆角坐落正交曲拱面产生的微小端帽交线（`sweep ≤ 105°` 且轴向跨度 `< 15%`），杜绝圆角后误报穿壁。
+- **根治 OpenCASCADE 环面倒圆后 3D 实体包围盒虚胀（`src/core/occ_step_measurement.py`）**：
+  - `measure_step_geometry` 改为取全部 2D 边界面包围盒精确并集（替代受 `BRepBndLib::Add(TopoDS_Solid)` 缝合公差虚胀的 3D 实体包围盒），消除复杂倒圆件 `±0.0366 mm` 虚胀导致的伪 `DIMS_MISMATCH` 与基准面偏移。
+- **零 COM 正反回归与 46 特征复杂剖分箱盖实战验证（`tests/test_workbench_casting_regression.py`）**：
+  - 新增 `test_split_housing_half_bore_passes_and_breakout_controls_fail` 与 `test_protruding_rib_face_not_pocket_while_thin_blind_pocket_fails`（铸件回归扩至 10 项）；
+  - 全链路验证 46 特征含 8 处 `R3` 铸造圆角、双不等拱罩与 `9.6°` 倾斜检查窗的 `BOX COVER`：`bodies=1`, `warnings=[]`, `230.0×104.0×70.833 mm` 零误差、`occ_measure_and_accept_step = PASS`（实测最小孔边距精确 `2.5 mm`）、4 剖面 `PASS (0 findings)`、CNC DFM `99/100`、2 页零重叠 A3 工程图 `100%` 覆盖、`49,581` DOF C3D10 FEA 通过。
+
+---
+
 ## [Plugin 1.3.0] - 2026-12-27 — 复杂铸件多页 A3 出图与 B-rep 拓扑壁厚验收、离心泵蜗壳减材曲面放样（S14）、C3D10 FEA + 3D SIMP 轻量化闭环（S15）、13 本实战手册体系
 
 ### Added — 2 本高难工程专题实战手册 (`plugin/skills/**/references/`，累计 15 领域 / 13 本手册)
