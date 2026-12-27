@@ -1760,6 +1760,7 @@ def render_assembly_drawing_pdf(
     assembly_name: str,
     drawing_no: str = "",
     assembly_id: str | None = None,
+    assembly_report_path: str | Path | None = None,
     assembly_step_path: str | Path | None = None,
     parts: list[dict[str, Any]] | None = None,
     mate_report: list[dict[str, Any]] | None = None,
@@ -1779,7 +1780,7 @@ def render_assembly_drawing_pdf(
     root = Path(project_root or PROJECT_ROOT).resolve()
     out_root = app_paths.get_output_root(root, create=True).resolve()
 
-    # Load from an existing occ_assembly directory when assembly_id is given
+    # Load from an existing occ_assembly directory / custom out_dir / assembly_report_path
     asm_manifest: dict[str, Any] = {}
     asm_step: Path | None = Path(assembly_step_path).resolve() if assembly_step_path else None
     part_rows: list[dict[str, Any]] = list(parts or [])
@@ -1787,17 +1788,59 @@ def render_assembly_drawing_pdf(
     interf: dict[str, Any] = dict(interference_summary or {})
     mesh_parts: list[dict[str, Any]] = []
 
-    if assembly_id:
+    adir: Path | None = None
+    mfile: Path | None = None
+    if assembly_report_path:
+        rp = Path(assembly_report_path).resolve()
+        if not rp.is_file():
+            raise FileNotFoundError(f"装配报告文件不存在：{assembly_report_path}")
+        mfile = rp
+        adir = rp.parent
+    elif assembly_id:
         aid = str(assembly_id).strip()
         if not _DRW_ID_RE.match(aid):
             raise ValueError(f"非法装配编号：{assembly_id!r}")
-        adir = (out_root / "occ_assemblies" / aid).resolve()
-        if not adir.is_dir() or not adir.is_relative_to((out_root / "occ_assemblies").resolve()):
+        default_dir = (out_root / "occ_assemblies" / aid).resolve()
+        if default_dir.is_dir() and default_dir.is_relative_to((out_root / "occ_assemblies").resolve()):
+            adir = default_dir
+        elif asm_step is not None and (asm_step.parent / "assembly_report.json").is_file():
+            adir = asm_step.parent
+        else:
+            # Search custom out_dir / user workspace subdirs for matching assembly_id
+            search_roots = [out_root]
+            user_ws = app_paths.get_user_workspace(root)
+            if user_ws is not None and user_ws.is_dir() and user_ws not in search_roots:
+                search_roots.append(user_ws)
+            for sroot in search_roots:
+                if adir is not None:
+                    break
+                for cand_r in sroot.rglob("assembly_report.json"):
+                    try:
+                        rel_depth = len(cand_r.relative_to(sroot).parts)
+                    except ValueError:
+                        continue
+                    if rel_depth > 5:
+                        continue
+                    try:
+                        meta = json.loads(cand_r.read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    if str(meta.get("assembly_id") or "").strip() == aid:
+                        adir = cand_r.parent
+                        mfile = cand_r
+                        asm_manifest = meta
+                        break
+        if adir is None:
             raise FileNotFoundError(f"未找到开源装配体：{aid}")
-        mfile = adir / "assembly_report.json"
-        if not mfile.is_file():
-            mfile = adir / "assembly_manifest.json"
-        if mfile.is_file():
+    elif asm_step is not None and (asm_step.parent / "assembly_report.json").is_file():
+        adir = asm_step.parent
+
+    if adir is not None:
+        if mfile is None:
+            mfile = adir / "assembly_report.json"
+            if not mfile.is_file():
+                mfile = adir / "assembly_manifest.json"
+        if not asm_manifest and mfile.is_file():
             asm_manifest = json.loads(mfile.read_text(encoding="utf-8"))
         mesh_cands = sorted(adir.glob("*.assembly.mesh.json")) or ([adir / "assembly_mesh.json"] if (adir / "assembly_mesh.json").is_file() else [])
         if mesh_cands:
@@ -1814,15 +1857,15 @@ def render_assembly_drawing_pdf(
                 "overall_status": asm_manifest.get("overall_status") or asm_manifest.get("interference_status") or "UNKNOWN",
                 "interference_status": asm_manifest.get("interference_status") or "UNKNOWN",
                 "motion_status": asm_manifest.get("motion_status") or "NOT_RUN",
-                "interference_count": int(asm_manifest.get("interference_count") or 0),
-                "thread_engagement_count": int(asm_manifest.get("thread_engagement_count") or 0),
+                "interference_count": int(asm_manifest.get("interference_count") or len(asm_manifest.get("interferences") or [])),
+                "thread_engagement_count": int(asm_manifest.get("thread_engagement_count") or len(asm_manifest.get("thread_engagements") or [])),
             }
         if asm_step is None:
             stps = sorted(adir.glob("*.step"))
             if stps:
                 asm_step = stps[0]
-        if not assembly_name or assembly_name == aid:
-            assembly_name = str(asm_manifest.get("assembly_name") or aid)
+        if not assembly_name or (assembly_id and assembly_name == str(assembly_id).strip()):
+            assembly_name = str(asm_manifest.get("assembly_name") or assembly_id or "AIMR_Assembly")
 
     if not part_rows and asm_step is None:
         raise ValueError("生成装配工程图至少需要提供 assembly_id、assembly_step_path 或非空 parts 列表。")

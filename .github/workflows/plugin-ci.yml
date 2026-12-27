@@ -55,7 +55,7 @@ jobs:
 
       - name: Run plugin packaging, hygiene & MCP unit tests
         run: |
-          python -B -X utf8 -m unittest tests.test_agent_plugin_packaging tests.test_solidworks_agent_mcp tests.test_workbench_mcp_v2 tests.test_shape_study_s10_helix_shaft tests.test_workbench_casting_regression tests.test_workbench_s14_volute_casing tests.test_workbench_s15_fea_simp_closed_loop -v
+          python -B -X utf8 -m unittest tests.test_agent_plugin_packaging tests.test_solidworks_agent_mcp tests.test_workbench_mcp_v2 tests.test_shape_study_s10_helix_shaft tests.test_workbench_casting_regression tests.test_workbench_s14_volute_casing tests.test_workbench_s15_fea_simp_closed_loop tests.test_workbench_v140_composition_and_cots -v
 
       - name: Run live stdio MCP zero-COM smoke client
         run: |

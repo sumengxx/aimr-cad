@@ -30,8 +30,44 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_DATA_DIR = "AIMR_DATA_DIR"
+ENV_USER_WORKSPACE = "AIMR_USER_WORKSPACE"
 ENV_PORTABLE = "AIMR_PORTABLE"
 DEFAULT_APP_NAME = "AIMR"
+
+
+def get_user_workspace(project_root: Path | str | None = None) -> Path | None:
+    """Return the authorized external user CAD workspace (`--workspace-dir` / `AIMR_USER_WORKSPACE`), if safe."""
+    ws: Path | None = None
+    try:
+        try:
+            from core import reconstruction as _recon
+        except ImportError:
+            from src.core import reconstruction as _recon
+        ctx_ws = _recon.user_workspace()
+        if ctx_ws is not None:
+            ws = Path(ctx_ws).expanduser().resolve()
+    except Exception:
+        ws = None
+    if ws is None:
+        raw = os.environ.get(ENV_USER_WORKSPACE, "").strip()
+        if not raw:
+            return None
+        try:
+            ws = Path(raw).expanduser().resolve()
+        except OSError:
+            return None
+    # Reject filesystem root or protected OS system directories as a blanket sandbox root
+    if ws.parent == ws or is_protected_install_dir(ws):
+        return None
+    app_root = get_app_root(project_root)
+    if ws == app_root:
+        return None
+    # Reject pointing directly at protected repository source/git internals
+    for protected_sub in ("src", ".git", "deliverables", "tests"):
+        ps = (app_root / protected_sub).resolve()
+        if ws == ps or ws.is_relative_to(ps):
+            return None
+    return ws
 
 
 def get_app_root(project_root: Path | str | None = None) -> Path:
@@ -220,6 +256,9 @@ def allowed_artifact_roots(project_root: Path | str | None = None) -> tuple[Path
         (app_root / "output").resolve(),
         (app_root / "deliverables").resolve(),
     ]
+    user_ws = get_user_workspace(app_root)
+    if user_ws is not None:
+        candidates.append(user_ws)
     seen: set[Path] = set()
     ordered: list[Path] = []
     for c in candidates:

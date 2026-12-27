@@ -2088,7 +2088,25 @@ def build_part_occ(
                 elif op == "revolve":
                     plane = str(f.get("plane") or "front").lower()
                     mapper = lambda u, v, w=0.0, pl=plane: _plane_uv_to_world(pl, u, v, w)
-                    surf = _add_profile_surface(occ, f["profile"], mapper, 0.0)
+                    prof = f["profile"]
+                    ang_deg = float(f.get("angle") or 360.0)
+                    # For a standalone 360-deg circle torus (e.g. O-ring with no intersecting spokes/hubs),
+                    # build its cross-section from 4 quarter arcs (analytic_circle=False) so the resulting
+                    # torus has 4 singly-periodic strips and never triggers Gmsh "Impossible to mesh periodic surface".
+                    # Multi-feature tori (e.g. handwheel rims fused with spokes) retain analytic_circle=True.
+                    has_other_body_ops = bool(solids) or any(
+                        str(nf.get("op") or "").lower() not in {"chamfer", "fillet", "thread", "pattern"}
+                        for nf in features[features.index(f) + 1 :]
+                    )
+                    is_standalone_torus = (
+                        str((prof or {}).get("type") or "").lower() == "circle"
+                        and abs(abs(ang_deg) - 360.0) < 1e-3
+                        and not has_other_body_ops
+                    )
+                    if is_standalone_torus:
+                        surf = occ.addPlaneSurface([_add_profile_wire(occ, prof, mapper, 0.0, analytic_circle=False)])
+                    else:
+                        surf = _add_profile_surface(occ, prof, mapper, 0.0)
                     ax = f["axis"]
                     if "kind" in ax:
                         p0 = mapper(0.0, 0.0)
@@ -2099,8 +2117,7 @@ def build_part_occ(
                     dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
                     dlen = math.hypot(dx, dy, dz) or 1.0
                     dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
-                    ang_rad = math.radians(float(f.get("angle") or 360.0))
-                    out = occ.revolve([(2, surf)], p0[0], p0[1], p0[2], dx, dy, dz, ang_rad)
+                    out = occ.revolve([(2, surf)], p0[0], p0[1], p0[2], dx, dy, dz, math.radians(ang_deg))
                     vols = [(d, t) for d, t in out if d == 3]
                     if vols:
                         occ.synchronize()
@@ -2310,8 +2327,8 @@ def build_part_occ(
                             continue
                         src_f, src_info = pattern_sources[sid]
                         src_op = str(src_f["op"])
-                        is_subtractive = src_op in ("hole", "cut", "cut_revolve") or (
-                            src_op == "angled" and str(src_f.get("mode") or "extrude").lower() == "cut"
+                        is_subtractive = src_op in ("hole", "cut", "cut_revolve", "cut_sweep") or (
+                            src_op in ("angled", "loft") and str(src_f.get("mode") or "").lower() == "cut"
                         )
                         for inst_k in range(1, cnt):
                             # Rebuild source solid/tool (supports BOTH subtractive AND additive bosses!)
@@ -2379,6 +2396,49 @@ def build_part_occ(
                                 inst_vols = _build_rib_solids(occ, gmsh, src_f, solids)
                             elif src_op == "angled":
                                 inst_vols = _build_angled_solids(occ, src_f, diag)
+                            elif src_op in ("sweep", "cut_sweep"):
+                                pl_s = str(src_f.get("plane") or "front").lower()
+                                w_s = float(src_f.get("start_offset") or 0.0)
+                                tri_req = str(src_f.get("trihedron") or "").strip()
+                                tri_seq = list(dict.fromkeys([tri_req, "", "DiscreteTrihedron", "CorrectedFrenet", "Frenet"]))
+                                m_s = lambda u, v, w=0.0, pl=pl_s: _plane_uv_to_world(pl, u, v, w)
+                                sf_s = _add_profile_surface(occ, src_f["profile"], m_s, w_s)
+                                wr_s = _build_sweep_spine_wire(occ, src_f["path"], extend_ends_mm=0.0)
+                                inst_vols = []
+                                for tri_try in tri_seq:
+                                    try:
+                                        out_sw = occ.addPipe([(2, sf_s)], wr_s, trihedron=tri_try)
+                                        inst_vols = [(d, t) for d, t in out_sw if d == 3]
+                                        if inst_vols:
+                                            break
+                                    except Exception:
+                                        continue
+                            elif src_op == "loft":
+                                pl_l = str(src_f.get("plane") or "front").lower()
+                                secs_l = src_f["sections"]
+                                is_ori_l = bool(src_f.get("oriented")) or any("origin" in s for s in secs_l)
+                                ruled_l = bool(src_f["ruled"]) if "ruled" in src_f else (len(secs_l) == 2)
+                                w_l: list[int] = []
+                                if is_ori_l:
+                                    for sec_i, (org_i, uv_i, vv_i, nv_i) in zip(secs_l, _compute_oriented_loft_frames(secs_l)):
+                                        m_l = lambda u, v, w=0.0, o=org_i, uv=uv_i, vv=vv_i, nv=nv_i: (
+                                            o[0] + u * uv[0] + v * vv[0] + w * nv[0],
+                                            o[1] + u * uv[1] + v * vv[1] + w * nv[1],
+                                            o[2] + u * uv[2] + v * vv[2] + w * nv[2],
+                                        )
+                                        w_l.append(_add_profile_wire(occ, sec_i["profile"], m_l, 0.0, analytic_circle=False))
+                                else:
+                                    for sec_i in secs_l:
+                                        off_i = float(sec_i["offset"])
+                                        m_l = lambda u, v, w=0.0, pl=pl_l, o=off_i: _plane_uv_to_world(pl, u, v, o + w)
+                                        w_l.append(_add_profile_wire(occ, sec_i["profile"], m_l, 0.0, analytic_circle=False))
+                                tk_l = (
+                                    {"continuity": "C1", "parametrization": "ChordLength"}
+                                    if not ruled_l and len(w_l) >= 3
+                                    else {}
+                                )
+                                out_lf = occ.addThruSections(w_l, makeSolid=True, makeRuled=ruled_l, maxDegree=3, **tk_l)
+                                inst_vols = [(d, t) for d, t in out_lf if d == 3]
                             else:
                                 warnings.append(f"{fid}: OpenCASCADE 阵列暂不支持源类型 {src_op}")
                                 break
@@ -2545,14 +2605,44 @@ def build_part_occ(
                                 if op == "fillet":
                                     out_op = occ.fillet(vtags, edges_to_try, [val_mm], removeVolume=False)
                                 else:
+                                    d2_raw = f.get("distance2")
+                                    ang_c = float(f.get("angle") or 45.0)
+                                    if d2_raw is not None:
+                                        val_d2 = float(d2_raw)
+                                    elif abs(ang_c - 45.0) > 1e-4:
+                                        val_d2 = val_mm * math.tan(math.radians(ang_c))
+                                    else:
+                                        val_d2 = val_mm
+                                    is_asym = abs(val_d2 - val_mm) > 1e-6
                                     adj_s: list[int] = []
                                     val_e: list[int] = []
                                     for et in edges_to_try:
                                         up_s, _ = gmsh.model.getAdjacencies(1, et)
                                         if len(up_s) > 0:
+                                            chosen_s = int(up_s[0])
+                                            if is_asym and len(up_s) >= 2:
+                                                # Prefer horizontal top/bottom plane as reference surface for d1
+                                                for s_cand in up_s:
+                                                    try:
+                                                        if gmsh.model.getType(2, int(s_cand)) == "Plane":
+                                                            sb = gmsh.model.getBoundingBox(2, int(s_cand))
+                                                            if abs(sb[5] - sb[2]) <= 0.05:
+                                                                chosen_s = int(s_cand)
+                                                                break
+                                                    except Exception:
+                                                        continue
                                             val_e.append(et)
-                                            adj_s.append(int(up_s[0]))
-                                    out_op = occ.chamfer(vtags, val_e, adj_s, [val_mm] * len(val_e), removeVolume=False) if val_e else []
+                                            adj_s.append(chosen_s)
+                                    if val_e:
+                                        if is_asym:
+                                            dists: list[float] = []
+                                            for _ in val_e:
+                                                dists.extend((val_mm, val_d2))
+                                        else:
+                                            dists = [val_mm] * len(val_e)
+                                        out_op = occ.chamfer(vtags, val_e, adj_s, dists, removeVolume=False)
+                                    else:
+                                        out_op = []
                                 return [(d, t) for d, t in (out_op or []) if d == 3]
 
                             occ.synchronize()
@@ -2894,6 +2984,7 @@ def build_part_occ(
                             if st_l is not None:
                                 states[fid] = st_l
                             built_ops.append(f"{fid}:loft3d({len(secs)}s)")
+                        pattern_sources[fid] = (f, info)
                     else:
                         for sec in secs:
                             off = float(sec["offset"])
@@ -2956,6 +3047,7 @@ def build_part_occ(
                                 secs[0]["profile"], plane, float(secs[0]["offset"]), float(secs[-1]["offset"]) - float(secs[0]["offset"])
                             )
                             built_ops.append(f"{fid}:loft({len(secs)}s)")
+                        pattern_sources[fid] = (f, info)
 
                 elif op == "sweep":
                     plane = str(f.get("plane") or "front").lower()
@@ -3004,6 +3096,7 @@ def build_part_occ(
                                 cut_r, _ = occ.cut(sweep_vols, in_vols, removeObject=True, removeTool=True)
                                 sweep_vols = [(d, t) for d, t in cut_r if d == 3]
                     _fuse_into_solids(sweep_vols, merge=bool(f.get("merge", True)))
+                    pattern_sources[fid] = (f, info)
                     built_ops.append(f"{fid}:sweep")
 
                 elif op == "cut_sweep":
@@ -3034,6 +3127,7 @@ def build_part_occ(
                     vol_after = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
                     if vol_before - vol_after <= 1e-4:
                         warnings.append(f"{fid}: OpenCASCADE cut_sweep 未切除任何材料（请检查扫掠路径是否穿过实体）")
+                    pattern_sources[fid] = (f, info)
                     built_ops.append(f"{fid}:cut_sweep")
 
                 elif op == "cosmetic_thread":

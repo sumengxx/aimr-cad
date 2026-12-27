@@ -24,10 +24,10 @@ import math
 from typing import Any
 
 try:
-    from core import standard_parts as std_parts
+    from core import cots_transmission_parts as _cots_ext, standard_parts as std_parts
     from validation.dfm_audit import SKF_BEARING_MOUNTING_TABLE
 except ImportError:
-    from src.core import standard_parts as std_parts
+    from src.core import cots_transmission_parts as _cots_ext, standard_parts as std_parts
     from src.validation.dfm_audit import SKF_BEARING_MOUNTING_TABLE
 
 
@@ -208,6 +208,7 @@ COTS_FAMILIES: dict[str, dict[str, Any]] = {
         "specs": list(GB894_SHAFT_CIRCLIP.keys()),
         "has_length": False,
     },
+    **_cots_ext.EXTENDED_COTS_FAMILIES,
 }
 
 
@@ -267,11 +268,32 @@ def generate_cots_part(
     key_form: str = "A",
     shaft_d_mm: float | None = None,
     head_style: str = "standard",
+    module_mm: float | None = None,
+    teeth: int | None = None,
+    face_width_mm: float | None = None,
+    bore_d_mm: float | None = None,
+    pressure_angle_deg: float = 20.0,
+    keyway: bool = False,
 ) -> dict[str, Any]:
-    """Generate authentic COTS GB/DIN standard part metadata, ERP SKU, unit mass & Schema v2 CAD instruction."""
+    """Generate authentic COTS GB/DIN standard & transmission part metadata, ERP SKU, unit mass & Schema v2 CAD."""
     fam = str(family or "").strip().lower()
     if fam not in COTS_FAMILIES:
         raise ValueError(f"不支持的标准件类别：{family!r}（可选：{', '.join(COTS_FAMILIES)}）")
+    if fam in _cots_ext.EXTENDED_COTS_FAMILIES:
+        return _cots_ext.generate_extended_cots_part(
+            fam,
+            spec,
+            length_mm=length_mm,
+            grade=grade,
+            shaft_d_mm=shaft_d_mm,
+            module_mm=module_mm,
+            teeth=teeth,
+            face_width_mm=face_width_mm,
+            bore_d_mm=bore_d_mm,
+            pressure_angle_deg=pressure_angle_deg,
+            keyway=keyway,
+            lookup_key_fn=lookup_parallel_key_by_shaft,
+        )
 
     # 1. Socket Head Cap Screw (GB/T 70.1 or DIN 7984 Low-Head)
     if fam == "socket_head_cap_screw":

@@ -270,13 +270,29 @@ def _rodrigues_rotate(
 
 
 def _apply_drive_transform(occ, vols: list[tuple[int, int]], drive_spec: dict[str, Any], value: float) -> None:
-    """Apply a single motion drive (prismatic / revolute / eccentric_slider) in-place to OCC volumes."""
+    """Apply a single motion drive (prismatic / revolute / helical / eccentric_slider) in-place to OCC volumes."""
     dval = float(value) * float(drive_spec.get("ratio", 1.0))
     if abs(dval) <= 1e-12:
         return
     dtype = drive_spec["type"]
     if dtype == "prismatic":
         occ.translate(vols, *(v * dval for v in drive_spec["axis"]))
+    elif dtype == "helical":
+        # True single-body screw / leadscrew / valve-spindle helical motion:
+        # Simultaneously rotates around (pivot_mm, axis) AND translates along axis linked by pitch_mm.
+        pitch = float(drive_spec["pitch_mm"])
+        axis = drive_spec["axis"]
+        pivot = drive_spec["pivot_mm"]
+        if str(drive_spec.get("drive_unit") or "mm").lower() == "deg":
+            rad = math.radians(dval)
+            dz = pitch * (dval / 360.0)
+        else:
+            dz = dval
+            rad = 2.0 * math.pi * (dval / pitch)
+        if abs(rad) > 1e-12:
+            occ.rotate(vols, *pivot, *axis, rad)
+        if abs(dz) > 1e-12:
+            occ.translate(vols, *(v * dz for v in axis))
     elif dtype == "eccentric_slider":
         # Oldham / Scotch-yoke / Ternary-pump coupled slider:
         # 1) Rotate around primary pivot by θ;
@@ -310,8 +326,8 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
             raise ValueError(f"运动副 ID 重复：{jid}")
         seen_jids.add(jid)
         jtype = str(raw.get("type") or "prismatic").strip().lower()
-        if jtype not in ("prismatic", "revolute"):
-            raise ValueError(f"motion_joints[{idx}].type 仅支持 prismatic 或 revolute，收到 {jtype!r}")
+        if jtype not in ("prismatic", "revolute", "helical"):
+            raise ValueError(f"motion_joints[{idx}].type 仅支持 prismatic、revolute 或 helical，收到 {jtype!r}")
         raw_parts = raw.get("parts")
         if not isinstance(raw_parts, (list, tuple)) or not raw_parts:
             raise ValueError(f"运动副 {jid} 必须指定至少 1 个联动零件 parts。")
@@ -324,8 +340,16 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
         if not isinstance(raw_pivot, (list, tuple)) or len(raw_pivot) != 3:
             raise ValueError(f"motion_joints[{idx}].pivot_mm 必须是三维坐标 [x,y,z]。")
         pivot = [_finite(v, f"motion_joints[{idx}].pivot_mm[{k}]") for k, v in enumerate(raw_pivot)]
+        j_drive_unit = str(raw.get("drive_unit") or ("deg" if jtype == "revolute" else "mm")).strip().lower()
+        if j_drive_unit not in ("mm", "deg"):
+            raise ValueError(f"motion_joints[{idx}].drive_unit 仅支持 mm 或 deg，收到 {j_drive_unit!r}")
+        j_pitch: float | None = None
+        if jtype == "helical":
+            j_pitch = _finite(raw.get("pitch_mm"), f"motion_joints[{idx}].pitch_mm")
+            if abs(j_pitch) < 1e-6:
+                raise ValueError(f"motion_joints[{idx}].pitch_mm 不能为 0。")
         min_v = _finite(raw.get("min_val", 0.0), f"motion_joints[{idx}].min_val")
-        max_v = _finite(raw.get("max_val", 10.0 if jtype == "prismatic" else 360.0), f"motion_joints[{idx}].max_val")
+        max_v = _finite(raw.get("max_val", 10.0 if j_drive_unit == "mm" else 360.0), f"motion_joints[{idx}].max_val")
         steps = int(raw.get("steps", 5))
         if not 2 <= steps <= 15:
             raise ValueError(f"motion_joints[{idx}].steps 须在 2 至 15 之间，收到 {steps}")
@@ -336,9 +360,9 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
             if not isinstance(raw_c, dict):
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 必须是对象。")
             ctype = str(raw_c.get("type") or jtype).strip().lower()
-            if ctype not in ("prismatic", "revolute", "eccentric_slider"):
+            if ctype not in ("prismatic", "revolute", "helical", "eccentric_slider"):
                 raise ValueError(
-                    f"motion_joints[{idx}].coupled_drives[{c_idx}].type 仅支持 prismatic、revolute 或 eccentric_slider"
+                    f"motion_joints[{idx}].coupled_drives[{c_idx}].type 仅支持 prismatic、revolute、helical 或 eccentric_slider"
                 )
             c_raw_parts = raw_c.get("parts")
             if not isinstance(c_raw_parts, (list, tuple)) or not c_raw_parts:
@@ -352,11 +376,11 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}] 零件重复绑定：{overlap_p}")
             used_parts.update(c_moving)
             c_axis = _parse_axis_vec(raw_c.get("axis", raw.get("axis", "z")), f"motion_joints[{idx}].coupled_drives[{c_idx}].axis")
-            c_raw_pivot = raw_c.get("pivot_mm", pivot if ctype == "eccentric_slider" else [0.0, 0.0, 0.0])
+            c_raw_pivot = raw_c.get("pivot_mm", pivot if ctype in ("eccentric_slider", "helical") else [0.0, 0.0, 0.0])
             if not isinstance(c_raw_pivot, (list, tuple)) or len(c_raw_pivot) != 3:
                 raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].pivot_mm 必须是三维坐标 [x,y,z]。")
             c_pivot = [_finite(v, f"motion_joints[{idx}].coupled_drives[{c_idx}].pivot_mm[{k}]") for k, v in enumerate(c_raw_pivot)]
-            default_ratio = 1.0 if ctype == "eccentric_slider" else -1.0
+            default_ratio = 1.0 if ctype in ("eccentric_slider", "helical") else -1.0
             c_ratio = _finite(raw_c.get("ratio", default_ratio), f"motion_joints[{idx}].coupled_drives[{c_idx}].ratio")
             cd_entry: dict[str, Any] = {
                 "type": ctype,
@@ -365,6 +389,15 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
                 "pivot_mm": c_pivot,
                 "ratio": c_ratio,
             }
+            if ctype == "helical":
+                c_pitch = _finite(raw_c.get("pitch_mm", j_pitch), f"motion_joints[{idx}].coupled_drives[{c_idx}].pitch_mm")
+                if abs(c_pitch) < 1e-6:
+                    raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].pitch_mm 不能为 0。")
+                c_du = str(raw_c.get("drive_unit") or j_drive_unit).strip().lower()
+                if c_du not in ("mm", "deg"):
+                    raise ValueError(f"motion_joints[{idx}].coupled_drives[{c_idx}].drive_unit 仅支持 mm 或 deg")
+                cd_entry["pitch_mm"] = c_pitch
+                cd_entry["drive_unit"] = c_du
             if ctype == "eccentric_slider":
                 raw_ecc = raw_c.get("eccentric_mm")
                 if not isinstance(raw_ecc, (list, tuple)) or len(raw_ecc) != 3:
@@ -387,7 +420,7 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
                 cd_entry["eccentric_mm"] = c_ecc
                 cd_entry["slot_dir"] = [round(c, 6) for c in c_slot]
             coupled_drives.append(cd_entry)
-        validated.append({
+        j_entry: dict[str, Any] = {
             "id": jid,
             "label": str(raw.get("label") or jid).strip(),
             "type": jtype,
@@ -397,9 +430,13 @@ def _validate_motion_joints(motion_joints: list[dict[str, Any]] | None, valid_id
             "min_val": min_v,
             "max_val": max_v,
             "steps": steps,
-            "unit": "mm" if jtype == "prismatic" else "deg",
+            "unit": j_drive_unit,
             "coupled_drives": coupled_drives,
-        })
+        }
+        if jtype == "helical":
+            j_entry["pitch_mm"] = j_pitch
+            j_entry["drive_unit"] = j_drive_unit
+        validated.append(j_entry)
     return validated
 
 
@@ -1042,7 +1079,9 @@ def build_occ_assembly(
                     "explode_mm": spec["explode_mm"],
                 })
 
+            clearance_summary: dict[str, Any] | None = None
             if check_interference:
+                overlap_pairs: set[frozenset[str]] = set()
                 for i, a in enumerate(part_records):
                     for j in range(i + 1, len(comp_vols)):
                         if not _bboxes_overlap(comp_bboxes[i], comp_bboxes[j]):
@@ -1054,12 +1093,79 @@ def build_occ_assembly(
                             continue
                         checked_pairs += 1
                         if item:
+                            overlap_pairs.add(frozenset((a["id"], part_records[j]["id"])))
                             if item["classification"] == "thread_engagement":
                                 thread_engagements.append(item)
                             elif item["classification"] == "possible_thread":
                                 thread_candidates.append(item)
                             else:
                                 interferences.append(item)
+
+                # Compute exact 3D B-rep minimum clearance via OpenCASCADE occ.getDistance for non-overlapping pairs
+                min_clear: float | None = None
+                closest_pair: dict[str, Any] | None = None
+                min_pos_clear: float | None = None
+                closest_pos_pair: dict[str, Any] | None = None
+                touching_cnt = 0
+                measured_clear_pairs = 0
+                near_limit_mm = 25.0 if len(part_records) > 12 else float("inf")
+                for i, a in enumerate(part_records):
+                    for j in range(i + 1, len(comp_vols)):
+                        b = part_records[j]
+                        pk = frozenset((a["id"], b["id"]))
+                        if pk in overlap_pairs or pk in explicit_thread_pairs:
+                            continue
+                        bb_a, bb_b = comp_bboxes[i], comp_bboxes[j]
+                        bb_gap = math.sqrt(
+                            sum(max(0.0, bb_a[k] - bb_b[k + 3], bb_b[k] - bb_a[k + 3]) ** 2 for k in range(3))
+                        )
+                        if bb_gap > near_limit_mm:
+                            continue
+                        best_d: float | None = None
+                        best_pts: tuple[list[float], list[float]] | None = None
+                        for _, ta in comp_vols[i]:
+                            for _, tb in comp_vols[j]:
+                                try:
+                                    d_res = occ.getDistance(3, ta, 3, tb)
+                                    d_val = float(d_res[0])
+                                except Exception:
+                                    continue
+                                if not math.isfinite(d_val):
+                                    continue
+                                if best_d is None or d_val < best_d:
+                                    best_d = d_val
+                                    best_pts = (
+                                        [round(float(d_res[1]), 4), round(float(d_res[2]), 4), round(float(d_res[3]), 4)],
+                                        [round(float(d_res[4]), 4), round(float(d_res[5]), 4), round(float(d_res[6]), 4)],
+                                    )
+                        if best_d is None:
+                            continue
+                        measured_clear_pairs += 1
+                        pair_info = {
+                            "part_a_id": a["id"],
+                            "part_b_id": b["id"],
+                            "part_a_name": a["name"],
+                            "part_b_name": b["name"],
+                            "clearance_mm": round(best_d, 4),
+                            "point_a_mm": best_pts[0] if best_pts else None,
+                            "point_b_mm": best_pts[1] if best_pts else None,
+                        }
+                        if min_clear is None or best_d < min_clear:
+                            min_clear = best_d
+                            closest_pair = pair_info
+                        if best_d <= 0.005:
+                            touching_cnt += 1
+                        elif min_pos_clear is None or best_d < min_pos_clear:
+                            min_pos_clear = best_d
+                            closest_pos_pair = pair_info
+                clearance_summary = {
+                    "measured_pairs": measured_clear_pairs,
+                    "touching_pairs_count": touching_cnt,
+                    "min_clearance_mm": round(min_clear, 4) if min_clear is not None else None,
+                    "closest_pair": closest_pair,
+                    "min_positive_clearance_mm": round(min_pos_clear, 4) if min_pos_clear is not None else None,
+                    "closest_positive_pair": closest_pos_pair,
+                }
 
             # One joint (with optional coupled_drives for geared/multi-axis synchronous sweeps) at a time.
             idx_by_id = {rec["id"]: idx for idx, rec in enumerate(part_records)}
@@ -1345,6 +1451,7 @@ def build_occ_assembly(
         "thread_engagements": thread_engagements,
         "thread_engagement_count": len(thread_engagements),
         "thread_candidates": thread_candidates,
+        "clearance_summary": clearance_summary,
         "warnings": build_warnings,
     }
 
@@ -1371,7 +1478,7 @@ def build_occ_assembly(
     report = {
         "ok": True,
         "engine": "opencascade_assembly_v4.2",
-        "engine_capabilities": ["multi_axis_mates", "motion_sweep", "thread_aware_clash", "clash_3d_highlight", "parametric_equations"],
+        "engine_capabilities": ["multi_axis_mates", "motion_sweep", "helical_joint", "min_clearance_distance", "thread_aware_clash", "clash_3d_highlight", "parametric_equations"],
         "sw_solver_calls": 0,
         **(
             {

@@ -50,7 +50,7 @@ class TestCotsAndFactoryReleaseV38(unittest.TestCase):
     def test_01_cots_catalog_and_all_7_families_compile(self):
         cat = cots.get_cots_catalog()
         self.assertEqual(cat["engine_version"], "3.8.0")
-        self.assertEqual(len(cat["families"]), 7)
+        self.assertGreaterEqual(len(cat["families"]), 12)
 
         cases = [
             ("socket_head_cap_screw", "M8", {"length_mm": 25}),

@@ -44,7 +44,7 @@ if str(PROJECT / "src") not in sys.path:
 
 class FullProfile:
     MCP_SERVER_NAME = "aimr-cad-plugin"
-    MCP_SERVER_VERSION = "1.3.2"
+    MCP_SERVER_VERSION = "1.4.0"
 
     def __init__(self, open_profile, solidworks_profile):
         self.MCP_PROTOCOL_VERSION = open_profile.MCP_PROTOCOL_VERSION
@@ -337,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     root = Path(ns.project_root).resolve() if ns.project_root else PROJECT
-    if workspace is None or selected == "open":
+    if workspace is None:
         return _serve_stdio(project_root=root, profile=profile)
     from core.reconstruction import agent_workspace
     with agent_workspace(workspace):

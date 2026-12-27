@@ -42,9 +42,9 @@ Engineers reject AI-built assemblies that lock every component as `Fixed` and di
 
 ## Workflow B: Pure Open-Source Zero-COM Assembly & Kinematics (Cross-Platform)
 When SolidWorks is unavailable or you need fast cross-platform clash & kinematic sweeps:
-1. Call `occ_assemble_and_check_clash` with `.STEP` or Schema v2 parts + mate specs (`axis_align`, `face_coincident`, `bolt_circle_align`, `on_top`, etc.) to compute exact OpenCASCADE `occ.intersect` interference volumes (`mm³`) and generate combined `.STEP` + WebGL `assembly.mesh.json` (with red 3D clash overlay meshes if collisions exist).
+1. Call `occ_assemble_and_check_clash` with `.STEP` or Schema v2 parts + mate specs (`axis_align`, `face_coincident`, `bolt_circle_align`, `on_top`, etc.) to compute exact OpenCASCADE `occ.intersect` interference volumes (`mm³`), exact 3D B-rep minimum clearances (`clearance_summary.min_positive_clearance_mm` via `occ.getDistance`), single-part `helical` screw motion joints (`pitch_mm` + `drive_unit`), and combined `.STEP` + WebGL `assembly.mesh.json` (with red 3D clash overlay meshes if collisions exist).
 2. For closed-loop linkages or geared mechanisms (crank-slider, 4-bar, gear trains), call `solve_mechanism_gcs` (SE(3) Rodrigues solver with branch continuity and dead-point detection) and `build_mechanism_simulation` for full-cycle 3D swept collision checks!
-3. Generate a shop-floor A3 assembly drawing (balloons + GB/T 10609.2 BOM) via `render_gb_drawing` or build a 6-folder SHA-256 factory archive via `build_factory_release_pack`.
+3. Generate a shop-floor A3 assembly drawing (balloons + GB/T 10609.2 BOM) directly from any custom `out_dir` or authorized workspace via `render_gb_drawing(mode="assembly", assembly_id=..., step_path=...)` (or `assembly_report_path`), or build a 6-folder SHA-256 factory archive via `build_factory_release_pack`.
 
 ### Assembly Playbooks (Load On Demand)
 - **Single-Sheet Multi-Part Assemblies, Fastener Grids & Coupled Geared Motion (S8)**: [references/01_single_sheet_multipart_and_coupled_motion.md](references/01_single_sheet_multipart_and_coupled_motion.md)

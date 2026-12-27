@@ -17,13 +17,13 @@ Query these built-in MCP resources before choosing materials, fits, fasteners, o
 - `aimr://spec/schema-v2` — Complete Schema v2 parametric modeling grammar
 - `aimr://catalog/materials` — Standard grades (`Q235B`, `45_QT`, `40Cr_QT`, `304`, `6061_T6`, `HT250`) with elastic/yield/density constants
 - `aimr://catalog/gdt-fits` — Computable GB/T 1800.1/2-2020 hole/shaft fit presets (`H7/g6`, `H7/h6`, `H7/js6`, `H7/k6`, `H7/n6`, `H7/s6`, etc.)
-- `aimr://catalog/cots` — GB/ISO standard hardware catalog (GB/T 70.1, 5782, 6170, 97.1, 1096, 276, 297, 894)
+- `aimr://catalog/cots` — 12 GB/ISO standard hardware & transmission families (GB/T 70.1, 5782, 6170, 97.1, 1096, 276, 297, 894.1, 1357 involute spur gears, 898 double-end studs, 119.1 dowel pins, 893.1 bore circlips, 3452.1 O-rings)
 - `aimr://catalog/dfm-rules` — 5-process manufacturability audit rules (CNC, sheet metal, turning/grinding, injection molding, 3D printing)
 - Tool `ask_gb` — Quick lookup for GB/T standards, tap drills, clearance holes, and keyway dimensions.
 
-## 2. Standard Hardware & Fasteners (`generate_cots_standard_part`)
-- Do NOT hand-model standard hex bolts, socket head cap screws, nuts, washers, flat keys, bearings, or retaining rings.
-- Call `generate_cots_standard_part` to generate exact GB/ISO catalog dimensions, mass, and optional 3D `.STEP` solid.
+## 2. Standard Hardware, Fasteners & Transmission Parts (`generate_cots_standard_part`)
+- Do NOT hand-model standard hex bolts, socket head cap screws, double-end studs (`double_end_stud`), nuts, washers, dowel pins (`dowel_pin`), flat keys, rolling bearings, shaft/bore retaining rings (`shaft_circlip` / `bore_circlip`), O-rings (`o_ring`), or standard involute spur gears (`spur_gear` with optional GB/T 1096 `keyway`).
+- Call `generate_cots_standard_part` to generate exact GB/ISO catalog dimensions, mating groove specs, mass, and optional 3D `.STEP` solid.
 
 ## 3. Zero-COM Modeling, Direct B-Rep Edit & Independent Acceptance
 - Parametric build: `occ_validate_and_autofix` → `occ_build_part` → `occ_measure_and_accept_step`.
@@ -35,7 +35,7 @@ Query these built-in MCP resources before choosing materials, fits, fasteners, o
 - Call `build_factory_release_pack` to package `01_Native_CAD`–`06_DFM_Receipt` + UTF-8-BOM EBOM/MBOM + SHA-256 verification manifest.
 
 ## 5. Independent 3D Structural FEA & Lightweighting
-- Static + Modal verification (`sw_solver_calls = 0`): call `run_fea_c3d10` (in-memory Gmsh + SciPy quadratic `C3D10` solver with equilibrium residual check `< 1e-4` and consistent-mass modal frequencies).
+- Static + Modal verification (`sw_solver_calls = 0`): call `run_fea_c3d10` (in-memory Gmsh + SciPy quadratic `C3D10` solver with equilibrium residual check `< 1e-4`, consistent-mass modal frequencies, and exact quadratic T6 normal surface/hydraulic pressure loads via `pressure_mpa` + `pressure_region="face" | "internal_cavities" | "radial_bore"`).
 - Lightweighting: call `list_topology_presets` / `run_topology_optimization_3d` (3D `HEX8` SIMP with binary 0/1 FEA re-verification and watertight OpenCASCADE `.STEP` export).
 
 ## 6. Manufacturing & Process Playbooks (Load On Demand)

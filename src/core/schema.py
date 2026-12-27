@@ -1705,6 +1705,11 @@ def _norm_v2_feature(errors, i, f, strict):
             _err(errors, f"features[{i}] 倒角需要 target（如 F1.top_edges）")
             return None
         out.update(distance=dist, angle=angle, target=target)
+        if f.get("distance2") is not None:
+            d2 = _num(errors, f.get("distance2"), f"features[{i}].distance2", min_val=0)
+            if d2 is None:
+                return None
+            out["distance2"] = d2
         if allow_ns:
             out["allow_nonstandard"] = True
         if 'edge_kind' in f:

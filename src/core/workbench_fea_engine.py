@@ -518,15 +518,21 @@ def solve_tet10_elasticity(
     f_sum = np.sum(F_xyz, axis=0)
     r_sum = np.sum(R_xyz[fixed_nodes_u], axis=0)
     f_norm = float(np.linalg.norm(f_sum))
-    if f_norm > 1e-6:
+    f_abs_sum = float(np.sum(np.linalg.norm(F_xyz, axis=1)))
+    if f_norm > max(1e-6, 1e-4 * f_abs_sum):
         eq_err = float(np.linalg.norm(f_sum + r_sum) / f_norm)
     else:
-        # Pure torque case: verify moment equilibrium about centroid!
+        # Pure torque or self-equilibrating internal pressure cavity:
         c0 = np.mean(nodes, axis=0)
         m_app = np.sum(np.cross(nodes - c0, F_xyz), axis=0)
         m_rea = np.sum(np.cross(nodes[fixed_nodes_u] - c0, R_xyz[fixed_nodes_u]), axis=0)
         m_norm = float(np.linalg.norm(m_app))
-        eq_err = float(np.linalg.norm(m_app + m_rea) / max(m_norm, 1.0))
+        m_abs_sum = float(np.sum(np.linalg.norm(np.cross(nodes - c0, F_xyz), axis=1)))
+        if m_norm > max(1e-6, 1e-4 * m_abs_sum):
+            eq_err = float(np.linalg.norm(m_app + m_rea) / m_norm)
+        else:
+            # Self-equilibrating symmetric pressure load: resultant residual normalized by total nodal load magnitude
+            eq_err = float(np.linalg.norm(f_sum + r_sum) / max(f_abs_sum, 1.0))
 
     # Resultant balance alone can hide cancelling errors at individual free nodes.
     free_residual = float(np.linalg.norm(R_full[free_dofs]) / max(np.linalg.norm(F_f), 1e-12))
@@ -946,6 +952,304 @@ def _apply_distributed_torque(
     f[3 * ln + 1] = f_nodal[:, 1]
     f[3 * ln + 2] = f_nodal[:, 2]
     return f
+
+
+# ---------------------------------------------------------------------------
+# 3b. Exact Quadratic T6 Consistent Surface / Internal Pressure Load Builder
+# ---------------------------------------------------------------------------
+# Outward-pointing 6-node faces [c0, c1, c2, m01, m12, m20] of positively-oriented
+# Gmsh Type-11 C3D10 tetrahedra: (p1 - p0) x (p2 - p0) always points OUT of the solid.
+_TET10_OUTWARD_T6_FACES = np.array([
+    [0, 2, 1, 6, 5, 4],  # opposite corner 3 (z=0 -> normal -Z)
+    [0, 1, 3, 4, 9, 7],  # opposite corner 2 (y=0 -> normal -Y)
+    [0, 3, 2, 7, 8, 6],  # opposite corner 1 (x=0 -> normal -X)
+    [1, 2, 3, 5, 8, 9],  # opposite corner 0 (x+y+z=1 -> normal +1,+1,+1)
+], dtype=np.int64)
+
+# Dunavant (1985) 6-point degree-4 strictly-positive symmetric quadrature on unit triangle (area = 0.5).
+# Integrates quadratic T6 curved surface pressure N_i * (dx/dxi x dx/deta) (degree 4) to machine precision.
+_T6_D1 = 0.445948490915965
+_T6_D2 = 0.091576213509771
+_T6_G6_PTS = np.array([
+    [_T6_D1, _T6_D1],
+    [1.0 - 2.0 * _T6_D1, _T6_D1],
+    [_T6_D1, 1.0 - 2.0 * _T6_D1],
+    [_T6_D2, _T6_D2],
+    [1.0 - 2.0 * _T6_D2, _T6_D2],
+    [_T6_D2, 1.0 - 2.0 * _T6_D2],
+], dtype=np.float64)
+_T6_G6_W = np.array(
+    [0.223381589678011 * 0.5] * 3 + [0.109951743655322 * 0.5] * 3,
+    dtype=np.float64,
+)
+
+
+def _t6_shape_and_deriv(xi: float, eta: float) -> tuple[np.ndarray, np.ndarray]:
+    """Return (N(6,), dN(2, 6)) for quadratic 6-node triangle [c0, c1, c2, m01, m12, m20]."""
+    L0 = 1.0 - xi - eta
+    L1 = xi
+    L2 = eta
+    N = np.array([
+        L0 * (2.0 * L0 - 1.0),
+        L1 * (2.0 * L1 - 1.0),
+        L2 * (2.0 * L2 - 1.0),
+        4.0 * L0 * L1,
+        4.0 * L1 * L2,
+        4.0 * L2 * L0,
+    ], dtype=np.float64)
+    dN = np.array([
+        [-(4.0 * L0 - 1.0), 4.0 * L1 - 1.0, 0.0, 4.0 * (L0 - L1), 4.0 * L2, -4.0 * L2],
+        [-(4.0 * L0 - 1.0), 0.0, 4.0 * L2 - 1.0, -4.0 * L1, 4.0 * L1, 4.0 * (L0 - L2)],
+    ], dtype=np.float64)
+    return N, dN
+
+
+_T6_N_G6 = np.stack([_t6_shape_and_deriv(p[0], p[1])[0] for p in _T6_G6_PTS], axis=0)   # (6, 6)
+_T6_DN_G6 = np.stack([_t6_shape_and_deriv(p[0], p[1])[1] for p in _T6_G6_PTS], axis=0)  # (6, 2, 6)
+
+
+def _extract_boundary_t6_faces(nodes: np.ndarray, tets: np.ndarray) -> np.ndarray:
+    """Extract all exterior & internal-cavity oriented T6 boundary faces from C3D10 tetrahedra."""
+    t_pos = _orient_tet10_positive(nodes, np.asarray(tets, dtype=np.int64))
+    all_t6 = t_pos[:, _TET10_OUTWARD_T6_FACES].reshape(-1, 6)
+    keys = np.sort(all_t6[:, :3], axis=1)
+    order = np.lexsort((keys[:, 2], keys[:, 1], keys[:, 0]))
+    s_keys = keys[order]
+    n_f = len(s_keys)
+    if n_f <= 1:
+        return all_t6
+    eq = np.all(s_keys[1:] == s_keys[:-1], axis=1)
+    same_next = np.zeros(n_f, dtype=bool)
+    same_prev = np.zeros(n_f, dtype=bool)
+    same_next[:-1] = eq
+    same_prev[1:] = eq
+    return all_t6[order[~(same_next | same_prev)]]
+
+
+def _raycast_triangles_batch(
+    origins: np.ndarray,
+    dirs: np.ndarray,
+    v0: np.ndarray,
+    e1: np.ndarray,
+    e2: np.ndarray,
+    self_indices: np.ndarray,
+    eps: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorized Moller-Trumbore ray-triangle hit test returning (has_hit, nearest_tri_idx)."""
+    n_rays = len(origins)
+    has_hit = np.zeros(n_rays, dtype=bool)
+    nearest_idx = np.full(n_rays, -1, dtype=np.int64)
+    # Chunk rays so memory stays bounded (~12-20 MB even on dense meshes)
+    chunk = max(16, min(128, int(400_000 // max(len(v0), 1))))
+    for start in range(0, n_rays, chunk):
+        end = min(start + chunk, n_rays)
+        o_b = origins[start:end]  # (R, 3)
+        d_b = dirs[start:end]     # (R, 3)
+        s_b = self_indices[start:end]
+        P = np.cross(d_b[:, None, :], e2[None, :, :])  # (R, T, 3)
+        det = np.einsum("tj,rtj->rt", e1, P)           # (R, T)
+        valid_det = np.abs(det) > 1e-10
+        inv_det = np.where(valid_det, 1.0 / np.where(valid_det, det, 1.0), 0.0)
+        tvec = o_b[:, None, :] - v0[None, :, :]
+        u = np.einsum("rtj,rtj->rt", tvec, P) * inv_det
+        q = np.cross(tvec, e1[None, :, :])
+        v = np.einsum("rj,rtj->rt", d_b, q) * inv_det
+        t = np.einsum("tj,rtj->rt", e2, q) * inv_det
+        hit = valid_det & (u >= -1e-5) & (v >= -1e-5) & ((u + v) <= 1.0 + 1e-5) & (t > eps)
+        # Mask out self-intersection
+        r_loc = np.arange(end - start)
+        valid_self = (s_b >= 0) & (s_b < len(v0))
+        hit[r_loc[valid_self], s_b[valid_self]] = False
+        t_masked = np.where(hit, t, np.inf)
+        idx_min = np.argmin(t_masked, axis=1)
+        t_min = t_masked[r_loc, idx_min]
+        ok = np.isfinite(t_min)
+        has_hit[start:end] = ok
+        nearest_idx[start:end] = np.where(ok, idx_min, -1)
+    return has_hit, nearest_idx
+
+
+def _detect_internal_cavity_faces(
+    nodes: np.ndarray,
+    boundary_t6: np.ndarray,
+    centroids: np.ndarray,
+    normals: np.ndarray,
+) -> np.ndarray:
+    """Detect internal cavity, valve chamber, and cylindrical bore faces via outward hemisphere ray enclosure."""
+    n_f = len(boundary_t6)
+    if n_f == 0:
+        return np.zeros(0, dtype=bool)
+    v0 = nodes[boundary_t6[:, 0]]
+    e1 = nodes[boundary_t6[:, 1]] - v0
+    e2 = nodes[boundary_t6[:, 2]] - v0
+    bbox_span = float(np.linalg.norm(np.max(nodes, axis=0) - np.min(nodes, axis=0)))
+    eps = max(bbox_span * 1e-4, 1e-3)
+    origins = centroids + eps * normals
+    all_idx = np.arange(n_f, dtype=np.int64)
+
+    # Pass 1: central ray along outward normal must hit an opposing cavity wall
+    c_hit, c_idx = _raycast_triangles_batch(origins, normals, v0, e1, e2, all_idx, eps)
+    opp_dot = np.where(c_hit, np.einsum("ij,ij->i", normals, normals[np.maximum(c_idx, 0)]), 1.0)
+    cand_mask = c_hit & (opp_dot < -0.15)
+    cand_indices = np.flatnonzero(cand_mask)
+    if len(cand_indices) == 0:
+        return np.zeros(n_f, dtype=bool)
+
+    # Pass 2: 6 rays on a 45-deg cone around +n_out for candidates only (eliminates open exterior ledges)
+    c_norm = normals[cand_indices]
+    c_orig = origins[cand_indices]
+    ref = np.where(np.abs(c_norm[:, 0:1]) < 0.85, np.array([[1.0, 0.0, 0.0]]), np.array([[0.0, 1.0, 0.0]]))
+    u_vec = np.cross(c_norm, ref)
+    u_vec /= np.maximum(np.linalg.norm(u_vec, axis=1, keepdims=True), 1e-12)
+    v_vec = np.cross(c_norm, u_vec)
+
+    cone_hits = np.zeros(len(cand_indices), dtype=np.int32)
+    cos45 = math.sqrt(0.5)
+    sin45 = math.sqrt(0.5)
+    for k in range(6):
+        ang = k * (math.pi / 3.0)
+        d_k = cos45 * c_norm + sin45 * (math.cos(ang) * u_vec + math.sin(ang) * v_vec)
+        h_k, _ = _raycast_triangles_batch(c_orig, d_k, v0, e1, e2, cand_indices, eps)
+        cone_hits += h_k.astype(np.int32)
+
+    selected = np.zeros(n_f, dtype=bool)
+    # Central opposing hit (1) + at least 3 of 6 cone hits => >= 4/7 hemisphere enclosed
+    selected[cand_indices[cone_hits >= 3]] = True
+    return selected
+
+
+def apply_surface_pressure(
+    nodes: np.ndarray,
+    tets: np.ndarray,
+    pressure_mpa: float,
+    *,
+    pressure_region: str = "face",
+    pressure_face: str = "x_max",
+    bore_axis: str = "z",
+    bore_center: tuple[float, float, float] | list[float] | None = None,
+    bore_radius_mm: float | None = None,
+    fixed_nodes: np.ndarray | None = None,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Integrate exact quadratic C3D10 consistent nodal forces for uniform normal surface pressure.
+
+    Sign convention:
+        `pressure_mpa > 0` pushes INWARD into the solid along `-n_out` (compressive pressure on
+        exterior faces; radial outward hydraulic expansion on internal bores and pressure cavities).
+        `pressure_mpa < 0` pulls outward along `+n_out` (suction / vacuum).
+    """
+    nodes = np.asarray(nodes, dtype=np.float64)
+    region = str(pressure_region or "face").strip().lower()
+    if region not in {"face", "internal_cavities", "radial_bore"}:
+        raise ValueError(f"无效 pressure_region：{pressure_region!r}（支持 face / internal_cavities / radial_bore）")
+
+    boundary_t6 = _extract_boundary_t6_faces(nodes, tets)
+    if len(boundary_t6) == 0:
+        raise ValueError("未能从 C3D10 四面体网格提取到任何边界面")
+
+    p0 = nodes[boundary_t6[:, 0]]
+    p1 = nodes[boundary_t6[:, 1]]
+    p2 = nodes[boundary_t6[:, 2]]
+    centroids = (p0 + p1 + p2) / 3.0
+    raw_n = np.cross(p1 - p0, p2 - p0)
+    raw_norm = np.linalg.norm(raw_n, axis=1)
+    valid_n = raw_norm > 1e-12
+    normals = np.zeros_like(raw_n)
+    normals[valid_n] = raw_n[valid_n] / raw_norm[valid_n, None]
+
+    sel_mask = np.zeros(len(boundary_t6), dtype=bool)
+    axis_map = {"x": 0, "y": 1, "z": 2}
+    if region == "face":
+        pf = str(pressure_face or "x_max").strip().lower()
+        if pf not in {"x_min", "x_max", "y_min", "y_max", "z_min", "z_max"}:
+            raise ValueError(f"无效 pressure_face：{pressure_face!r}")
+        ax = axis_map[pf[0]]
+        is_min = pf.endswith("_min")
+        face_dir = np.zeros(3, dtype=np.float64)
+        face_dir[ax] = -1.0 if is_min else 1.0
+        c_min = float(np.min(nodes[:, ax]))
+        c_max = float(np.max(nodes[:, ax]))
+        span = max(c_max - c_min, 1e-6)
+        target = c_min if is_min else c_max
+        tol = max(0.02 * span, 0.25)
+        corner_coords = nodes[boundary_t6[:, :3], ax]
+        on_plane = np.all(np.abs(corner_coords - target) <= tol, axis=1)
+        aligned = (normals @ face_dir) > 0.70
+        sel_mask = valid_n & on_plane & aligned
+        if not np.any(sel_mask):
+            sel_mask = valid_n & (np.abs(centroids[:, ax] - target) <= tol) & ((normals @ face_dir) > 0.50)
+    elif region == "internal_cavities":
+        sel_mask = valid_n & _detect_internal_cavity_faces(nodes, boundary_t6, centroids, normals)
+    elif region == "radial_bore":
+        ba = str(bore_axis or "z").strip().lower()
+        if ba not in axis_map:
+            raise ValueError(f"无效 bore_axis：{bore_axis!r}（仅支持 x / y / z）")
+        ax = axis_map[ba]
+        if bore_center is not None:
+            if len(bore_center) != 3:
+                raise ValueError("bore_center 必须为长度为 3 的坐标 [x, y, z]")
+            center = np.array([float(bore_center[0]), float(bore_center[1]), float(bore_center[2])], dtype=np.float64)
+        else:
+            center = 0.5 * (np.min(nodes, axis=0) + np.max(nodes, axis=0))
+        r_vec = centroids - center[None, :]
+        r_vec[:, ax] = 0.0
+        r_mag = np.linalg.norm(r_vec, axis=1)
+        e_r = r_vec / np.maximum(r_mag[:, None], 1e-12)
+        inward_radial = np.einsum("ij,ij->i", normals, e_r) < -0.65
+        non_axial = np.abs(normals[:, ax]) < 0.45
+        sel_mask = valid_n & inward_radial & non_axial & (r_mag > 1e-3)
+        if bore_radius_mm is not None:
+            br = float(bore_radius_mm)
+            if br <= 0.0:
+                raise ValueError("bore_radius_mm 必须 > 0")
+            r_tol = max(0.08 * br, 1.0)
+            sel_mask &= np.abs(r_mag - br) <= r_tol
+
+    # Exclude boundary faces whose corners are completely fixed (cannot deform under load)
+    if fixed_nodes is not None and len(fixed_nodes) > 0:
+        f_mask = np.zeros(len(nodes), dtype=bool)
+        f_mask[np.asarray(fixed_nodes, dtype=np.int64)] = True
+        all_corners_fixed = np.all(f_mask[boundary_t6[:, :3]], axis=1)
+        sel_mask &= ~all_corners_fixed
+
+    sel_t6 = boundary_t6[sel_mask]
+    if len(sel_t6) == 0:
+        raise ValueError(
+            f"压力作用区域 pressure_region={region!r} 未命中任何有效边界面（请检查几何是否含内腔/孔壁或调整参数）"
+        )
+
+    X = nodes[sel_t6]  # (S, 6, 3)
+    fe = np.zeros((len(sel_t6), 6, 3), dtype=np.float64)
+    wetted_area = 0.0
+    p_val = float(pressure_mpa)
+    for gp in range(6):
+        N_g = _T6_N_G6[gp]          # (6,)
+        dN_xi = _T6_DN_G6[gp, 0]    # (6,)
+        dN_eta = _T6_DN_G6[gp, 1]   # (6,)
+        w_g = float(_T6_G6_W[gp])
+        dx_dxi = np.einsum("k,skj->sj", dN_xi, X)
+        dx_deta = np.einsum("k,skj->sj", dN_eta, X)
+        j_vec = np.cross(dx_dxi, dx_deta)  # outward surface Jacobian vector
+        wetted_area += float(np.sum(w_g * np.linalg.norm(j_vec, axis=1)))
+        fe += (-p_val * w_g) * (N_g[None, :, None] * j_vec[:, None, :])
+
+    f_xyz = np.zeros((len(nodes), 3), dtype=np.float64)
+    for k in range(6):
+        np.add.at(f_xyz, sel_t6[:, k], fe[:, k, :])
+    force_vec = f_xyz.reshape(-1)
+    loaded_nodes = np.unique(sel_t6)
+    meta: dict[str, Any] = {
+        "pressure_mpa": round(p_val, 6),
+        "pressure_region": region,
+        "pressure_face": str(pressure_face).strip().lower() if region == "face" else None,
+        "bore_axis": str(bore_axis).strip().lower() if region == "radial_bore" else None,
+        "bore_radius_mm": float(bore_radius_mm) if (region == "radial_bore" and bore_radius_mm is not None) else None,
+        "loaded_face_count": int(len(sel_t6)),
+        "loaded_node_count": int(len(loaded_nodes)),
+        "wetted_area_mm2": round(wetted_area, 3),
+        "pressure_force_sum_n": [round(float(x), 3) for x in np.sum(f_xyz, axis=0)],
+        "pressure_force_abs_sum_n": round(float(np.sum(np.linalg.norm(f_xyz, axis=1))), 3),
+    }
+    return force_vec, meta
 
 
 def build_case_boundary_conditions(

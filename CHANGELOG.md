@@ -4,6 +4,32 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.4.0] - 2026-12-27 — 跨工具组合全链路打通 + 5 项高频教材标准件/渐开线直齿轮 + 螺旋副/最小间隙测量 + 3D C3D10 表面/内腔液压载荷
+
+### Fixed & Improved — 跨工具无缝组合与工程工作区统一 (`src/core/`, `src/drawing/`, `tools/`)
+- **全工具统一授权工作区沙箱（`src/core/app_paths.py`, `src/core/mcp_cad_engine.py`, `tools/mcp_server.py`）**：
+  - `AIMR_USER_WORKSPACE` / `--workspace-dir` 现统一覆盖全部 30 个 MCP 工具（消除原 `--profile open` 22 个纯开源工具仅能读写仓库 `output/` 的割裂），并严格拦截路径穿越（`..`）、`.env`/密钥文件与仓库核心代码目录（`src/`、`.git/`、`deliverables/`、`tests/`）。
+- **自定义目录装配体 → A3 装配图零解包自动衔接（`src/drawing/production_drawing.py`, `src/core/mcp_cad_engine.py`）**：
+  - `render_gb_drawing(mode="assembly")` 新增 `assembly_report_path` 参数，并在仅传入 `assembly_id` + `step_path` 时自动发现自定义 `out_dir` / 授权工作区内的 `assembly_report.json`（深度递归检索 + 同目录优先），彻底打通 `occ_assemble_and_check_clash` → `render_gb_drawing`。
+
+### Added — 机械工程高频建模、装配运动、标准件与压力有限元能力
+- **真实单件螺旋副（`helical`）与 3D B-rep 精确最小间隙测量（`src/core/occ_assembly.py`）**：
+  - `occ_assemble_and_check_clash` 新增 `type="helical"` 运动副（同步按 `pitch_mm` 联动平动与旋转，支持主副与 `coupled_drives`、`mm`/`deg` 双驱动单位）；
+  - 通过 OpenCASCADE 原生 `occ.getDistance(3, ta, 3, tb)` 实测非干涉零件对的精确 3D B-rep 最小间隙，输出 `clearance_summary`（`min_clearance_mm`、`min_positive_clearance_mm`、`closest_positive_pair`、`touching_pairs_count`）。
+- **OpenCASCADE 内核三项补强（`src/core/occ_builder.py`, `src/core/schema.py`）**：
+  - 独立 `360°` 圆形截面回转环体（如 O 形圈、光圈）自动采用 4 段 90° 圆弧截面旋转（`analytic_circle=False`），彻底根治双周期环形面触发 Gmsh `Impossible to mesh periodic surface`（同时保留带辐条手轮的 `analytic_circle=True`）；
+  - 实现真非对称倒角（支持 `distance2` 双距离或 `angle != 45°` 真实三角切角，经 `10×10×10` 方块 `1×3` 倒角实测精确体积 `944.000 mm³`）；
+  - 扩展 `pattern`（线性/圆周阵列）支持 `loft`（含 `mode="cut"`）、`sweep` 与 `cut_sweep` 源特征（放样圆周阵列体积实测零误差）。
+- **5 项高频教材标准件与传动件（`src/core/cots_transmission_parts.py`, `src/core/cots_standard_parts.py`, `src/core/mcp_cad_engine.py`）**：
+  - `generate_cots_standard_part` 标准件库由 7 类扩展至 **12 类**：新增 `spur_gear`（GB/T 1357 精确渐开线直齿轮，可选 GB/T 1096 键槽）、`double_end_stud`（GB/T 898 双头螺柱）、`dowel_pin`（GB/T 119.1 圆柱销）、`bore_circlip`（GB/T 893.1 孔用弹性挡圈 + 槽参数）与 `o_ring`（GB/T 3452.1 O 形密封圈 + 静/动密封沟槽参数），全部支持一键编译单实体零告警 `.STEP`。
+- **3D C3D10 有限元一致二次面单元法向表面压力与内腔液压载荷（`src/core/workbench_fea_engine.py`, `src/core/mcp_cad_engine.py`）**：
+  - `run_fea_c3d10` 新增 `pressure_mpa` 与 `pressure_region`（`face` 外表面、`internal_cavities` 7 射线半球包围自动识别压力容器/阀腔/通孔、`radial_bore` 指定圆柱内孔壁），采用 6 点 4 阶 Dunavant 曲面积分严格作用于 C3D10 外向二次 T6 边界面；
+  - 拉梅厚壁圆筒（`Ri=15, Ro=25, H=50, p=10 MPa`）自动识别内腔湿面积误差仅 `0.003%`、力学平衡误差 `2.23e-14`，实体无腔体反例严格拦截报错。
+- **跨平台零 COM 永久正/负向回归测试（`tests/test_workbench_v140_composition_and_cots.py`, `.github/workflows/plugin-ci.yml`）**：
+  - 新增 5 大端到端正/负向回归用例并接入 GitHub Actions Ubuntu + Windows 双平台 CI。
+
+---
+
 ## [Plugin 1.3.2] - 2026-12-27 — 裁剪圆环面精确包络、铸造外凹筋圆弧壁厚防误报、C3D10 FEA 曲率兜底与多实体含螺纹装配无损剖切
 
 ### Fixed — 由 11 项 BOM / 24 实例 `FEED CHECK VALVE` 全套装配盲测暴露的 4 项内核根因 (`src/core/`, `src/drawing/`)

@@ -195,14 +195,21 @@ def resolve_safe_out_dir(
     project_root: Path | None = None,
     default_subdir: str = "mcp_runs",
 ) -> Path:
-    """Resolve an output directory strictly inside the writable `output/` root (never deliverables or system dirs)."""
+    """Resolve an output directory strictly inside writable `output/` or authorized `AIMR_USER_WORKSPACE`."""
     root = Path(project_root or PROJECT_ROOT).resolve()
     out_root = app_paths.get_output_root(root, create=True).resolve()
     repo_out_root = (root / "output").resolve()
-    allowed_write_roots = (out_root,) if out_root == repo_out_root else (out_root, repo_out_root)
+    user_ws = app_paths.get_user_workspace(root)
+    allowed_list: list[Path] = [out_root]
+    if repo_out_root not in allowed_list:
+        allowed_list.append(repo_out_root)
+    if user_ws is not None and user_ws not in allowed_list:
+        allowed_list.append(user_ws)
+    allowed_write_roots = tuple(allowed_list)
 
     if raw_out_dir is None or not str(raw_out_dir).strip():
-        target = (out_root / default_subdir).resolve()
+        base_default = user_ws if user_ws is not None else out_root
+        target = (base_default / default_subdir).resolve()
         target.mkdir(parents=True, exist_ok=True)
         return target
 
@@ -217,11 +224,13 @@ def resolve_safe_out_dir(
             raise PermissionError(f"输出目录禁止指向受保护项目目录：{raw_out_dir}")
         if parts and parts[0].casefold() == "output":
             cand = (root / p_raw).resolve()
+        elif user_ws is not None:
+            cand = (user_ws / p_raw).resolve()
         else:
             cand = (out_root / p_raw).resolve()
 
     if not any(cand == wr or cand.is_relative_to(wr) for wr in allowed_write_roots):
-        raise PermissionError(f"输出目录越界（仅允许写入 output/ 子目录）：{raw_out_dir}")
+        raise PermissionError(f"输出目录越界（仅允许写入 output/ 或授权工程工作区目录）：{raw_out_dir}")
     cand.mkdir(parents=True, exist_ok=True)
     return cand
 
@@ -420,7 +429,8 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "step_path": {"type": "string", "description": "零件图或装配体的 .STEP 路径"},
                     "flat_dxf_path": {"type": "string", "description": "可选：钣金展开 .DXF 路径"},
                     "instruction": {"type": "object", "description": "可选：零件 Schema v2 指令（增强制造特征识别）"},
-                    "assembly_id": {"type": "string", "description": "mode='assembly' 时可传入 occ_assemble_and_check_clash 返回的 assembly_id"},
+                    "assembly_id": {"type": "string", "description": "mode='assembly' 时可传入 occ_assemble_and_check_clash 返回的 assembly_id（支持自定义 out_dir 自动发现）"},
+                    "assembly_report_path": {"type": "string", "description": "可选：mode='assembly' 时直接传入 assembly_report.json 路径"},
                     "parts": {"type": "array", "items": {"type": "object"}, "description": "mode='assembly' 时的零件清单（未传 assembly_id 时使用）"},
                     "material": {"type": "string", "description": "材料牌号（若未确认请留空，禁止猜测）"},
                     "material_source": {"type": "string", "description": "材料来源：user_explicit / handbook_confirmed / unconfirmed"},
@@ -472,8 +482,9 @@ def get_tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "generate_cots_standard_part",
             "description": (
-                "按国标/ISO 标准生成标准件（内六角螺钉、六角螺栓、六角螺母、平垫圈、平键、滚动轴承、轴用挡圈）"
-                "完整工程参数与 Schema v2 指令，可选 build_step=true 立即生成 3D .STEP 实体。零 COM。"
+                "按国标/ISO 标准生成 12 类标准与传动件（内六角螺钉、六角螺栓、六角螺母、平垫圈、平键、滚动轴承、轴用挡圈、"
+                "渐开线直齿轮、双头螺柱、圆柱定位销、孔用弹性挡圈、O形密封圈）完整工程参数与 Schema v2 指令，"
+                "可选 build_step=true 立即生成 3D .STEP 实体。零 COM。"
             ),
             "inputSchema": {
                 "type": "object",
@@ -489,16 +500,27 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                             "parallel_key",
                             "rolling_bearing",
                             "shaft_circlip",
+                            "spur_gear",
+                            "double_end_stud",
+                            "dowel_pin",
+                            "bore_circlip",
+                            "o_ring",
                         ],
-                        "description": "标准件类别",
+                        "description": "标准/传动件类别（12 类国标/ISO 族）",
                     },
-                    "spec": {"type": "string", "description": "规格（如 M10 / M8 / 6204 / 30211 / 8x7 等）"},
-                    "length_mm": {"type": "number", "description": "螺栓/螺钉/键长度（mm，可选）"},
+                    "spec": {"type": "string", "description": "规格（如 M10 / 6204 / 8x7 / m2z20 / 25x2.65 / 47 等）"},
+                    "length_mm": {"type": "number", "description": "螺栓/螺钉/螺柱/销/键/齿宽长度（mm，可选）"},
                     "grade": {"type": "string", "description": "性能等级（如 8.8 / 10.9 / 12.9，可选）"},
                     "key_form": {"type": "string", "description": "平键型式：A / B / C（默认 A）"},
-                    "shaft_d_mm": {"type": "number", "description": "平键/挡圈配套轴径（mm，可选）"},
+                    "shaft_d_mm": {"type": "number", "description": "平键/挡圈/齿轮配套轴径（mm，可选）"},
+                    "module_mm": {"type": "number", "description": "直齿轮模数 m（mm，可选）"},
+                    "teeth": {"type": "integer", "description": "直齿轮齿数 z（8..120，可选）"},
+                    "face_width_mm": {"type": "number", "description": "直齿轮齿宽 b（mm，可选）"},
+                    "bore_d_mm": {"type": "number", "description": "直齿轮中心孔径（mm，可选）"},
+                    "pressure_angle_deg": {"type": "number", "description": "直齿轮压力角（默认 20°）"},
+                    "keyway": {"type": "boolean", "description": "直齿轮是否自动切配 GB/T 1096 键槽（默认 false）"},
                     "build_step": {"type": "boolean", "description": "是否直接编译生成 3D .STEP 实体（默认 false）"},
-                    "out_dir": {"type": "string", "description": "build_step=true 时的输出子目录（仅限 output/ 下）"},
+                    "out_dir": {"type": "string", "description": "build_step=true 时的输出子目录（output/ 或授权工程工作区）"},
                 },
             },
         },
@@ -532,8 +554,9 @@ def get_tool_definitions() -> list[dict[str, Any]]:
             "name": "run_fea_c3d10",
             "description": (
                 "纯开源 3D 二阶十节点四面体（C3D10，Gmsh + SciPy 稀疏直接求解器 + 一致质量模态特征值）结构有限元分析："
-                "对任意 .STEP/.STL 实体施加固定面与载荷向量，返回最大位移、工程 Von Mises 应力（P99.5）、安全系数、"
-                "力学平衡误差与前 k 阶固有频率（Hz）。纯开源零 COM。"
+                "对任意 .STEP/.STL 实体施加固定面、集中/分布载荷向量（load_vector_n）及/或精确二次面单元一致法向压力载荷"
+                "（pressure_mpa：支持外表面 face、自动识别压力容器/阀体内腔 internal_cavities、指定圆柱孔壁 radial_bore），"
+                "返回最大位移、工程 Von Mises 应力（P99.5）、安全系数、力学平衡误差与前 k 阶固有频率（Hz）。纯开源零 COM。"
             ),
             "inputSchema": {
                 "type": "object",
@@ -548,14 +571,44 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "load_face": {
                         "type": "string",
                         "enum": list(_VALID_FEA_FACES),
-                        "description": "施加载荷面（须与 fixed_face 不同，默认 x_max）",
+                        "description": "施加载荷面（施加面载荷时须与 fixed_face 不同，默认 x_max）",
                     },
                     "load_vector_n": {
                         "type": "array",
                         "items": {"type": "number"},
                         "minItems": 3,
                         "maxItems": 3,
-                        "description": "施加总力向量 [Fx, Fy, Fz]（单位 N，默认 [0, 0, -500]）",
+                        "description": "施加总力向量 [Fx, Fy, Fz]（单位 N；未传 pressure_mpa 时默认 [0, 0, -500]，传了 pressure_mpa 时默认 [0, 0, 0]）",
+                    },
+                    "pressure_mpa": {
+                        "type": "number",
+                        "description": "可选：均匀表面法向压力/内腔液压（MPa = N/mm²；正值向实体内部受压/内腔向外胀压，负值为抽真空吸附）",
+                    },
+                    "pressure_region": {
+                        "type": "string",
+                        "enum": ["face", "internal_cavities", "radial_bore"],
+                        "description": "pressure_mpa 作用区域：face（指定平面，默认）、internal_cavities（射线包围自动识别内腔/阀腔/通孔）、radial_bore（按轴向与半径选圆柱内孔壁）",
+                    },
+                    "pressure_face": {
+                        "type": "string",
+                        "enum": list(_VALID_FEA_FACES),
+                        "description": "pressure_region='face' 时的受压面（省略时默认与 load_face 相同）",
+                    },
+                    "bore_axis": {
+                        "type": "string",
+                        "enum": ["x", "y", "z"],
+                        "description": "pressure_region='radial_bore' 时的圆柱孔轴线方向（默认 z）",
+                    },
+                    "bore_center": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": "pressure_region='radial_bore' 时的圆柱孔中心点 [x, y, z]（省略时默认包围盒中心）",
+                    },
+                    "bore_radius_mm": {
+                        "type": "number",
+                        "description": "pressure_region='radial_bore' 时的目标圆柱孔半径（mm，省略时选同轴所有向内圆柱孔壁）",
                     },
                     "material": {"type": "string", "description": "材料牌号或别名（如 45钢 / Q235B / 6061-T6 / 40Cr / 304 / HT250，默认 45_QT）"},
                     "e_mpa": {"type": "number", "description": "可选：自定义弹性模量 E（MPa）"},
@@ -1028,10 +1081,14 @@ def _tool_render_gb_drawing(args: dict[str, Any], *, project_root: Path) -> dict
         asm_step = None
         if args.get("step_path"):
             asm_step = resolve_safe_read_path(args["step_path"], project_root=project_root, must_exist=True)
+        asm_report = None
+        if args.get("assembly_report_path"):
+            asm_report = resolve_safe_read_path(args["assembly_report_path"], project_root=project_root, must_exist=True)
         receipt = production_drawing.render_assembly_drawing_pdf(
             assembly_name=asm_name,
             drawing_no=str(args.get("drawing_no") or "").strip(),
             assembly_id=str(args.get("assembly_id") or "").strip() or None,
+            assembly_report_path=asm_report,
             assembly_step_path=asm_step,
             parts=args.get("parts") if isinstance(args.get("parts"), list) else None,
             export_dxf=export_dxf,
@@ -1173,6 +1230,8 @@ def _tool_import_external_step(args: dict[str, Any], *, project_root: Path) -> d
 def _tool_generate_cots_standard_part(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
     family = str(args.get("family") or "").strip()
     spec = str(args.get("spec") or "").strip()
+    if not spec and family.lower() in {"spur_gear", "gear"} and args.get("module_mm") is not None and args.get("teeth") is not None:
+        spec = f"m{float(args['module_mm']):g}z{int(args['teeth'])}"
     if not family or not spec:
         return make_json_result({"ok": False, "error": "family 和 spec 均为必填项"}, is_error=True)
 
@@ -1183,6 +1242,12 @@ def _tool_generate_cots_standard_part(args: dict[str, Any], *, project_root: Pat
         grade=str(args["grade"]).strip() if args.get("grade") else None,
         key_form=str(args.get("key_form") or "A").strip().upper(),
         shaft_d_mm=float(args["shaft_d_mm"]) if args.get("shaft_d_mm") is not None else None,
+        module_mm=float(args["module_mm"]) if args.get("module_mm") is not None else None,
+        teeth=int(args["teeth"]) if args.get("teeth") is not None else None,
+        face_width_mm=float(args["face_width_mm"]) if args.get("face_width_mm") is not None else None,
+        bore_d_mm=float(args["bore_d_mm"]) if args.get("bore_d_mm") is not None else None,
+        pressure_angle_deg=float(args.get("pressure_angle_deg") or 20.0),
+        keyway=bool(args.get("keyway", False)),
     )
 
     out: dict[str, Any] = {
@@ -1330,19 +1395,60 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         return make_json_result({"ok": False, "error": f"无效 fixed_face：{fixed_face!r}"}, is_error=True)
     if load_face not in _VALID_FEA_FACES:
         return make_json_result({"ok": False, "error": f"无效 load_face：{load_face!r}"}, is_error=True)
-    if fixed_face == load_face:
-        return make_json_result({"ok": False, "error": "fixed_face 与 load_face 不能为同一个面"}, is_error=True)
 
-    load_raw = args.get("load_vector_n", [0.0, 0.0, -500.0])
+    pressure_raw = args.get("pressure_mpa")
+    pressure_mpa = float(pressure_raw) if pressure_raw is not None else 0.0
+    if not math.isfinite(pressure_mpa):
+        return make_json_result({"ok": False, "error": "pressure_mpa 必须为有限数值"}, is_error=True)
+    has_pressure = abs(pressure_mpa) > 1e-12
+
+    pressure_region = str(args.get("pressure_region") or "face").strip().lower()
+    if pressure_region not in {"face", "internal_cavities", "radial_bore"}:
+        return make_json_result(
+            {"ok": False, "error": f"无效 pressure_region：{pressure_region!r}（支持 face / internal_cavities / radial_bore）"},
+            is_error=True,
+        )
+    pressure_face = str(args.get("pressure_face") or load_face).strip().lower()
+    if pressure_face not in _VALID_FEA_FACES:
+        return make_json_result({"ok": False, "error": f"无效 pressure_face：{pressure_face!r}"}, is_error=True)
+    bore_axis = str(args.get("bore_axis") or "z").strip().lower()
+    if bore_axis not in {"x", "y", "z"}:
+        return make_json_result({"ok": False, "error": f"无效 bore_axis：{bore_axis!r}（仅支持 x / y / z）"}, is_error=True)
+    bore_center_raw = args.get("bore_center")
+    bore_center: list[float] | None = None
+    if bore_center_raw is not None:
+        if not isinstance(bore_center_raw, (list, tuple)) or len(bore_center_raw) != 3:
+            return make_json_result({"ok": False, "error": "bore_center 必须是长度为 3 的数值数组 [x, y, z]"}, is_error=True)
+        bore_center = [float(v) for v in bore_center_raw]
+        if not all(math.isfinite(v) for v in bore_center):
+            return make_json_result({"ok": False, "error": "bore_center 包含非有限数值"}, is_error=True)
+    bore_radius_mm = float(args["bore_radius_mm"]) if args.get("bore_radius_mm") is not None else None
+    if bore_radius_mm is not None and (not math.isfinite(bore_radius_mm) or bore_radius_mm <= 0.0):
+        return make_json_result({"ok": False, "error": "bore_radius_mm 必须为正数"}, is_error=True)
+
+    # When caller supplies pressure_mpa without explicit load_vector_n, avoid injecting a hidden -500 N point load.
+    if "load_vector_n" in args and args["load_vector_n"] is not None:
+        load_raw = args["load_vector_n"]
+    else:
+        load_raw = [0.0, 0.0, 0.0] if has_pressure else [0.0, 0.0, -500.0]
     if not isinstance(load_raw, (list, tuple)) or len(load_raw) != 3:
         return make_json_result({"ok": False, "error": "load_vector_n 必须是长度为 3 的数值数组 [Fx, Fy, Fz]"}, is_error=True)
     load_vec = np.array([float(load_raw[0]), float(load_raw[1]), float(load_raw[2])], dtype=np.float64)
     if not np.all(np.isfinite(load_vec)):
         return make_json_result({"ok": False, "error": "load_vector_n 包含非有限数值"}, is_error=True)
+    has_force_vec = float(np.linalg.norm(load_vec)) > 1e-9
+
+    if (has_force_vec or (not has_pressure)) and fixed_face == load_face:
+        return make_json_result({"ok": False, "error": "fixed_face 与 load_face 不能为同一个面"}, is_error=True)
+    if has_pressure and pressure_region == "face" and pressure_face == fixed_face:
+        return make_json_result({"ok": False, "error": "pressure_face 与 fixed_face 不能为同一个面"}, is_error=True)
 
     n_modes = max(0, min(5, int(args.get("n_modes", 1))))
-    if float(np.linalg.norm(load_vec)) < 1e-9 and n_modes == 0:
-        return make_json_result({"ok": False, "error": "静力学载荷为零向量时，请设置非零 load_vector_n 或 n_modes >= 1"}, is_error=True)
+    if not has_force_vec and not has_pressure and n_modes == 0:
+        return make_json_result(
+            {"ok": False, "error": "静力学载荷为零时，请设置非零 load_vector_n、pressure_mpa 或 n_modes >= 1"},
+            is_error=True,
+        )
 
     mat = _resolve_fea_material(
         args.get("material"),
@@ -1404,14 +1510,40 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
     nodes = mesh["nodes"]
     tets = mesh["tets"]
     fixed_nodes = _select_face_nodes(nodes, fixed_face)
-    load_nodes = _select_face_nodes(nodes, load_face, exclude_indices=fixed_nodes)
+    load_nodes = _select_face_nodes(nodes, load_face, exclude_indices=fixed_nodes) if (has_force_vec or not has_pressure) else np.array([], dtype=np.int64)
 
     force_vec = np.zeros(3 * len(nodes), dtype=np.float64)
-    if len(load_nodes) > 0 and float(np.linalg.norm(load_vec)) > 0.0:
+    if len(load_nodes) > 0 and has_force_vec:
         f_per_node = load_vec / float(len(load_nodes))
         force_vec[3 * load_nodes] = f_per_node[0]
         force_vec[3 * load_nodes + 1] = f_per_node[1]
         force_vec[3 * load_nodes + 2] = f_per_node[2]
+
+    pressure_meta: dict[str, Any] | None = None
+    if has_pressure:
+        try:
+            p_force_vec, pressure_meta = workbench_fea_engine.apply_surface_pressure(
+                nodes,
+                tets,
+                pressure_mpa,
+                pressure_region=pressure_region,
+                pressure_face=pressure_face,
+                bore_axis=bore_axis,
+                bore_center=bore_center,
+                bore_radius_mm=bore_radius_mm,
+                fixed_nodes=fixed_nodes,
+            )
+        except ValueError as exc:
+            return make_json_result(
+                {
+                    "ok": False,
+                    "engine": "aimr_fea_c3d10_pure_oss",
+                    "sw_solver_calls": 0,
+                    "error": str(exc),
+                },
+                is_error=True,
+            )
+        force_vec = force_vec + p_force_vec
 
     solved = workbench_fea_engine.solve_tet10_elasticity(
         nodes,
@@ -1429,6 +1561,15 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
     safety_factor = round(yield_mpa / eng_vm, 3) if eng_vm > 1e-6 else None
 
     compact = {k: v for k, v in solved.items() if not k.startswith("_")}
+    bc_payload: dict[str, Any] = {
+        "fixed_face": fixed_face,
+        "fixed_node_count": int(len(fixed_nodes)),
+        "load_face": load_face if (has_force_vec or not has_pressure) else None,
+        "load_node_count": int(len(load_nodes)),
+        "load_vector_n": [round(float(x), 3) for x in load_vec],
+    }
+    if pressure_meta is not None:
+        bc_payload["pressure_load"] = pressure_meta
     return make_json_result(
         {
             "ok": True,
@@ -1437,13 +1578,8 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
             "step_path": str(geom_path),
             "h_max_mm": h_max,
             "material": mat,
-            "boundary_conditions": {
-                "fixed_face": fixed_face,
-                "fixed_node_count": int(len(fixed_nodes)),
-                "load_face": load_face,
-                "load_node_count": int(len(load_nodes)),
-                "load_vector_n": [round(float(x), 3) for x in load_vec],
-            },
+            "boundary_conditions": bc_payload,
+            "pressure_load": pressure_meta,
             "safety_factor": safety_factor,
             "yield_mpa": yield_mpa,
             "strength_pass": (safety_factor is None) or (safety_factor >= 1.5),
