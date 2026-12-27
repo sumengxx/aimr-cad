@@ -494,6 +494,120 @@ class TestV140CompositionAndCots(unittest.TestCase):
                 else:
                     os.environ["AIMR_USER_WORKSPACE"] = old_ws
 
+    def test_6_fea_6strategy_mesh_fallback_and_plc_diagnostic(self):
+        from unittest.mock import patch
+        import gmsh
+        from core import workbench_fea_engine as fea_engine
+
+        with tempfile.TemporaryDirectory(prefix="aimr_v141_fea_fallback_") as td:
+            res_box = occ_builder.build_part_occ(
+                {
+                    "version": "2.0",
+                    "name": "FallbackBox",
+                    "unit": "mm",
+                    "features": [
+                        {"id": "b", "op": "extrude", "plane": "front", "profile": {"type": "rect", "x": 0.0, "y": 0.0, "w": 20.0, "h": 20.0}, "depth": 20.0},
+                    ],
+                },
+                out_dir=td,
+            )
+            step_path = res_box["step"]
+
+            # 6a. First two strategies fail -> 3rd strategy (MeshAdapt 2D + linear_then_elevate + setOrder(2)) recovers cleanly!
+            real_generate = gmsh.model.mesh.generate
+            real_set_order = gmsh.model.mesh.setOrder
+            attempts = {"gen": 0, "set_order": 0}
+
+            def flaky_generate(dim=3):
+                attempts["gen"] += 1
+                if attempts["gen"] <= 2:
+                    raise Exception("PLC Error: A segment and a facet intersect at point (1, 2, 3)")
+                return real_generate(dim)
+
+            def spy_set_order(order):
+                attempts["set_order"] += 1
+                return real_set_order(order)
+
+            with patch.object(gmsh.model.mesh, "generate", side_effect=flaky_generate), \
+                 patch.object(gmsh.model.mesh, "setOrder", side_effect=spy_set_order):
+                mesh = fea_engine.mesh_geometry_in_memory(step_path, h_max_mm=10.0, curvature_pts=10)
+            self.assertEqual(attempts["gen"], 3)
+            self.assertEqual(attempts["set_order"], 1)
+            self.assertGreater(len(mesh["nodes"]), 10)
+            self.assertGreater(len(mesh["tets"]), 0)
+
+            # 6b. All 6 strategies fail with PLC Error -> actionable Chinese diagnostic naming strategies & tangent-seam fix!
+            fail_calls = {"gen": 0}
+
+            def always_plc(dim=3):
+                fail_calls["gen"] += 1
+                raise Exception("PLC Error: A segment and a facet intersect at point (0, 0, 10)")
+
+            with patch.object(gmsh.model.mesh, "generate", side_effect=always_plc):
+                with self.assertRaises(RuntimeError) as ctx:
+                    fea_engine.mesh_geometry_in_memory(step_path, h_max_mm=10.0, curvature_pts=10)
+            self.assertEqual(fail_calls["gen"], 6)
+            err_text = str(ctx.exception)
+            self.assertIn("6 种策略", err_text)
+            self.assertIn("PLC Error", err_text)
+            self.assertIn("0.5–1.0 mm", err_text)
+
+    def test_7_drawing_audit_multi_position_datum_hole_subfeatures(self):
+        from core import drawing_audit
+
+        sources = [{"id": "S1", "path": "drawing.png", "sha256": "a" * 64}]
+        audit_doc = {
+            "version": 1,
+            "id": "flange_hole_audit_v141",
+            "scope": "complete_part",
+            "sources": sources,
+            "views": [{"id": "FRONT", "label": "Front", "reviewed": True}],
+            "dimensions": [
+                {"id": "d_bolt", "kind": "given", "value_mm": 14.0, "unit": "mm", "view": "FRONT", "evidence": "2x dia 14"},
+            ],
+            "equations": [],
+            "requirements": [
+                {
+                    "id": "REQ_BOLTS",
+                    "view": "FRONT",
+                    "evidence": "2x flange bolt holes",
+                    "dimensions": ["d_bolt"],
+                    "feature_ids": ["F_BASE", "F_BOLTS"],
+                    "check_ids": ["CHK_BOLTS"],
+                    "check_bindings": [{"check_id": "CHK_BOLTS", "field": ["radius_mm"], "expression": "d_bolt / 2"}],
+                }
+            ],
+        }
+        instruction = {
+            "version": "2.0",
+            "name": "FlangeHoleAuditTest",
+            "unit": "mm",
+            "features": [
+                {"id": "F_BASE", "op": "extrude"},
+                {"id": "F_BOLTS", "op": "hole", "positions": [[20.0, 0.0], [-20.0, 0.0]]},
+            ],
+        }
+        spec = {
+            "sources": sources,
+            "checks": [
+                {"id": "CHK_BOLTS", "metric": "cylinder_group", "critical": True, "radius_mm": 7.0},
+            ],
+        }
+        passed_checks = [{"id": "CHK_BOLTS", "status": "passed", "critical": True}]
+
+        # Positive: all N expanded sub-features (_1, _2) exist in reopened native tree
+        res_ok = drawing_audit.verify(
+            audit_doc, instruction, spec, passed_checks, ["F_BASE[Extrusion]", "F_BOLTS_1[ICE]", "F_BOLTS_2[ICE]"]
+        )
+        self.assertTrue(res_ok["geometry_verified"], res_ok)
+
+        # Negative: missing _2 must fail with MISSING_NATIVE_FEATURE (never accept partial holes!)
+        res_partial = drawing_audit.verify(
+            audit_doc, instruction, spec, passed_checks, ["F_BASE[Extrusion]", "F_BOLTS_1[ICE]"]
+        )
+        self.assertFalse(res_partial["geometry_verified"])
+        self.assertIn("MISSING_NATIVE_FEATURE", res_partial["requirements"][0]["issues"])
+
 
 if __name__ == "__main__":
     unittest.main()

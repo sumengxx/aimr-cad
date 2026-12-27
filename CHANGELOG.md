@@ -4,6 +4,25 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.4.1] - 2026-12-27 — 跨平台一键自动安装、多孔审计补强、C3D10 六策略网格兜底与真机盲测避坑沉淀
+
+### Added — 跨平台一键自动安装与 AI 客户端接入 (`install.ps1`, `install.sh`, `tools/install_agent_plugin.py`, `README.md`)
+- **跨平台一行自动安装脚本（`install.ps1` / `install.sh` + `.gitattributes` 锁定 `*.sh` LF 行尾）**：
+  - 自动克隆或拉取 GitHub 源码至 `~/.aimr-cad`、创建隔离 `.venv`、安装 `requirements-plugin.txt`、注册指定客户端（`antigravity` / `codex` / `claude` / `cursor`）并自动完成环境体检与零 COM MCP stdio 冒烟自检；
+  - `README.md` 与 `plugin/README.md` 置顶「一句话发给 AI 自动装」与一行终端安装指令。
+- **Codex `config.toml` 安全备份与幂等自动合并（`tools/install_agent_plugin.py`）**：
+  - 新增 `--write-codex-config`，自动创建 `.bak` 备份、严格校验现有 TOML 语法（损坏配置拒绝静默覆盖）并幂等更新 `[mcp_servers."aimr-cad-plugin"]` 区块。
+
+### Fixed & Improved — 两场 SolidWorks 真机高难图纸盲测（`VALVE BODY` + 6 视图离心泵 `SUCTION END HOUSING`）沉淀
+- **多点基准面打孔展开子特征严格验收（`src/core/drawing_audit.py`, `tests/test_drawing_audit.py`）**：
+  - `drawing_audit.verify` 识别基准面上多坐标 `op="hole"` 特征在 SolidWorks 特征树中展开生成的 `{fid}_1 .. {fid}_N` 子节点，仅当**全部 `N` 个子特征均在只读重开特征树中存在**时才通过验证（缺失任一子特征仍严格报 `MISSING_NATIVE_FEATURE`）。
+- **3D C3D10 有限元六策略自适应四面体网格兜底与相切碎面诊断（`src/core/workbench_fea_engine.py`, `tests/test_workbench_v140_composition_and_cots.py`）**：
+  - `mesh_geometry_in_memory` 升级至 6 种递进网格划分策略（Delaunay / HXT / MeshAdapt 2D + 一阶划分后 `setOrder(2)` 升阶 / Frontal 3D 及 `curv=0` 各向同性兜底）；当 B-rep 存在零厚度相切棱/微小碎面触发 Gmsh `PLC Error` 时，输出清晰可执行的中文诊断建议（提示加强筋向母体埋入 `0.5–1.0 mm` 或调整 `h_max_mm`）。
+- **技能避坑库扩充第 9–11 条（`plugin/skills/cad-drawing-reconstruction/references/pitfalls_r1_r12.md`）**：
+  - 沉淀装饰螺纹 `cosmetic_thread_group` 独立实测闭环、360° 回转缝线避让（射线偏移 `1.5–2.0 mm`）与多点孔子特征核验、圆弧收尾零碎面放射筋与中分面 `Z=0` 齐平直纹放样等实战经验。
+
+---
+
 ## [Plugin 1.4.0] - 2026-12-27 — 跨工具组合全链路打通 + 5 项高频教材标准件/渐开线直齿轮 + 螺旋副/最小间隙测量 + 3D C3D10 表面/内腔液压载荷
 
 ### Fixed & Improved — 跨工具无缝组合与工程工作区统一 (`src/core/`, `src/drawing/`, `tools/`)

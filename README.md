@@ -5,7 +5,7 @@
 # AI Modeling Robot (AIMR) · Mechanical CAD Plugin for AI Agents
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.4.0%20(MCP%2030%20Tools)-0f6a52.svg)](plugin/README.md)
+[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.4.1%20(MCP%2030%20Tools)-0f6a52.svg)](plugin/README.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](requirements-plugin.txt)
 [![CAD Kernel](https://img.shields.io/badge/CAD%20Kernel-OpenCASCADE%20%2B%20SolidWorks%202020--2025-2563eb.svg)](#architecture--核心架构)
 
@@ -107,7 +107,7 @@ Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** ·
 
 | Profile | Server Name | Capabilities | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.4.0` | **30 tools · 9 resources · 5 prompts** (unified `--workspace-dir` across all 30 tools: all 22 zero-COM OpenCASCADE/CAE tools incl. asymmetric chamfer, `loft`/`sweep`/`cut_sweep` pattern, lossless multi-body `occ_slice_section`, `helical` screw joint + exact 3D B-rep `min_clearance_mm`, zero-unpack assembly A3 drawings, 12 GB/ISO COTS & involute spur gear families, normal/internal hydraulic pressure C3D10 FEA & 3D SIMP + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.4.1` | **30 tools · 9 resources · 5 prompts** (unified `--workspace-dir` across all 30 tools: all 22 zero-COM OpenCASCADE/CAE tools incl. asymmetric chamfer, `loft`/`sweep`/`cut_sweep` pattern, lossless multi-body `occ_slice_section`, `helical` screw joint + exact 3D B-rep `min_clearance_mm`, zero-unpack assembly A3 drawings, 12 GB/ISO COTS & involute spur gear families, normal/internal hydraulic pressure C3D10 FEA & 3D SIMP + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
 | `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **22 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD incl. `cut_sweep`/fillets/chamfers/threads, arbitrary-plane B-rep section slicer & rib-void auditor `occ_slice_section`, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
 | `--profile solidworks` *(alias `--solidworks-agent`)* | `aimr-solidworks-agent` | **8 tools · 4 resources · 2 prompts** (`cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` w/ `async_mode`, `solidworks_read_reconstruction_result`, `solidworks_assemble_editable`, `solidworks_reconstruction_guide`) | Windows + SolidWorks 2020–2025 *(offline tools cross-platform)* |
 

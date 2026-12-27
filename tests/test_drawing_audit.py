@@ -103,6 +103,18 @@ class DrawingAuditTests(unittest.TestCase):
         measured['actual']['matches'][0]['actual']['name'] = 'OTHER_THREAD'
         self.assertFalse(audit.verify(self.audit,self.instruction,self.spec,self.checks,self.tree)['geometry_verified'])
 
+    def test_multi_position_datum_hole_expanded_subfeatures_require_all_positions(self):
+        self.instruction=copy.deepcopy(self.instruction)
+        self.instruction['features'].append(dict(id='FLANGE_HOLES', op='hole', positions=[[10, 0], [30, 0]]))
+        row=self.audit['requirements'][0]
+        row['feature_ids'].append('FLANGE_HOLES')
+        tree_both=self.tree+['FLANGE_HOLES_1[ICE]', 'FLANGE_HOLES_2[ICE]']
+        self.assertTrue(audit.verify(self.audit,self.instruction,self.spec,self.checks,tree_both)['geometry_verified'])
+        tree_partial=self.tree+['FLANGE_HOLES_1[ICE]']
+        res_partial=audit.verify(self.audit,self.instruction,self.spec,self.checks,tree_partial)
+        self.assertFalse(res_partial['geometry_verified'])
+        self.assertIn('MISSING_NATIVE_FEATURE', res_partial['requirements'][0]['issues'])
+
     def test_native_observer_does_not_lose_the_inventory_gate(self):
         from core import api_functions as api, validator, section_checks, thread_checks
         geometry=dict(ok=True,verified=True,checks=self.checks)

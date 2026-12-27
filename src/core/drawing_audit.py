@@ -351,6 +351,17 @@ def verify(audit, instruction, requirements, observed_checks, native_tree):
     result = preflight(audit, instruction, requirements)
     checks = {check['id']: check for check in observed_checks}
     native_names = {name.rsplit('[', 1)[0] for name in native_tree}
+    # Multi-position datum-plane holes in SolidWorks (builder.py `datum_plane_cut`)
+    # emit sequential native features `{fid}_1 .. {fid}_N` (one per position).
+    # Count `fid` as present ONLY when ALL N expected sub-features exist in `native_names`.
+    expanded_multi_hole_names = set()
+    for feat in (instruction or {}).get('features', []):
+        if isinstance(feat, dict) and feat.get('op') == 'hole' and isinstance(feat.get('id'), str):
+            positions = feat.get('positions') or []
+            if len(positions) >= 2:
+                expected_subs = {f"{feat['id']}_{k}" for k in range(1, len(positions) + 1)}
+                if expected_subs.issubset(native_names):
+                    expanded_multi_hole_names.add(feat['id'])
     inventory = {entry['id']: entry for entry in audit['requirements']}
     for row in result['requirements']:
         if not row['in_scope']:
@@ -363,7 +374,7 @@ def verify(audit, instruction, requirements, observed_checks, native_tree):
             if check.get('status') == 'passed' and check.get('expected', {}).get('metric') == 'cosmetic_thread_group':
                 # A measured cosmetic thread can be a child of the body feature.
                 measured_thread_names.update(match['actual']['name'] for match in check['actual']['matches'])
-        if set(entry['feature_ids']) - native_names - measured_thread_names:
+        if set(entry['feature_ids']) - native_names - measured_thread_names - expanded_multi_hole_names:
             row['issues'].append('MISSING_NATIVE_FEATURE')
         if any(checks.get(ref, {}).get('status') != 'passed' for ref in entry['check_ids']):
             row['issues'].append('INDEPENDENT_CHECK_NOT_PASSED')

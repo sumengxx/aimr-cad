@@ -750,28 +750,39 @@ def mesh_geometry_in_memory(
                 gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", max(0, int(curvature_pts)))
             else:
                 gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
-            gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay (fast, robust)
+            gmsh.option.setNumber("Mesh.Algorithm", 6)    # Frontal-Delaunay 2D (fast, clean)
+            gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay 3D (fast, robust)
             gmsh.option.setNumber("Mesh.Optimize", 1)
-            mesh_strategies: list[tuple[int, float, int | None]] = [
-                (1, h_min, max(0, int(curvature_pts)) if source_kind == "step_brep" else None),
-                (10, min(h_min, max(float(h_max_mm) * 0.12, 0.5)), max(0, int(curvature_pts)) if source_kind == "step_brep" else None),
+            # Each strategy tuple: (alg2d, alg3d, h_min, curvature_pts_or_None, linear_then_elevate)
+            base_curv = max(0, int(curvature_pts)) if source_kind == "step_brep" else None
+            mesh_strategies: list[tuple[int, int, float, int | None, bool]] = [
+                (6, 1, h_min, base_curv, False),
+                (6, 10, min(h_min, max(float(h_max_mm) * 0.12, 0.5)), base_curv, False),
+                # MeshAdapt 2D + Delaunay/Frontal 3D recovers curved B-rep seams where Frontal-Delaunay 2D stalls
+                (1, 1, min(h_min, max(float(h_max_mm) * 0.12, 0.5)), base_curv, True),
+                (6, 4, min(h_min, max(float(h_max_mm) * 0.15, 0.5)), base_curv, True),
             ]
             # Complex multi-flange castings with toroidal fillets can stall Gmsh curvature refinement
             # at coarse h_max (returning 0 nodes/tets); fall back to clean isotropic Delaunay (curv=0).
             if source_kind == "step_brep" and int(curvature_pts) > 0:
-                mesh_strategies.append((1, min(h_min, max(float(h_max_mm) * 0.2, 0.8)), 0))
+                mesh_strategies.append((6, 1, min(h_min, max(float(h_max_mm) * 0.2, 0.8)), 0, False))
+                mesh_strategies.append((1, 1, min(h_min, max(float(h_max_mm) * 0.2, 0.8)), 0, True))
             last_mesh_exc: Exception | None = None
             ntags, ncoords = [], []
             tet10_conn = None
-            for s_idx, (alg3d, s_hmin, s_curv) in enumerate(mesh_strategies):
+            for s_idx, (alg2d, alg3d, s_hmin, s_curv, linear_then_elevate) in enumerate(mesh_strategies):
                 if s_idx > 0:
                     gmsh.model.mesh.clear()
                 gmsh.option.setNumber("Mesh.CharacteristicLengthMin", s_hmin)
+                gmsh.option.setNumber("Mesh.Algorithm", alg2d)
                 gmsh.option.setNumber("Mesh.Algorithm3D", alg3d)
+                gmsh.option.setNumber("Mesh.ElementOrder", 1 if linear_then_elevate else 2)
                 if s_curv is not None:
                     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", s_curv)
                 try:
                     gmsh.model.mesh.generate(3)
+                    if linear_then_elevate:
+                        gmsh.model.mesh.setOrder(2)
                 except Exception as exc:  # noqa: BLE001
                     last_mesh_exc = exc
                     continue
@@ -783,6 +794,13 @@ def mesh_geometry_in_memory(
                     break
             if len(ntags) == 0:
                 if last_mesh_exc is not None:
+                    msg = str(last_mesh_exc)
+                    if "PLC Error" in msg or "HXT 3D mesh failed" in msg:
+                        raise RuntimeError(
+                            f"3D C3D10 四面体网格划分失败（已尝试 Delaunay/HXT/MeshAdapt/Frontal 共 {len(mesh_strategies)} 种策略）：{msg}。"
+                            "常见原因为 B-rep 存在零厚度相切棱/微小碎面（如加强筋起止面与台阶共面相切），"
+                            "建议将加强筋向母体略微埋入 0.5–1.0 mm 或增大/减小 h_max_mm 后重试。"
+                        ) from last_mesh_exc
                     raise last_mesh_exc
                 raise RuntimeError("Gmsh 3D 网格划分未产生节点")
             coords = np.asarray(ncoords, dtype=np.float64).reshape(-1, 3)
@@ -797,6 +815,13 @@ def mesh_geometry_in_memory(
                     tet10_conn = tag_to_idx[np.asarray(en, dtype=np.int64)].reshape(-1, 10)
                     break
             if tet10_conn is None or len(tet10_conn) == 0:
+                if last_mesh_exc is not None:
+                    msg = str(last_mesh_exc)
+                    raise RuntimeError(
+                        f"3D C3D10 四面体网格划分失败（已尝试 Delaunay/HXT/MeshAdapt/Frontal 共 {len(mesh_strategies)} 种策略）：{msg}。"
+                        "常见原因为 B-rep 存在零厚度相切棱/微小碎面（如加强筋起止面与台阶共面相切），"
+                        "建议将加强筋向母体略微埋入 0.5–1.0 mm 或调整 h_max_mm 后重试。"
+                    ) from last_mesh_exc
                 raise RuntimeError("Gmsh 未生成 C3D10 (Type 11) 二阶四面体单元")
 
             # Compact unused nodes (e.g., stray geometry vertices)
