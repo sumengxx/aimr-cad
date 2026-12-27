@@ -5,7 +5,7 @@
 # AI Modeling Robot (AIMR) · Mechanical CAD Plugin for AI Agents
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.3.2%20(MCP%2030%20Tools)-0f6a52.svg)](plugin/README.md)
+[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.4.0%20(MCP%2030%20Tools)-0f6a52.svg)](plugin/README.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](requirements-plugin.txt)
 [![CAD Kernel](https://img.shields.io/badge/CAD%20Kernel-OpenCASCADE%20%2B%20SolidWorks%202020--2025-2563eb.svg)](#architecture--核心架构)
 
@@ -27,9 +27,46 @@
 
 ---
 
-## 3-Minute Quick Start / 三分钟接入插件
+## One-Click Auto-Install / 一键自动下载与接入
 
-### 1. Clone & Install Cross-Platform Plugin Dependencies
+### Option A · Tell Your AI Agent to Install It (Zero Typing / 发给 AI 一句话自动装)
+
+Copy and paste this message directly into **Antigravity / Codex / Claude Code / Cursor**:
+
+> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows PowerShell 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`antigravity` / `codex` / `claude` / `cursor`），使用 `--profile full`，并完成环境体检与 MCP 冒烟验证。
+
+> *English prompt:* Please install the `https://github.com/sumengxx/aimr-cad` mechanical CAD plugin for me using its official one-line installer (`install.ps1` on Windows PowerShell or `install.sh` on macOS/Linux), targeting my current AI agent (`antigravity`, `codex`, `claude`, or `cursor`) with `--profile full`, and verify it passes the environment doctor and live MCP smoke test.
+
+### Option B · One-Line Terminal Command / 一行终端命令自动下载、建环境、配客户端并自检
+
+Automatically clones (or downloads a GitHub archive if `git` is not installed) into `~/.aimr-cad`, creates an isolated `.venv`, installs `requirements-plugin.txt`, registers the plugin & MCP config, and runs a live zero-COM MCP stdio smoke check.
+
+**Windows (PowerShell 5.1 / 7+):**
+```powershell
+# Antigravity (default)
+irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
+# Codex (auto-installs skills + safely backs up and merges ~/.codex/config.toml)
+$env:AIMR_TARGET="codex"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
+# Cursor / Claude Code (binds your current folder as authorized CAD workspace)
+$env:AIMR_TARGET="cursor"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+# (For Claude Code, set $env:AIMR_TARGET="claude")
+```
+
+**macOS / Linux (Bash):**
+```bash
+# Antigravity (default)
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
+
+# Codex (auto-installs skills + safely backs up and merges ~/.codex/config.toml)
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target codex
+
+# Claude Code / Cursor (binds your current folder as authorized CAD workspace)
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
+```
+
+### Option C · Manual Clone & Custom Setup / 手动克隆与自定义配置
 
 ```bash
 git clone https://github.com/sumengxx/aimr-cad.git
@@ -41,32 +78,15 @@ python -m venv .venv
 
 # macOS / Linux (Cross-Platform OpenCASCADE + DFM + FEA + GB Drawings)
 ./.venv/bin/python -m pip install -r requirements-plugin.txt
-```
 
-### 2. Run Environment Doctor / 一键环境体检
-
-```bash
+# 1. Environment doctor
 python -B -X utf8 tools/install_agent_plugin.py --check
-```
 
-### 3. Install Into Your AI Agent / 一键安装到常用 Agent
-
-Pass `--workspace-dir <your-project-folder>` so drawings, crops, preflight drafts, and delivered models stay cleanly inside your own engineering project without touching this repository.
-
-```bash
-# Antigravity (~/.gemini/config/plugins/aimr-cad/)
+# 2. Register into your AI Agent (pass --workspace-dir <project> to isolate all 30 MCP tools)
 python -B -X utf8 tools/install_agent_plugin.py --target antigravity --profile full
-
-# Codex (~/.codex/skills/ + prints ready-to-paste ~/.codex/config.toml block)
-python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full
-
-# Claude Code (writes project .mcp.json; repo also ships .claude-plugin/plugin.json)
+python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full --write-codex-config
 python -B -X utf8 tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
-
-# Cursor (writes .cursor/mcp.json + .cursor/rules/aimr-cad.mdc)
 python -B -X utf8 tools/install_agent_plugin.py --target cursor --profile full --workspace-dir /path/to/your-project
-
-# Preview without writing any files
 python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
 ```
 
@@ -87,7 +107,7 @@ Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** ·
 
 | Profile | Server Name | Capabilities | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.3.2` | **30 tools · 9 resources · 5 prompts** (all 22 zero-COM OpenCASCADE/CAE tools incl. lossless multi-body `occ_slice_section`, subtractive `loft(mode="cut")`, exact trimmed-`Torus` multi-page A3 drawings, complex-casting B-rep wall checks, `eccentric_slider` sweeps, analytical `draft_angle`, 3D die-lock DFM, auto-fallback C3D10 FEA & 3D SIMP + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.4.0` | **30 tools · 9 resources · 5 prompts** (unified `--workspace-dir` across all 30 tools: all 22 zero-COM OpenCASCADE/CAE tools incl. asymmetric chamfer, `loft`/`sweep`/`cut_sweep` pattern, lossless multi-body `occ_slice_section`, `helical` screw joint + exact 3D B-rep `min_clearance_mm`, zero-unpack assembly A3 drawings, 12 GB/ISO COTS & involute spur gear families, normal/internal hydraulic pressure C3D10 FEA & 3D SIMP + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
 | `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **22 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD incl. `cut_sweep`/fillets/chamfers/threads, arbitrary-plane B-rep section slicer & rib-void auditor `occ_slice_section`, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
 | `--profile solidworks` *(alias `--solidworks-agent`)* | `aimr-solidworks-agent` | **8 tools · 4 resources · 2 prompts** (`cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` w/ `async_mode`, `solidworks_read_reconstruction_result`, `solidworks_assemble_editable`, `solidworks_reconstruction_guide`) | Windows + SolidWorks 2020–2025 *(offline tools cross-platform)* |
 

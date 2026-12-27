@@ -23,9 +23,11 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -216,6 +218,72 @@ def _merge_mcp_json(path: Path, server_name: str, entry: dict[str, Any], *, dry_
     return _write_json_file(path, existing, dry_run=dry_run)
 
 
+def _merge_codex_config_toml(
+    path: Path,
+    server_name: str,
+    toml_snippet: str,
+    *,
+    dry_run: bool,
+) -> dict[str, Any]:
+    """Safely and idempotently merge `[mcp_servers."<server_name>"]` (+ `.env`) into Codex config.toml.
+
+    Preserves unrelated tables and user comments, validates TOML syntax with stdlib `tomllib`
+    before and after merging, and creates a `.bak` backup when updating an existing file.
+    """
+    existing_text = ""
+    if path.is_file():
+        existing_text = path.read_text(encoding="utf-8")
+        if existing_text.strip():
+            try:
+                tomllib.loads(existing_text)
+            except Exception as exc:  # noqa: BLE001
+                raise ValueError(f"Refusing to modify invalid TOML file {path}: {exc}") from exc
+
+    # Strip any prior [mcp_servers."<server_name>"] or [mcp_servers.<server_name>] (+ .env) blocks
+    esc = re.escape(server_name)
+    target_hdr_re = re.compile(
+        rf'^\s*\[\s*mcp_servers\.(?:"{esc}"|{esc})(?:\.env)?\s*\]\s*(?:#.*)?$'
+    )
+    any_hdr_re = re.compile(r"^\s*\[.+\]\s*(?:#.*)?$")
+
+    kept_lines: list[str] = []
+    skipping = False
+    replaced = False
+    for line in existing_text.splitlines():
+        if target_hdr_re.match(line):
+            skipping = True
+            replaced = True
+            continue
+        if skipping and any_hdr_re.match(line):
+            skipping = False
+        if not skipping:
+            kept_lines.append(line)
+
+    prefix = "\n".join(kept_lines).rstrip()
+    merged = (prefix + "\n\n" + toml_snippet.strip() + "\n") if prefix else (toml_snippet.strip() + "\n")
+
+    # Verify merged TOML parses cleanly before touching disk
+    parsed = tomllib.loads(merged)
+    if server_name not in (parsed.get("mcp_servers") or {}):
+        raise RuntimeError(f"Merged Codex TOML missing mcp_servers.{server_name}")
+
+    backup_path: str | None = None
+    if not dry_run:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and existing_text.strip():
+            bak = path.with_suffix(path.suffix + ".bak")
+            shutil.copy2(path, bak)
+            backup_path = str(bak)
+        path.write_text(merged, encoding="utf-8")
+
+    return {
+        "config_path": str(path),
+        "updated": True,
+        "replaced_existing": replaced,
+        "backup_path": backup_path,
+    }
+
+
 def install_antigravity(
     *,
     profile: str,
@@ -259,6 +327,8 @@ def install_codex(
     workspace_dir: str | None,
     dest: Path | None,
     dry_run: bool,
+    write_codex_config: bool = False,
+    codex_config_path: Path | None = None,
 ) -> dict[str, Any]:
     skills_root = (dest or (Path.home() / ".codex" / "skills")).expanduser().resolve()
     server_name, entry = build_mcp_server_entry(
@@ -274,7 +344,23 @@ def install_codex(
         snippet_path.parent.mkdir(parents=True, exist_ok=True)
         snippet_path.write_text(toml_snippet, encoding="utf-8")
     actions.append(str(snippet_path))
-    return {
+
+    config_merge_info: dict[str, Any] | None = None
+    note = (
+        "Skills copied to Codex skills directory. Pass --write-codex-config to auto-merge into "
+        "~/.codex/config.toml, or append the TOML snippet manually."
+    )
+    if write_codex_config:
+        cfg_target = (
+            codex_config_path.expanduser().resolve()
+            if codex_config_path is not None
+            else ((dest.expanduser().resolve().parent / "config.toml") if dest is not None else (Path.home() / ".codex" / "config.toml").resolve())
+        )
+        config_merge_info = _merge_codex_config_toml(cfg_target, server_name, toml_snippet, dry_run=dry_run)
+        actions.append(str(cfg_target))
+        note = f"Skills copied and MCP server safely merged into {cfg_target}. Restart Codex to activate."
+
+    out: dict[str, Any] = {
         "target": "codex",
         "dry_run": dry_run,
         "skills_dir": str(skills_root),
@@ -282,8 +368,11 @@ def install_codex(
         "profile": profile,
         "files_written": actions,
         "codex_config_toml_snippet": toml_snippet,
-        "note": "Skills copied to Codex skills directory. Append the TOML snippet to ~/.codex/config.toml to register the MCP server.",
+        "note": note,
     }
+    if config_merge_info is not None:
+        out["codex_config"] = config_merge_info
+    return out
 
 
 def install_claude(
@@ -365,6 +454,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace-dir", default=None, help="Optional user CAD workspace directory authorized for MCP tools.")
     parser.add_argument("--python-exe", default=None, help="Optional explicit Python interpreter path for MCP launch.")
     parser.add_argument("--dest", default=None, help="Optional override install destination directory.")
+    parser.add_argument(
+        "--write-codex-config",
+        action="store_true",
+        help="When --target codex, safely validate, back up, and merge the MCP block into ~/.codex/config.toml.",
+    )
+    parser.add_argument(
+        "--codex-config",
+        default=None,
+        help="Optional explicit path to Codex config.toml when used with --write-codex-config.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Preview files to write without touching disk.")
     parser.add_argument("--check", action="store_true", help="Run environment & plugin bundle doctor only.")
     parser.add_argument("--json", action="store_true", help="Output structured JSON.")
@@ -398,19 +497,29 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
-    handlers = {
-        "antigravity": install_antigravity,
-        "codex": install_codex,
-        "claude": install_claude,
-        "cursor": install_cursor,
-    }
-    res = handlers[args.target](
-        profile=args.profile,
-        python_exe=args.python_exe,
-        workspace_dir=args.workspace_dir,
-        dest=dest_path,
-        dry_run=bool(args.dry_run),
-    )
+    if args.target == "codex":
+        res = install_codex(
+            profile=args.profile,
+            python_exe=args.python_exe,
+            workspace_dir=args.workspace_dir,
+            dest=dest_path,
+            dry_run=bool(args.dry_run),
+            write_codex_config=bool(args.write_codex_config),
+            codex_config_path=Path(args.codex_config) if args.codex_config else None,
+        )
+    else:
+        handlers = {
+            "antigravity": install_antigravity,
+            "claude": install_claude,
+            "cursor": install_cursor,
+        }
+        res = handlers[args.target](
+            profile=args.profile,
+            python_exe=args.python_exe,
+            workspace_dir=args.workspace_dir,
+            dest=dest_path,
+            dry_run=bool(args.dry_run),
+        )
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0
 

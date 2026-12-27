@@ -24,7 +24,27 @@ General-purpose multimodal AI agents are great at conversing and writing code, y
 
 ---
 
-## 3-Minute Quick Start / 三分钟接入
+## One-Click Auto-Install / 一键自动下载接入
+
+### Option A · Tell Your AI Agent (一句话让 AI 自己装)
+
+> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`antigravity` / `codex` / `claude` / `cursor`），使用 `--profile full`，并完成体检与 MCP 冒烟测试。
+
+### Option B · One-Line Terminal Command / 一行终端命令自动装好
+
+```powershell
+# Windows PowerShell (Antigravity default; set $env:AIMR_TARGET="codex"|"claude"|"cursor" to switch)
+irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+```
+
+```bash
+# macOS / Linux Bash (pass --target codex|claude|cursor --workspace-dir "$PWD" as needed)
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
+```
+
+---
+
+## Manual Setup / 手动克隆接入
 
 ### 1. Install Dependencies / 安装依赖
 
@@ -48,20 +68,20 @@ python tools/install_agent_plugin.py --check
 
 ### 3. Install Into Your AI Agent / 一键安装到对应客户端
 
-Use `--profile full` (default: OpenCASCADE + SolidWorks), `--profile open` (pure cross-platform zero-COM), or `--profile solidworks` (SolidWorks-only minimal toolset). Optionally bind `--workspace-dir <your-cad-project>` so drawings and deliverables stay inside your own project folder!
+Use `--profile full` (default: OpenCASCADE + SolidWorks), `--profile open` (pure cross-platform zero-COM), or `--profile solidworks` (SolidWorks-only minimal toolset). Optionally bind `--workspace-dir <your-cad-project>` so drawings and deliverables across all 30 tools stay inside your own project folder!
 
 ```bash
 # Antigravity (~/.gemini/config/plugins/aimr-cad/)
 python tools/install_agent_plugin.py --target antigravity --profile full
 
-# Codex (~/.codex/skills/ + prints MCP config snippet for ~/.codex/config.toml)
-python tools/install_agent_plugin.py --target codex --profile full
+# Codex (~/.codex/skills/ + safely backs up & auto-merges ~/.codex/config.toml)
+python tools/install_agent_plugin.py --target codex --profile full --write-codex-config
 
 # Claude Code (prints plugin/MCP config or installs project .mcp.json)
-python tools/install_agent_plugin.py --target claude --profile full
+python tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
 
 # Cursor (writes/prints .cursor/mcp.json + .cursor/rules/aimr-cad.mdc)
-python tools/install_agent_plugin.py --target cursor --profile full
+python tools/install_agent_plugin.py --target cursor --profile full --workspace-dir /path/to/your-project
 
 # Preview changes safely without writing anything
 python tools/install_agent_plugin.py --target antigravity --dry-run

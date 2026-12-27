@@ -118,14 +118,56 @@ class AgentPluginPackagingTests(unittest.TestCase):
             self.assertIn("full", entry["args"])
             self.assertGreaterEqual(len(real["files_written"]), 8)
 
-            # 2. Codex
-            codex_dir = base / "codex_skills"
+            # 2. Codex (including safe idempotent config.toml auto-merge + backup)
+            codex_home = base / "codex_home"
+            codex_dir = codex_home / "skills"
+            codex_cfg = codex_home / "config.toml"
+            codex_home.mkdir()
+            codex_cfg.write_text('# User Codex config\nmodel = "gpt-5"\n\n[mcp_servers."other"]\ncommand = "echo"\n', encoding="utf-8")
             codex_res = installer.install_codex(
-                profile="solidworks", python_exe=sys.executable, workspace_dir=str(ws), dest=codex_dir, dry_run=False
+                profile="solidworks",
+                python_exe=sys.executable,
+                workspace_dir=str(ws),
+                dest=codex_dir,
+                dry_run=False,
+                write_codex_config=True,
+                codex_config_path=codex_cfg,
             )
             self.assertTrue((codex_dir / "cad-drawing-reconstruction" / "SKILL.md").is_file())
             self.assertTrue((codex_dir / "aimr-cad-mcp-snippet.toml").is_file())
             self.assertIn('mcp_servers."aimr-solidworks-agent"', codex_res["codex_config_toml_snippet"])
+            self.assertTrue(codex_res["codex_config"]["updated"])
+            self.assertTrue((codex_home / "config.toml.bak").is_file())
+            import tomllib
+            parsed_cfg = tomllib.loads(codex_cfg.read_text(encoding="utf-8"))
+            self.assertEqual(parsed_cfg["model"], "gpt-5")
+            self.assertIn("other", parsed_cfg["mcp_servers"])
+            self.assertIn("aimr-solidworks-agent", parsed_cfg["mcp_servers"])
+            # Re-running must be idempotent (replaces existing block without duplicating headers)
+            codex_res2 = installer.install_codex(
+                profile="solidworks",
+                python_exe=sys.executable,
+                workspace_dir=str(ws),
+                dest=codex_dir,
+                dry_run=False,
+                write_codex_config=True,
+                codex_config_path=codex_cfg,
+            )
+            self.assertTrue(codex_res2["codex_config"]["replaced_existing"])
+            self.assertEqual(codex_cfg.read_text(encoding="utf-8").count('[mcp_servers."aimr-solidworks-agent"]'), 1)
+            # Negative control: broken TOML must be refused rather than silently overwritten
+            bad_cfg = base / "bad_config.toml"
+            bad_cfg.write_text("model = [unclosed\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                installer.install_codex(
+                    profile="full",
+                    python_exe=sys.executable,
+                    workspace_dir=str(ws),
+                    dest=codex_dir,
+                    dry_run=False,
+                    write_codex_config=True,
+                    codex_config_path=bad_cfg,
+                )
 
             # 3. Claude Code
             claude_res = installer.install_claude(
@@ -173,6 +215,8 @@ class AgentPluginPackagingTests(unittest.TestCase):
             *PLUGIN_DIR.rglob("*"),
             *CLAUDE_DIR.rglob("*"),
             INSTALLER,
+            ROOT / "install.ps1",
+            ROOT / "install.sh",
             ROOT / "requirements-plugin.txt",
             ROOT / ".github" / "workflows" / "plugin-ci.yml",
             ROOT / "docs" / "SolidWorks Agent 插件.md",
@@ -186,6 +230,41 @@ class AgentPluginPackagingTests(unittest.TestCase):
             for pat in FORBIDDEN_LEAK_PATTERNS:
                 match = pat.search(text)
                 self.assertIsNone(match, f"Sensitive or personal path leak in {path}: {match.group(0) if match else ''}")
+
+    def test_one_line_bootstrap_installers_ascii_and_syntax(self):
+        ps1 = ROOT / "install.ps1"
+        sh = ROOT / "install.sh"
+        self.assertTrue(ps1.is_file(), "install.ps1 missing")
+        self.assertTrue(sh.is_file(), "install.sh missing")
+
+        # Keep both bootstrap installers strictly ASCII (PowerShell 5.1 UTF-8 safety + portable POSIX sh)
+        ps1_bytes = ps1.read_bytes()
+        sh_bytes = sh.read_bytes()
+        ps1_bytes.decode("ascii")
+        sh_bytes.decode("ascii")
+        # Shell script must strictly use LF endings for macOS/Linux curl | bash
+        self.assertNotIn(b"\r\n", sh_bytes, "install.sh must use LF line endings only")
+        self.assertIn(b"sumengxx/aimr-cad", ps1_bytes)
+        self.assertIn(b"sumengxx/aimr-cad", sh_bytes)
+        # PowerShell 5.1 `irm ... | iex` rejects top-level [ValidateSet(...)] / [CmdletBinding()]
+        self.assertNotIn(b"[ValidateSet(", ps1_bytes)
+        self.assertNotIn(b"[CmdletBinding(", ps1_bytes)
+
+        if sys.platform == "win32":
+            # Verify PowerShell AST parses with zero syntax errors
+            cmd = [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                (
+                    f"$t=$null; $e=$null; "
+                    f"[void][System.Management.Automation.Language.Parser]::ParseFile('{ps1}', [ref]$t, [ref]$e); "
+                    f"if ($e.Count -gt 0) {{ $e | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}"
+                ),
+            ]
+            subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=20)
+        else:
+            subprocess.run(["bash", "-n", str(sh)], check=True, capture_output=True, text=True, timeout=20)
 
 
 if __name__ == "__main__":
