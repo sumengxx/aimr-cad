@@ -116,6 +116,18 @@ python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
 
 Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** · Native SolidWorks contract & workflow: **[docs/SolidWorks Agent 插件.md](docs/SolidWorks%20Agent%20插件.md)**.
 
+### Try It in 10 Seconds (Copy-Paste Right After Install / 装完直接复制这 3 句试玩)
+
+- **1. Zero-SolidWorks 10-Second Demo (Works on Windows / macOS / Linux · 3D Print Ready):**
+  > 用 `aimr-cad` 生成一个国标 GB/T 1357 模数 2、20 齿、齿宽 16 mm、内孔 Ø14 带键槽的渐开线直齿轮 `.STEP`，再用 `occ_render_step_preview` 输出带 `Y=0` 剖切的 3D 渲染预览图、交互 `.glb` 和可直接丢进切片软件 3D 打印的 `.3mf`。
+  > *(English: Use `aimr-cad` to generate a GB/T 1357 module-2, 20-tooth, 16 mm face-width involute spur gear with a Ø14 keyed bore as `.STEP`, then run `occ_render_step_preview` to render a `Y=0` 3D cutaway PNG plus interactive `.glb` and 3D-printable `.3mf`.)*
+
+- **2. Full Cross-Platform Engineering Loop (CAD + DFM + GB/T A3 Drawing + C3D10 Hydraulic FEA):**
+  > 用 `aimr-cad` 建一个外径 Ø50、内孔 Ø30、高 50 mm 的 45 号钢厚壁受压套筒，执行独立 B-rep 验收、CNC 可制造性 DFM 审查、导出国标 A3 工程图（PDF + 8 图层 DXF），并对内腔施加 10 MPa 液压跑 3D C3D10 有限元校核安全系数。
+
+- **3. Guarded SolidWorks Drawing Reconstruction or In-Place Fillet Finishing (Windows + SolidWorks):**
+  > 对图纸 `./drawing.png` 先做网格/局部放大裁切与防瞎猜尺寸闭合审计，再重建可编辑 SolidWorks 原生 `.SLDPRT` 并完成独立 B-rep 与只读重开验收（或对已有 `.SLDPRT` 用 `solidworks_edit_part` 先只读体检锐边清单，再安全补齐 R3 圆角并同步导出 `.STEP`）。
+
 ---
 
 ## Architecture / 核心架构
