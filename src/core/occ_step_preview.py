@@ -938,6 +938,43 @@ def export_meshes_to_3mf(
     return out_path
 
 
+def _visual_text_width(text: str) -> float:
+    """Estimate normalized monospace character width (CJK/fullwidth ≈ 1.85, ASCII ≈ 1.0)."""
+    w = 0.0
+    for ch in text:
+        w += 1.85 if ord(ch) > 0x2E7F else 1.0
+    return w
+
+
+def _fit_figure_header(text: str, fig_width_in: float, *, base_fs: float = 13.5, min_fs: float = 9.0) -> tuple[str, float, float]:
+    """Return (possibly wrapped header text, fontsize_pt, top_margin) guaranteed not to clip margins."""
+    import textwrap
+
+    clean = " ".join(str(text or "").split())
+    vis_w = max(1.0, _visual_text_width(clean))
+    # Empirical bold sans-serif fit inside 92% of figure width: ~6.7 ASCII chars per inch at 13.5 pt
+    usable_in = max(5.0, float(fig_width_in) * 0.92)
+    cap_at_base = usable_in * (6.7 * (13.5 / base_fs))
+    if vis_w <= cap_at_base:
+        return clean, base_fs, 0.935
+
+    scaled_fs = base_fs * (cap_at_base / vis_w)
+    if scaled_fs >= min_fs:
+        return clean, round(scaled_fs, 2), 0.935
+
+    # Still wider than 1 line at min_fs -> cleanly wrap into 2 lines and slightly adjust top margin
+    cap_at_min = usable_in * (6.7 * (13.5 / min_fs))
+    avg_char_w = vis_w / max(1, len(clean))
+    wrap_chars = max(24, int(cap_at_min / max(avg_char_w, 1.0)))
+    lines = textwrap.wrap(clean, width=wrap_chars, break_long_words=False, break_on_hyphens=False)
+    if len(lines) > 2:
+        lines = [lines[0], " ".join(lines[1:])]
+        line2_w = max(_visual_text_width(lines[0]), _visual_text_width(lines[1]))
+        fs_2 = max(7.8, min(min_fs, min_fs * (cap_at_min / max(1.0, line2_w))))
+        return "\n".join(lines), round(fs_2, 2), 0.908
+    return "\n".join(lines), round(min_fs, 2), 0.912
+
+
 def render_step_preview(
     step_path: str | Path,
     *,
@@ -1036,9 +1073,13 @@ def render_step_preview(
     dims = full_data["dims_mm"]
     vol_cm3 = full_data["total_volume_mm3"] / 1000.0
     header_title = str(title or stem)
+    full_header = f"{header_title}  —  3D B-Rep Visual Verification Preview"
+    fitted_header, header_fs, top_margin = _fit_figure_header(full_header, figsize[0], base_fs=13.5, min_fs=9.5)
     fig.suptitle(
-        f"{header_title}  —  3D B-Rep Visual Verification Preview",
-        fontsize=13.5, fontweight="bold", color="#0f2942", y=0.985,
+        fitted_header,
+        fontsize=header_fs, fontweight="bold", color="#0f2942",
+        y=0.986 if "\n" not in fitted_header else 0.990,
+        linespacing=1.18,
     )
     footer_text = (
         f"Envelope: {dims[0]:.2f} × {dims[1]:.2f} × {dims[2]:.2f} mm   |   "
@@ -1047,8 +1088,11 @@ def render_step_preview(
         + (f"   |   Cutaway: {section_meta['label']}" if section_meta else "")
         + "   |   AIMR Zero-COM 3D Renderer"
     )
-    fig.text(0.5, 0.012, footer_text, ha="center", va="bottom", fontsize=9.0, color="#475569")
-    fig.subplots_adjust(left=0.018, right=0.982, top=0.935, bottom=0.048, wspace=0.035, hspace=0.05)
+    footer_w = _visual_text_width(footer_text)
+    footer_cap = max(5.0, float(figsize[0]) * 0.94) * (10.2)
+    footer_fs = 9.0 if footer_w <= footer_cap else max(6.8, round(9.0 * (footer_cap / footer_w), 2))
+    fig.text(0.5, 0.012, footer_text, ha="center", va="bottom", fontsize=footer_fs, color="#475569")
+    fig.subplots_adjust(left=0.018, right=0.982, top=top_margin, bottom=0.048, wspace=0.035, hspace=0.05)
 
     preview_png = dest_dir / f"{stem}_preview_3d.png"
     fig.savefig(preview_png, dpi=int(dpi))

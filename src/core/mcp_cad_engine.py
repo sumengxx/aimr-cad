@@ -459,7 +459,10 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "instruction": {"type": "object", "description": "Schema v2 建模指令（与 step_path 至少提供一个）"},
                     "process": {
                         "type": "string",
-                        "description": "加工工艺：cnc_machining（默认）/ sheet_metal / injection_molding / additive_3dp / turning",
+                        "description": (
+                            "加工工艺（规范名）：cnc_machining（默认）/ shaft_bearing / sheet_metal / casting_molding / fdm_3d_print；"
+                            "兼容别名：turning→shaft_bearing、injection_molding/casting→casting_molding、additive_3dp→fdm_3d_print、cnc_milling→cnc_machining"
+                        ),
                     },
                     "material": {"type": "string", "description": "材料牌号（如 6061-T6 / 45钢 / Q235B）"},
                     "pull_axis": {"type": "string", "description": "注塑/机加工主轴向：X / Y / Z（默认 Z）"},
@@ -1216,9 +1219,18 @@ def _tool_dfm_audit_part(args: dict[str, Any], *, project_root: Path) -> dict[st
     if not step_raw and not instr:
         return make_json_result({"ok": False, "error": "至少需要提供 step_path 或 instruction 之一"}, is_error=True)
 
-    process = str(args.get("process") or "cnc_machining").strip()
-    if process == "cnc_milling":
-        process = "cnc_machining"
+    raw_process = str(args.get("process") or "cnc_machining").strip()
+    process = dfm_audit.normalize_process_name(raw_process)
+    if process not in dfm_audit.PROCESS_CATALOG:
+        return make_json_result(
+            {
+                "ok": False,
+                "error": f"不支持的 DFM 工艺类型：{raw_process!r}",
+                "supported_processes": list(dfm_audit.PROCESS_CATALOG.keys()),
+                "supported_aliases": sorted(dfm_audit.PROCESS_ALIASES.keys()),
+            },
+            is_error=True,
+        )
     material = str(args.get("material") or "").strip() or None
     pull_axis = str(args.get("pull_axis") or "Z").strip().upper()
 
@@ -1229,6 +1241,8 @@ def _tool_dfm_audit_part(args: dict[str, Any], *, project_root: Path) -> dict[st
         "process": process,
         "material": material,
     }
+    if raw_process.strip().lower() != process:
+        result["requested_process"] = raw_process
     if step_raw:
         sp = resolve_safe_read_path(step_raw, project_root=project_root, must_exist=True)
         brep_res = dfm_audit.audit_step_brep_dfm(sp, process=process, material=material or "Q235", pull_axis=pull_axis)

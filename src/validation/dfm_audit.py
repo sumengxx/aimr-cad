@@ -83,6 +83,45 @@ PROCESS_CATALOG: dict[str, dict[str, Any]] = {
     },
 }
 
+PROCESS_ALIASES: dict[str, str] = {
+    "cnc": "cnc_machining",
+    "cnc_milling": "cnc_machining",
+    "milling": "cnc_machining",
+    "machining": "cnc_machining",
+    "cnc_turning": "cnc_machining",
+    "turning": "shaft_bearing",
+    "lathe": "shaft_bearing",
+    "shaft": "shaft_bearing",
+    "shaft_turning": "shaft_bearing",
+    "bearing": "shaft_bearing",
+    "sheet": "sheet_metal",
+    "bending": "sheet_metal",
+    "stamping": "sheet_metal",
+    "casting": "casting_molding",
+    "molding": "casting_molding",
+    "injection_molding": "casting_molding",
+    "injection": "casting_molding",
+    "die_casting": "casting_molding",
+    "sand_casting": "casting_molding",
+    "additive_3dp": "fdm_3d_print",
+    "3d_print": "fdm_3d_print",
+    "3d_printing": "fdm_3d_print",
+    "additive": "fdm_3d_print",
+    "fdm": "fdm_3d_print",
+    "sla": "fdm_3d_print",
+    "sls": "fdm_3d_print",
+}
+
+
+def normalize_process_name(process: str | None) -> str:
+    """Resolve canonical DFM process key from official IDs or common industrial aliases."""
+    raw = str(process or "cnc_machining").strip().lower().replace("-", "_").replace(" ", "_")
+    if not raw:
+        return "cnc_machining"
+    if raw in PROCESS_CATALOG:
+        return raw
+    return PROCESS_ALIASES.get(raw, raw)
+
 # Authoritative SKF / GB/T 276 & GB/T 297 bearing mounting reference table
 # (d_mm, D_mm, B_mm, rs_min_mm, ra_max_mm, h_shoulder_min_mm, h_shoulder_max_mm, type)
 SKF_BEARING_MOUNTING_TABLE: dict[str, dict[str, Any]] = {
@@ -357,9 +396,9 @@ def audit_instruction_dfm(
     options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run authoritative pre-build DFM audit on a Schema v1/v2 modeling instruction or spec."""
-    proc = str(process or "cnc_machining").strip().lower()
+    proc = normalize_process_name(process)
     if proc not in PROCESS_CATALOG:
-        raise ValueError(f"不支持的 DFM 工艺类型：{proc!r}（可选：{', '.join(PROCESS_CATALOG)}）")
+        raise ValueError(f"不支持的 DFM 工艺类型：{process!r}（可选：{', '.join(PROCESS_CATALOG)}）")
     opts = dict(options or {})
     mfg_meta = instruction.get("manufacturing") if isinstance(instruction.get("manufacturing"), dict) else {}
     dens, mat_family, mat_name = _resolve_density_and_class(
@@ -788,9 +827,9 @@ def audit_step_brep_dfm(
     """
     import gmsh  # type: ignore
 
-    proc = str(process or "cnc_machining").strip().lower()
+    proc = normalize_process_name(process)
     if proc not in PROCESS_CATALOG:
-        raise ValueError(f"不支持的 DFM 工艺类型：{proc!r}")
+        raise ValueError(f"不支持的 DFM 工艺类型：{process!r}（可选：{', '.join(PROCESS_CATALOG)}）")
     p = Path(step_path).resolve()
     if not p.is_file():
         raise FileNotFoundError(f"STEP 文件不存在：{p}")

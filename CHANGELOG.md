@@ -4,6 +4,24 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.6.1] - 2026-12-28 — 工业装配体压测 4 项修复与体验强化（DFM 别名对齐 / A3 装配图 BOM 合行与 28 球标 / 3D 预览自适应长标题 / 128 实例装配上限）
+
+### Fixed & Improved — 基于 49 实例单级斜/直齿轮减速器全链路压测落地的 4 项修复
+- **`dfm_audit_part` 工艺枚举对齐与常用别名兼容（`src/validation/dfm_audit.py`, `src/core/mcp_cad_engine.py`）**：
+  - 新增 `PROCESS_ALIASES` 与 `normalize_process_name()`，全面兼容 `turning → shaft_bearing`、`injection_molding` / `casting → casting_molding`、`additive_3dp → fdm_3d_print`、`cnc_milling → cnc_machining`；
+  - 同步对齐 MCP 工具 schema 文档，并在传入未知工艺名时返回结构化 `isError=True` 与支持列表，消除未捕获 `ValueError`。
+- **GB/T 14689 A3 装配图同件 BOM 自动合并、材料列精简与 28 项球标覆盖（`src/drawing/production_drawing.py`, `src/core/occ_assembly.py`）**：
+  - 装配体零件记录保留 `source_step_file` / `sku` / `drawing_no`；明细表自动按图号、共享 STEP 文件或剥离实例位置后缀（如 `#1`、`(Input -Y)`）合并同件数量与总重，自动提取 `GBX-01` / `COTS-10` 零件代号、拓宽零件名称列并精简材料列括号国标号消除截断；
+  - 爆炸图序号球标由 18 项扩展至顶/右/左三边分布的 **28** 项独立件全覆盖。
+- **零 COM 3D 预览图超长标题自适应缩放与双行折行（`src/core/occ_step_preview.py`）**：
+  - 新增 `_fit_figure_header()` 按画布宽度与中英文字符视觉宽度自动缩放字号或双行换行并联动 `top` 边距，彻底杜绝页眉左右裁切。
+- **纯开源 3D 装配实例上限翻倍提升（`src/core/occ_assembly.py`）**：
+  - 将 `_MAX_ASSEMBLY_PARTS` 从 `48` 提升至 **`128`**，完整覆盖含数十颗端盖/法兰紧固件的工业级多件总成（已实测 49 实例 / 100,829 STEP 实体单级直齿圆柱齿轮减速器 0 静态干涉 + 360° 11 工位齿轮 2:1 联动啮合 0 碰撞）。
+- **回归测试接入双平台 CI（`tests/test_v161_industrial_assembly_fixes.py`, `.github/workflows/plugin-ci.yml`）**：
+  - 覆盖全部 4 项修复并纳入 Ubuntu + Windows 跨平台零 COM 自动化测试矩阵。
+
+---
+
 ## [Plugin 1.6.0] - 2026-12-28 — 原生 SolidWorks 受守卫在位局部改参/补圆角倒角工具 (`solidworks_edit_part`)
 
 ### Added — 原生 `.SLDPRT` 在位局部编辑与三段守卫闭环 (`src/core/solidworks_native_edit.py`, `src/core/solidworks_agent_mcp.py`, `tools/mcp_server.py`)

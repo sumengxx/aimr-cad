@@ -83,6 +83,7 @@ def _normalize_color(raw: Any, idx: int) -> list[float]:
 
 
 _MIN_OVERLAP_MM3 = 0.05
+_MAX_ASSEMBLY_PARTS = 128
 _MATE_POSITION_TOL_MM = 0.01
 _MATE_ANGLE_TOL_DEG = 0.01
 _AXIAL_MATES = {"axis_align", "bolt_circle_align"}
@@ -767,8 +768,8 @@ def build_occ_assembly(
 
     if not isinstance(parts, list) or len(parts) < 1:
         raise ValueError("多零件装配至少需要 1 个零件项。")
-    if len(parts) > 48:
-        raise ValueError("单次纯开源 3D 装配最多支持 48 个零件实例。")
+    if len(parts) > _MAX_ASSEMBLY_PARTS:
+        raise ValueError(f"单次纯开源 3D 装配最多支持 {_MAX_ASSEMBLY_PARTS} 个零件实例。")
 
     asm_param_res: dict[str, Any] | None = None
     if params or param_overrides:
@@ -831,7 +832,10 @@ def build_occ_assembly(
             "id": pid,
             "name": pname,
             "role": str(raw_p.get("role") or "").strip().lower(),
+            "sku": str(raw_p.get("sku") or "").strip() or None,
+            "drawing_no": str(raw_p.get("drawing_no") or "").strip() or None,
             "step_path": sp,
+            "source_step_is_shared": bool(raw_p.get("step_path")),
             "pos_mm": raw_p.get("pos_mm") or [0.0, 0.0, 0.0],
             "rot_deg": raw_p.get("rot_deg") or [0.0, 0.0, 0.0],
             "mate_to": raw_p.get("mate_to"),
@@ -1066,6 +1070,10 @@ def build_occ_assembly(
                     "name": spec["name"],
                     "role": spec["role"],
                     "material": spec["material"],
+                    **({"sku": spec["sku"]} if spec.get("sku") else {}),
+                    **({"drawing_no": spec["drawing_no"]} if spec.get("drawing_no") else {}),
+                    "source_step_file": str(spec["step_path"].resolve()) if spec.get("source_step_is_shared") else None,
+                    "source_step_name": spec["step_path"].name,
                     "color": spec["color"],
                     "pos_mm": spec["pos_mm"],
                     "rot_deg": spec["rot_deg"],

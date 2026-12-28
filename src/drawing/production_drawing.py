@@ -1902,17 +1902,53 @@ def render_assembly_drawing_pdf(
     dx, dy, dz = max(xmax - xmin, 1.0), max(ymax - ymin, 1.0), max(zmax - zmin, 1.0)
 
     # Deduplicate identical parts into GB/T 10609.2 BOM rows (preserving item numbers & representative centroid)
+    _INST_SUFFIX_RE = re.compile(
+        r"(?:\s+#\d+|\s*[-_]\s*#?\d+|\s*\(\s*(?:#?\d+|(?:input|output|front|rear|left|right|top|bottom|upper|lower|in|out|side)?\s*[+-]?[xyz]?|(?:input|output|front|rear|left|right|top|bottom|upper|lower))\s*\))$",
+        re.IGNORECASE,
+    )
+    _CODE_PREFIX_RE = re.compile(r"^([A-Z]{2,8}[-_]\d{1,4}[A-Z]?)\s+(.+)$")
+
+    def _canonicalize_bom_entry(rec: dict[str, Any], idx_p: int) -> tuple[tuple[Any, ...], str, str | None]:
+        raw_name = str(rec.get("name") or rec.get("id") or f"Part_{idx_p + 1}").strip()
+        mat_s = str(rec.get("material") or "待确认").strip()
+        explicit_code = str(rec.get("drawing_no") or rec.get("sku") or "").strip() or None
+        clean_name = raw_name
+        while True:
+            stripped = _INST_SUFFIX_RE.sub("", clean_name).strip()
+            if not stripped or stripped == clean_name:
+                break
+            clean_name = stripped
+
+        derived_code = explicit_code
+        display_name = clean_name
+        m_code = _CODE_PREFIX_RE.match(clean_name)
+        if m_code and not derived_code:
+            derived_code = m_code.group(1).strip()
+            display_name = m_code.group(2).strip() or clean_name
+        elif m_code and derived_code == m_code.group(1).strip():
+            display_name = m_code.group(2).strip() or clean_name
+
+        step_ref = str(rec.get("source_step_file") or rec.get("step_path") or "").strip()
+        is_inline_tmp = bool(step_ref) and ("/_parts/" in step_ref.replace("\\", "/").lower())
+        if explicit_code:
+            gkey: tuple[Any, ...] = ("code", explicit_code.lower(), mat_s.lower())
+        elif step_ref and not is_inline_tmp:
+            gkey = ("step", Path(step_ref).name.lower(), step_ref.replace("\\", "/").lower(), mat_s.lower())
+        else:
+            m_val_k = rec.get("mass_kg") if rec.get("mass_kg") is not None else rec.get("unit_mass_kg")
+            mass_bucket = round(float(m_val_k), 3) if isinstance(m_val_k, (int, float)) else None
+            gkey = ("name", (derived_code or "").lower(), display_name.lower(), mat_s.lower(), mass_bucket)
+        return gkey, display_name, derived_code
+
     bom_rows: list[dict[str, Any]] = []
-    bom_key_map: dict[tuple[str, str], int] = {}
+    bom_key_map: dict[tuple[Any, ...], int] = {}
     part_item_no: list[int] = []
     for idx_p, rec in enumerate(part_rows):
-        pname = str(rec.get("name") or rec.get("id") or f"Part_{idx_p + 1}")
         mat = str(rec.get("material") or "待确认")
-        dno_p = str(rec.get("drawing_no") or rec.get("sku") or f"P{idx_p + 1:02d}")
         qty_p = max(1, int(rec.get("qty") or 1))
         m_val = rec.get("mass_kg") if rec.get("mass_kg") is not None else rec.get("unit_mass_kg")
         unit_m = float(m_val) if isinstance(m_val, (int, float)) else None
-        key = (pname, mat)
+        key, display_name, derived_code = _canonicalize_bom_entry(rec, idx_p)
         if key in bom_key_map:
             bi = bom_key_map[key]
             bom_rows[bi]["qty"] += qty_p
@@ -1924,8 +1960,8 @@ def render_assembly_drawing_pdf(
             bom_key_map[key] = len(bom_rows)
             bom_rows.append({
                 "item_no": ino,
-                "drawing_no": dno_p,
-                "name": pname,
+                "drawing_no": derived_code or f"P{ino:02d}",
+                "name": display_name,
                 "qty": qty_p,
                 "material": mat,
                 "unit_mass_kg": round(unit_m, 4) if unit_m is not None else None,
@@ -2086,10 +2122,13 @@ def render_assembly_drawing_pdf(
         if dxf_writer is not None:
             dxf_writer.add_line(x1_i, y1_i, x2_i, y2_i, layer="OUTLINE")
 
-    # Draw numbered circular balloon callouts neatly staggered along top & right edges of ISO box
+    # Draw numbered circular balloon callouts neatly staggered along top, right & left edges of ISO box (up to 28 unique items)
     balloon_count = 0
-    ordered_bom = bom_rows[:18]
+    ordered_bom = bom_rows[:28]
     n_bal = len(ordered_bom)
+    n_top = min(10, n_bal)
+    n_right = min(9, max(0, n_bal - n_top))
+    n_left = min(9, max(0, n_bal - n_top - n_right))
     for bi, brow in enumerate(ordered_bom):
         ino = brow["item_no"]
         if ino in iso_anchors:
@@ -2099,29 +2138,37 @@ def render_assembly_drawing_pdf(
             frac = (bi + 0.5) / max(1, n_bal)
             ax_pt = iso_zone[0] + 24.0 + frac * (iso_zone[2] - iso_zone[0] - 48.0)
             ay_pt = iso_zone[1] + 0.5 * (iso_zone[3] - iso_zone[1])
-        # Alternate top row & right column so balloons never pile up
-        if bi < 10:
-            bx = iso_zone[0] + 10.0 + bi * ((iso_zone[2] - iso_zone[0] - 20.0) / max(1, min(10, n_bal) - 1 if min(10, n_bal) > 1 else 1))
-            by = iso_zone[3] - 8.0
+        # Distribute along top (up to 10), right (up to 9), and left (up to 9) edges without overlap
+        if bi < n_top:
+            step_x = (iso_zone[2] - iso_zone[0] - 20.0) / max(1, n_top - 1) if n_top > 1 else 0.0
+            bx = (iso_zone[0] + 10.0 + bi * step_x) if n_top > 1 else 0.5 * (iso_zone[0] + iso_zone[2])
+            by = iso_zone[3] - 7.5
+        elif bi < n_top + n_right:
+            ri = bi - n_top
+            step_y = min(11.5, (iso_zone[3] - iso_zone[1] - 26.0) / max(1, n_right - 1)) if n_right > 1 else 0.0
+            bx = iso_zone[2] - 8.0
+            by = iso_zone[3] - 18.0 - ri * step_y
         else:
-            bx = iso_zone[2] - 8.5
-            by = iso_zone[3] - 18.0 - (bi - 10) * 11.5
+            li = bi - n_top - n_right
+            step_y = min(11.5, (iso_zone[3] - iso_zone[1] - 26.0) / max(1, n_left - 1)) if n_left > 1 else 0.0
+            bx = iso_zone[0] + 8.0
+            by = iso_zone[3] - 18.0 - li * step_y
         ax.annotate("", xy=(ax_pt, ay_pt), xytext=(bx, by),
                     arrowprops=dict(arrowstyle="-|>", lw=0.55, color="#1d4ed8", mutation_scale=6.5))
-        ax.add_patch(Circle((bx, by), 3.4, facecolor="#ffffff", edgecolor="#1d4ed8", lw=0.8, zorder=5))
-        ax.text(bx, by, str(ino), ha="center", va="center", fontsize=6.2, fontweight="bold", color="#1e3a8a", zorder=6)
+        ax.add_patch(Circle((bx, by), 3.3, facecolor="#ffffff", edgecolor="#1d4ed8", lw=0.8, zorder=5))
+        ax.text(bx, by, str(ino), ha="center", va="center", fontsize=6.0, fontweight="bold", color="#1e3a8a", zorder=6)
         if dxf_writer is not None:
-            dxf_writer.add_balloon(ax_pt, ay_pt, bx, by, ino, radius=3.4)
+            dxf_writer.add_balloon(ax_pt, ay_pt, bx, by, ino, radius=3.3)
         balloon_count += 1
 
-    ax.text(0.5 * (iso_zone[0] + iso_zone[2]), iso_zone[1] + 2.5, f"装配等轴测爆炸视图与序号引出 (Exploded ISO · {balloon_count} 项)", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#334155")
+    ax.text(0.5 * (iso_zone[0] + iso_zone[2]), iso_zone[1] + 2.5, f"装配等轴测爆炸视图与序号引出 (Exploded ISO · {balloon_count}/{len(bom_rows)} 项)", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color="#334155")
 
     # 4. Right-Side GB/T 10609.2 Assembly BOM Table (x=[230, 410], y=[104, 276])
     bom_box = (230.0, 104.0, 410.0, 276.0)
     ax.add_patch(Rectangle((bom_box[0], bom_box[1]), bom_box[2] - bom_box[0], bom_box[3] - bom_box[1], facecolor="#ffffff", edgecolor="#0f172a", lw=0.9))
     ax.add_patch(Rectangle((bom_box[0], bom_box[3] - 8.5), bom_box[2] - bom_box[0], 8.5, facecolor="#e2e8f0", edgecolor="#0f172a", lw=0.8))
     ax.text(0.5 * (bom_box[0] + bom_box[2]), bom_box[3] - 4.25, "装配明细栏 (GB/T 10609.2 BOM)", ha="center", va="center", fontsize=7.0, fontweight="bold", color="#0f172a")
-    col_xs = [230.0, 244.0, 286.0, 344.0, 358.0, 388.0, 410.0]
+    col_xs = [230.0, 241.0, 274.0, 344.0, 357.0, 387.0, 410.0]
     col_hdrs = ["序号", "代号/SKU", "零件名称", "数量", "材料", "总重(kg)"]
     hdr_y = bom_box[3] - 15.0
     ax.plot([bom_box[0], bom_box[2]], [hdr_y, hdr_y], color="#334155", lw=0.7)
@@ -2130,28 +2177,50 @@ def render_assembly_drawing_pdf(
     for cx_l in col_xs[1:-1]:
         ax.plot([cx_l, cx_l], [bom_box[1], bom_box[3] - 8.5], color="#64748b", lw=0.5)
 
-    row_h = min(7.2, max(4.8, (hdr_y - bom_box[1] - 2.0) / max(1, len(bom_rows))))
+    avail_bom_h = hdr_y - bom_box[1] - 1.5
+    row_h = min(7.4, max(3.6, avail_bom_h / max(1, len(bom_rows))))
+    max_visible_rows = max(1, int(avail_bom_h // row_h))
+    overflow_rows = max(0, len(bom_rows) - max_visible_rows)
+    render_rows = bom_rows[: max_visible_rows - 1] if overflow_rows > 0 else bom_rows
     ry = hdr_y
     if dxf_writer is not None:
         dxf_writer.add_rect(bom_box[0], bom_box[1], bom_box[2] - bom_box[0], bom_box[3] - bom_box[1], layer="BORDER")
         dxf_writer.add_text(bom_box[0] + 4.0, bom_box[3] - 5.5, "ASSEMBLY BOM (GB/T 10609.2)", height=2.4, layer="TEXT")
-    for brow in bom_rows:
+    for brow in render_rows:
         if ry - row_h < bom_box[1] + 0.5:
             break
         ry -= row_h
         ax.plot([bom_box[0], bom_box[2]], [ry, ry], color="#cbd5e1", lw=0.45)
+        raw_dno = str(brow["drawing_no"])
+        raw_nm = str(brow["name"])
+        raw_mat = str(brow["material"])
+        if len(raw_mat) > 13:
+            compact_mat = re.sub(r"\s*\([^)]*\)\s*$", "", raw_mat).strip()
+            if compact_mat:
+                raw_mat = compact_mat
         vals = [
             str(brow["item_no"]),
-            str(brow["drawing_no"])[:14],
-            str(brow["name"])[:18],
+            raw_dno[:15] + ("…" if len(raw_dno) > 15 else ""),
+            raw_nm[:30] + ("…" if len(raw_nm) > 30 else ""),
             str(brow["qty"]),
-            str(brow["material"])[:10],
+            raw_mat[:13] + ("…" if len(raw_mat) > 13 else ""),
             f"{brow['total_mass_kg']:.3f}" if isinstance(brow.get("total_mass_kg"), (int, float)) else "-",
         ]
+        base_cell_fs = 5.4 if row_h >= 4.8 else 4.6
         for ci, txt in enumerate(vals):
-            ax.text(0.5 * (col_xs[ci] + col_xs[ci + 1]), ry + row_h * 0.5, txt, ha="center", va="center", fontsize=5.4, color="#0f172a")
+            cell_fs = base_cell_fs
+            if ci == 2 and len(txt) > 22:
+                cell_fs = max(4.3, base_cell_fs - 0.7)
+            elif ci == 4 and len(txt) > 10:
+                cell_fs = max(4.4, base_cell_fs - 0.5)
+            ax.text(0.5 * (col_xs[ci] + col_xs[ci + 1]), ry + row_h * 0.5, txt, ha="center", va="center", fontsize=cell_fs, color="#0f172a")
         if dxf_writer is not None:
-            dxf_writer.add_text(bom_box[0] + 3.0, ry + 1.5, f"{vals[0]}. {vals[1]} | {vals[2]} x{vals[3]} | {vals[4]} | {vals[5]}kg", height=1.8, layer="TEXT")
+            dxf_writer.add_text(bom_box[0] + 3.0, ry + 1.3, f"{vals[0]}. {vals[1]} | {vals[2]} x{vals[3]} | {vals[4]} | {vals[5]}kg", height=1.7, layer="TEXT")
+    if overflow_rows > 0 and ry - row_h >= bom_box[1] + 0.5:
+        ry -= row_h
+        ax.plot([bom_box[0], bom_box[2]], [ry, ry], color="#cbd5e1", lw=0.45)
+        omitted_cnt = len(bom_rows) - len(render_rows)
+        ax.text(0.5 * (bom_box[0] + bom_box[2]), ry + row_h * 0.5, f"… 其余 {omitted_cnt} 种详见配套电子 BOM 清单", ha="center", va="center", fontsize=4.8, color="#475569")
 
     # 5. Assembly Technical Requirements (x=[230, 410], y=[69, 101])
     ax.add_patch(Rectangle((230.0, 69.0), 180.0, 32.0, facecolor="#ffffff", edgecolor="#334155", lw=0.8))
