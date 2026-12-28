@@ -58,7 +58,8 @@ Whenever the drawing has **ribs/stiffeners, mounting ears, internal flow passage
 2. Call `solidworks_build_reconstruction` with `batch_path`, `preflight_sha256`, `native_pid`, and a fresh `run_id`.
    - For simple parts (< 40 s), synchronous call (`async_mode=false`) returns directly.
    - For complex multi-feature castings/housings (60–150 s), pass `async_mode=true` to avoid MCP client timeouts, then poll `solidworks_read_reconstruction_result(run_id=...)` until `status != "running"`.
-   - If resuming from a verified checkpoint, pass the same `resume_checkpoint` to BOTH preflight and build.
+   - If modifying an already-verified `.SLDPRT` (e.g., adjusting a blind cut depth, tweaking a named dimension `D1@Sketch2`, or appending finishing fillets/chamfers without rebuilding the whole tree), use `solidworks_edit_part` (`mode="preflight"` → `mode="inspect"` to read exact feature/dimension/sharp-edge coordinates → `mode="apply"` with `preflight_sha256` & live `native_pid`; see `aimr://solidworks/edit-guide`).
+- If resuming from a verified checkpoint, pass the same `resume_checkpoint` to BOTH preflight and build.
 
 ## Step 6: Independent Verification & Read-Only Reopen Audit
 - Inspect `solidworks_read_reconstruction_result(run_id=...)`:

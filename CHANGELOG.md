@@ -4,6 +4,16 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.6.0] - 2026-12-28 — 原生 SolidWorks 受守卫在位局部改参/补圆角倒角工具 (`solidworks_edit_part`)
+
+### Added — 原生 `.SLDPRT` 在位局部编辑与三段守卫闭环 (`src/core/solidworks_native_edit.py`, `src/core/solidworks_agent_mcp.py`, `tools/mcp_server.py`)
+- **新增受守卫 MCP 工具 `solidworks_edit_part`（`--profile solidworks` 升级至 9 工具，`--profile full` 升级至 33 工具 / 10 资源）**：
+  - **三模式全守卫闭环**：`preflight`（纯离线零 COM 校验操作清单、源 `.SLDPRT` 哈希与可选 `requirements_file` 并签发密码学 `preflight_sha256`）→ `inspect`（受守卫只读体检，返回完整原生特征树、全部命名尺寸参数 `D1@Sketch1` 及锐边坐标清单 `points_mm`）→ `apply`（隔离工作进程 `--_edit-worker` 在独立副本上原地修改、`new_part_calls = 0` 不破坏原件与上游特征 ID，保存新 `.SLDPRT` 与可选 `.STEP`，强制执行只读重开验收 `OpenDoc6(..., 3)` 与 SHA-256 一致性核对）；
+  - **四类高频工程编辑算子**：`edit_cut_depth`（原地改盲切深度 + 失败自动回滚）、`edit_dimension`（严格核对 `expected_before_mm` 原值后改参 + 失败自动回滚）、`add_fillet`（支持 `all_sharp` / `selected_edges` / `surface_edges` + 可选 `fallback_per_edge=true` 逐边容错且诚实报告失败边 + 独立主曲率半径验证）、`add_chamfer`（支持角度-距离与双距离非对称倒角）；
+  - **进程与安全守卫同步升级（`src/core/native_session_guard.py`）**：将 `--_edit-worker` 纳入并发原生工作进程隔离围栏，杜绝多进程并行撞击 SolidWorks COM；新增 MCP 资源 `aimr://solidworks/edit-guide` 与跨平台零 COM 回归测试 `tests/test_workbench_v160_solidworks_edit.py` 并接入双平台 CI。
+
+---
+
 ## [Plugin 1.5.0] - 2026-12-28 — 零 COM 3D 工作室渲染自检 + `.glb`/`.3mf` 交付 + 跨平台纯开源防瞎猜审计闭环 + 一键增量升级
 
 ### Added — 视觉自检闭环、跨平台防瞎猜审计、增量升级与实拍成果画廊 (`src/core/`, `tools/`, `assets/showcase/`, `README.md`)

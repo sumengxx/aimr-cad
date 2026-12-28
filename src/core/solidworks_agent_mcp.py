@@ -16,7 +16,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
-from . import reconstruction, workflow_runner as workflow
+from . import reconstruction, solidworks_native_edit as native_edit, workflow_runner as workflow
 
 MCP_SERVER_NAME = "aimr-solidworks-agent"
 MCP_SERVER_VERSION = "0.1.0"
@@ -96,6 +96,10 @@ def get_tool_definitions():
               ["source_path", "part_id", "part_name"], writes=True),
         _tool("solidworks_assemble_editable", "预检后生成带可编辑配合的原生装配并独立重开。preflight 模式纯离线。",
               dict(mode={"enum": ["preflight", "build"]}, plan_path=_TEXT, preflight_sha256=_SHA,
+                   native_pid=_PID, run_id=_RUN_ID), ["mode", "plan_path"], writes=True),
+        _tool("solidworks_edit_part",
+              "受守卫的原生 SolidWorks 在位局部改参/补圆角倒角工具（edit_cut_depth / edit_dimension / add_fillet / add_chamfer，副本事务不破坏原件 + 只读重开独立验收）。preflight 模式纯离线，inspect 模式只读体检特征树/尺寸/锐边清单。",
+              dict(mode={"enum": ["preflight", "inspect", "apply"]}, plan_path=_TEXT, preflight_sha256=_SHA,
                    native_pid=_PID, run_id=_RUN_ID), ["mode", "plan_path"], writes=True),
     ]
 
@@ -714,6 +718,105 @@ def _assemble(args, root):
                 worker_exit_code=child.returncode, worker_message=(child.stderr or child.stdout).strip()[-2000:])
 
 
+def _edit_part(args, root):
+    mode = args.get("mode")
+    if mode not in native_edit.SUPPORTED_EDIT_MODES:
+        raise ValueError("INVALID_EDIT_MODE")
+    result, inputs = native_edit.preflight_edit_plan(
+        args["plan_path"], root, require_operations=(mode == "apply")
+    )
+    if mode == "preflight":
+        return result
+    if inputs is None or result["preflight_sha256"] != args.get("preflight_sha256"):
+        raise ValueError("EDIT_PREFLIGHT_CHANGED_OR_BLOCKED")
+    pid = args.get("native_pid")
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("NATIVE_PID_REQUIRED")
+    out, delivery = _run_paths(args, root)
+    if out.exists() or delivery.exists():
+        raise ValueError("RUN_ID_ALREADY_USED")
+    reconstruction.require_agent_native_host(pid)
+    out.mkdir(parents=True, exist_ok=False)
+    plan_path = inputs["plan_path"]
+    source_path = inputs["source_path"]
+    source_sha = inputs["source_sha256"]
+    invocation = [
+        sys.executable, "-B", "-X", "utf8", str(root / "tools/mcp_server.py"),
+        "--_edit-worker", mode, str(plan_path), result["preflight_sha256"], str(pid), args["run_id"],
+    ]
+    child = subprocess.run(
+        invocation, **_worker_options(root), capture_output=True, encoding="utf-8", errors="replace"
+    )
+    evidence_name = "PART_INSPECTION.json" if mode == "inspect" else "NATIVE_EDIT_RECORD.json"
+    evidence = reconstruction.bounded_path(delivery, evidence_name)
+    record = workflow.read(evidence) if evidence.is_file() else {}
+    src_unchanged = source_path.is_file() and workflow.sha(source_path) == source_sha
+
+    if mode == "inspect":
+        ok = (
+            child.returncode == 0
+            and record.get("completed") is True
+            and record.get("stage") == "completed_inspection"
+            and record.get("source_sha256") == source_sha
+            and record.get("documents_empty") is True
+            and record.get("solver_calls") == 0
+            and src_unchanged
+        )
+        inv = record.get("sharp_edge_inventory") or {}
+        return dict(
+            status="completed" if ok else "failed",
+            mode="inspect",
+            inspection_verified=ok,
+            source_unchanged=src_unchanged,
+            feature_count=len((record.get("baseline_health") or {}).get("features") or []),
+            dimension_count=len(record.get("dimensions") or []),
+            sharp_edge_count=len([e for e in (inv.get("edges") or []) if e.get("status") == "sharp"]),
+            baseline_dims_mm=record.get("baseline_dims_mm"),
+            baseline_volume_mm3=record.get("baseline_volume_mm3"),
+            preview_png=record.get("preview_png"),
+            evidence_path=str(evidence) if evidence.is_file() else None,
+            worker_exit_code=child.returncode,
+            worker_message=(child.stderr or child.stdout).strip()[-2000:],
+        )
+
+    delivered_raw = record.get("delivered_sldprt")
+    delivered = Path(delivered_raw) if isinstance(delivered_raw, str) and delivered_raw else None
+    delivered_ok = (
+        delivered is not None
+        and delivered.is_file()
+        and delivered.resolve().is_relative_to(delivery.resolve())
+        and workflow.sha(delivered) == record.get("delivered_sha256")
+    )
+    verified = (
+        child.returncode == 0
+        and record.get("completed") is True
+        and record.get("edit_verified") is True
+        and record.get("read_only_reopen_verified") is True
+        and record.get("documents_empty") is True
+        and record.get("solver_calls") == 0
+        and record.get("new_part_calls") == 0
+        and delivered_ok
+        and src_unchanged
+    )
+    return dict(
+        status="completed" if verified else "failed",
+        mode="apply",
+        edit_verified=verified,
+        read_only_reopen_verified=bool(record.get("read_only_reopen_verified") and delivered_ok),
+        source_unchanged=src_unchanged,
+        delivered_sldprt=str(delivered) if delivered_ok else None,
+        delivered_sha256=record.get("delivered_sha256") if delivered_ok else None,
+        delivered_step=record.get("delivered_step"),
+        preview_png=record.get("preview_png"),
+        after_dims_mm=record.get("after_dims_mm"),
+        after_volume_mm3=record.get("after_volume_mm3"),
+        operation_results=record.get("operation_results") or [],
+        evidence_path=str(evidence) if evidence.is_file() else None,
+        worker_exit_code=child.returncode,
+        worker_message=(child.stderr or child.stdout).strip()[-2000:],
+    )
+
+
 _HANDLERS = {
     "solidworks_reconstruction_guide": lambda args, root: dict(guide=GUIDE),
     "solidworks_preflight_reconstruction": _preflight,
@@ -723,6 +826,7 @@ _HANDLERS = {
     "cad_crop_drawing_region": _crop,
     "solidworks_init_reconstruction_draft": _draft,
     "solidworks_assemble_editable": _assemble,
+    "solidworks_edit_part": _edit_part,
 }
 
 
@@ -825,6 +929,7 @@ _RESOURCES = {
          "files": _minimal_example(),
          "known_reference_batch": "examples/reconstruction_slider7_task_v3.json"}, ensure_ascii=False, indent=2)),
     "aimr://solidworks/cad-pitfalls": ("SolidWorks CAD pitfalls", "text/plain", lambda: PITFALLS),
+    "aimr://solidworks/edit-guide": ("SolidWorks guarded in-place part editing guide", "text/plain", lambda: native_edit.EDIT_GUIDE),
 }
 
 

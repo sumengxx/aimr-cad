@@ -44,7 +44,7 @@ if str(PROJECT / "src") not in sys.path:
 
 class FullProfile:
     MCP_SERVER_NAME = "aimr-cad-plugin"
-    MCP_SERVER_VERSION = "1.5.0"
+    MCP_SERVER_VERSION = "1.6.0"
 
     def __init__(self, open_profile, solidworks_profile):
         self.MCP_PROTOCOL_VERSION = open_profile.MCP_PROTOCOL_VERSION
@@ -255,6 +255,12 @@ def main(argv: list[str] | None = None) -> int:
         plan, digest, pid, run_id = arguments[1:]
         with reconstruction.agent_workspace():
             solidworks_agent_mcp._assembly_worker(plan, digest, int(pid), run_id, PROJECT)
+        return 0
+    if arguments[:1] == ["--_edit-worker"]:
+        from core import reconstruction, solidworks_native_edit
+        mode, plan, digest, pid, run_id = arguments[1:]
+        with reconstruction.agent_workspace():
+            solidworks_native_edit.run_edit_worker(mode, plan, digest, int(pid), run_id, PROJECT)
         return 0
     parser = argparse.ArgumentParser(
         description="AIMR Pure Open-Source CAD + CAE MCP v2 Server (JSON-RPC 2.0 / stdio)"

@@ -74,7 +74,8 @@ def _is_stdio_mcp_parent(row):
     if row['Name'].casefold() not in ('python.exe', 'pythonw.exe'):
         return False
     cmd = row.get('CommandLine') or ''
-    if '--_assembly-worker' in cmd.casefold():
+    low_cmd = cmd.casefold()
+    if '--_assembly-worker' in low_cmd or '--_edit-worker' in low_cmd:
         return False
     try:
         args = [arg.strip('"') for arg in shlex.split(cmd, posix=False)][1:]

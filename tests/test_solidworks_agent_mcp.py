@@ -93,7 +93,8 @@ class SolidWorksAgentMcpTests(unittest.TestCase):
                          {"solidworks_reconstruction_guide", "solidworks_preflight_reconstruction",
                           "solidworks_get_native_host", "solidworks_build_reconstruction",
                           "solidworks_read_reconstruction_result", "cad_crop_drawing_region",
-                          "solidworks_init_reconstruction_draft", "solidworks_assemble_editable"})
+                          "solidworks_init_reconstruction_draft", "solidworks_assemble_editable",
+                          "solidworks_edit_part"})
         result = replies[1]["structuredContent"]
         self.assertEqual(result["status"], "ready_for_native")
         self.assertRegex(result["preflight_sha256"], "[a-f0-9]{64}")
@@ -180,7 +181,7 @@ class PluginProfileTests(unittest.TestCase):
         full = mcp_server.FullProfile(open_profile, profile)
         expected_tools = open_profile.get_tool_definitions() + profile.get_tool_definitions()
         self.assertEqual(full.get_tool_definitions(), expected_tools)
-        self.assertEqual(len(expected_tools), 32)
+        self.assertEqual(len(expected_tools), 33)
         messages = [dict(id=1, method="initialize"),
                     dict(id=2, method="resources/read", params=dict(uri="aimr://spec/schema-v2")),
                     dict(id=3, method="resources/read", params=dict(uri="aimr://solidworks/v3-batch-contract")),
@@ -210,8 +211,8 @@ class PluginProfileTests(unittest.TestCase):
             path = Path(directory).resolve()
             command = [sys.executable, "-B", "-X", "utf8", str(ROOT / "tools/mcp_server.py")]
             for name, count, server in (
-                ("open", 24, "ai-modeling-robot"), ("solidworks", 8, "aimr-solidworks-agent"),
-                ("full", 32, "aimr-cad-plugin"),
+                ("open", 24, "ai-modeling-robot"), ("solidworks", 9, "aimr-solidworks-agent"),
+                ("full", 33, "aimr-cad-plugin"),
             ):
                 with self.subTest(profile=name):
                     env = dict(os.environ, AIMR_USER_WORKSPACE=str(path))
