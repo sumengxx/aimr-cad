@@ -169,9 +169,9 @@ class TestBreakthrough5TopologyAndArchitecture(unittest.TestCase):
         self.assertEqual(r_mesh.status_code, 200)
         self.assertTrue(r_mesh.json()["topo_mode"])
 
-        # MCP v2: 22 tools total (incl. occ_slice_section) + live dispatch of list_topology_presets & run_topology_optimization_3d
+        # MCP v2: 24 tools total (incl. occ_render_step_preview & occ_build_and_audit_reconstruction)
         tool_defs = mcp_cad_engine.get_tool_definitions()
-        self.assertEqual(len(tool_defs), 22)
+        self.assertEqual(len(tool_defs), 24)
 
         m_list = mcp_cad_engine.dispatch_tool("list_topology_presets", {}, project_root=ROOT)
         self.assertFalse(m_list.get("isError"))

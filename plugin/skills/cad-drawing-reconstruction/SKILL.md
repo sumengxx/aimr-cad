@@ -47,7 +47,8 @@ Whenever the drawing has **ribs/stiffeners, mounting ears, internal flow passage
 - For **native SolidWorks**: call `solidworks_preflight_reconstruction(batch_path=...)`.
   - Fix every reported issue (`DRAWING_AUDIT_INCOMPLETE`, `TASK_REQUIREMENTS_NOT_CLOSED`, `AMBIGUOUS_DIMENSIONS`, `FEATURE_PLAN_INVALID`, `RAY_ORIGIN_IN_ESTIMATED_BODY_ENVELOPE`).
   - Only when `status == "ready_for_native"` do you receive the cryptographic `preflight_sha256`. Any edit to the drawing, recipe, audit, or requirements invalidates the digest — re-run preflight after every edit!
-- For **zero-SolidWorks / cross-platform OpenCASCADE**: call `occ_validate_and_autofix` → `occ_build_part` → `occ_measure_and_accept_step`.
+- For **zero-SolidWorks / cross-platform OpenCASCADE**: call `occ_build_and_audit_reconstruction` (runs the full anti-guess `drawing_audit.preflight` → OpenCASCADE build → independent read-only STEP reopen B-rep & 3D ray-section verification → 3D cutaway visual preview in one closed loop!), or manually chain `occ_validate_and_autofix` → `occ_build_part` → `occ_measure_and_accept_step` → `occ_render_step_preview`.
+- **Visual Self-Check (Mandatory for Complex Castings / Assemblies)**: after building any complex part or assembly `.STEP`, call `occ_render_step_preview(step_path=..., section_plane='y'|'x'|'z')` and visually inspect the rendered 3D multi-view + cutaway PNG against the source drawing to catch orientation, rib-termination, or flow-passage mistakes immediately (optionally pass `export_glb=true` / `export_3mf=true` for interactive web/3D-print handover).
 
 ## Step 5: Guarded Native Build (With Async Support for Complex Parts)
 1. Call `solidworks_get_native_host` (zero COM). Verify:

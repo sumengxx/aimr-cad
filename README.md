@@ -5,13 +5,31 @@
 # AI Modeling Robot (AIMR) · Mechanical CAD Plugin for AI Agents
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.4.1%20(MCP%2030%20Tools)-0f6a52.svg)](plugin/README.md)
+[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.5.0%20(MCP%2032%20Tools)-0f6a52.svg)](plugin/README.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](requirements-plugin.txt)
 [![CAD Kernel](https://img.shields.io/badge/CAD%20Kernel-OpenCASCADE%20%2B%20SolidWorks%202020--2025-2563eb.svg)](#architecture--核心架构)
 
-**Give any AI Agent (Antigravity, Codex, Claude Code, Cursor, Windsurf) a battle-tested mechanical CAD brain, anti-guess drawing audit, editable SolidWorks & OpenCASCADE modeling kernel, independent B-rep metrology, GB/T standards, DFM, production drawings, and 3D C3D10 FEA — with zero extra AI API keys.**
+**Give any AI Agent (Antigravity, Codex, Claude Code, Cursor, Windsurf) a battle-tested mechanical CAD brain, anti-guess drawing audit, editable SolidWorks & OpenCASCADE modeling kernel, independent B-rep metrology, 3D shaded cutaway previews (PNG / GLB / 3MF), GB/T standards, DFM, production drawings, and 3D C3D10 FEA — with zero extra AI API keys.**
 
-**把 AIMR 积累的机械读图防瞎猜门禁、国标规范、纯开源 OpenCASCADE 内核与受守卫 SolidWorks 原生建模/可编辑装配/独立 B-rep 验收，封装成直接装进任意 AI Agent 的标准插件——无需单独配中转 API Key，不用切回独立桌面壳。**
+**把 AIMR 积累的机械读图防瞎猜门禁、国标规范、纯开源 OpenCASCADE 内核（含零 COM 3D 多视角/剖切渲染预览与 GLB/3MF 导出）与受守卫 SolidWorks 原生建模/可编辑装配/独立 B-rep 验收，封装成直接装进任意 AI Agent 的标准插件——无需单独配中转 API Key，不用切回独立桌面壳。**
+
+---
+
+## Verified 3D Showcase / 实测三维建模与剖切渲染成果
+
+*All images below were rendered directly from verified `.STEP` B-rep solids by `aimr-cad`'s built-in cross-platform zero-COM 3D studio renderer (`occ_render_step_preview`, `sw_solver_calls = 0`).*
+
+| 11-Part / 24-Instance Feed Check Valve Assembly (`Y=0` Cutaway) | 6-View Centrifugal Pump Suction Housing (14 Radial Ribs + `8°` Discharge) |
+| :---: | :---: |
+| ![Feed Check Valve 24-Instance 3D Cutaway](assets/showcase/feed_check_valve_24inst_preview_3d.png) | ![Centrifugal Pump Suction Housing 3D Cutaway](assets/showcase/suction_end_housing_preview_3d.png) |
+| **`264 × 206 × 383 mm` · 24 bodies · `0` clashes · alternating GB/T 4457.5 hatching** | **`333.3 × 335.3 × 100.5 mm` · `0.0014%` SW/OCC volume parity · `16/16` checks passed** |
+
+<details>
+<summary><b>More Showcase: Oblique Cast Aluminium Valve Body (208 × 94.64 × 148 mm, Z=0 Flow-Passage Cutaway)</b></summary>
+
+![Oblique Cast Aluminium Valve Body 3D Cutaway](assets/showcase/valve_body_cast_preview_3d.png)
+
+</details>
 
 ---
 
@@ -23,7 +41,7 @@
 | Writes brittle SolidWorks COM scripts that crash or leave dirty sessions | Single-PID live check, dual crash guards, shared lock, cryptographic `preflight_sha256` binding, async non-timeout worker, and clean end-session receipts |
 | Claims "done" when CAD API returns no error, despite wrong hole depth or missing cuts | Independent B-rep metrology (`dims_mm`, cylinders, outside-envelope rays, analytical volume, sub-feature threads, edge blends) + read-only reopen SHA verification |
 | Locks assembly components as `Fixed` and discards mates | `solidworks_assemble_editable` fixes base ONLY, preserves real coaxial/coincident mates, blocks double-fixed locks, and audits mate tree after reopen |
-| Fails on macOS/Linux or without SolidWorks installed | Unified `--profile full` bundles **22 cross-platform zero-COM OpenCASCADE + B-rep section slicer + DFM + GB A3 PDF/DXF + COTS + 3D FEA + GCS + SIMP tools** alongside **8 guarded SolidWorks native tools** |
+| Fails on macOS/Linux or without SolidWorks installed | Unified `--profile full` bundles **24 cross-platform zero-COM OpenCASCADE + 3D cutaway renderer (PNG/GLB/3MF) + zero-COM anti-guess reconstruction audit + B-rep section slicer + DFM + GB A3 PDF/DXF + COTS + 3D FEA + GCS + SIMP tools** alongside **8 guarded SolidWorks native tools** |
 
 ---
 
@@ -52,6 +70,9 @@ $env:AIMR_TARGET="codex"; irm https://raw.githubusercontent.com/sumengxx/aimr-ca
 # Cursor / Claude Code (binds your current folder as authorized CAD workspace)
 $env:AIMR_TARGET="cursor"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 # (For Claude Code, set $env:AIMR_TARGET="claude")
+
+# One-line incremental upgrade (preserves existing workspace_dir & refreshes skills/MCP)
+$env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 ```
 
 **macOS / Linux (Bash):**
@@ -64,6 +85,9 @@ curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh |
 
 # Claude Code / Cursor (binds your current folder as authorized CAD workspace)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
+
+# One-line incremental upgrade (preserves existing workspace_dir)
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
 ```
 
 ### Option C · Manual Clone & Custom Setup / 手动克隆与自定义配置
@@ -107,8 +131,8 @@ Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** ·
 
 | Profile | Server Name | Capabilities | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.4.1` | **30 tools · 9 resources · 5 prompts** (unified `--workspace-dir` across all 30 tools: all 22 zero-COM OpenCASCADE/CAE tools incl. asymmetric chamfer, `loft`/`sweep`/`cut_sweep` pattern, lossless multi-body `occ_slice_section`, `helical` screw joint + exact 3D B-rep `min_clearance_mm`, zero-unpack assembly A3 drawings, 12 GB/ISO COTS & involute spur gear families, normal/internal hydraulic pressure C3D10 FEA & 3D SIMP + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
-| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **22 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD incl. `cut_sweep`/fillets/chamfers/threads, arbitrary-plane B-rep section slicer & rib-void auditor `occ_slice_section`, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.5.0` | **32 tools · 9 resources · 5 prompts** (unified `--workspace-dir` across all 32 tools: all 24 zero-COM OpenCASCADE/CAE tools incl. 3D shaded multi-view & hatched cutaway preview + `.glb`/`.3mf` export `occ_render_step_preview`, cross-platform anti-guess reconstruction audit loop `occ_build_and_audit_reconstruction`, asymmetric chamfer, `loft`/`sweep`/`cut_sweep` pattern, lossless multi-body `occ_slice_section`, `helical` screw joint + exact 3D B-rep `min_clearance_mm`, zero-unpack assembly A3 drawings, 12 GB/ISO COTS & involute spur gear families, normal/internal hydraulic pressure C3D10 FEA & 3D SIMP + all 8 guarded SolidWorks & drawing-crop tools) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
+| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **24 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD, zero-COM 3D shaded cutaway preview + `.glb`/`.3mf` export `occ_render_step_preview`, cross-platform anti-guess drawing audit + independent STEP reopen ray/B-rep verification `occ_build_and_audit_reconstruction`, arbitrary-plane B-rep section slicer `occ_slice_section`, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
 | `--profile solidworks` *(alias `--solidworks-agent`)* | `aimr-solidworks-agent` | **8 tools · 4 resources · 2 prompts** (`cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` w/ `async_mode`, `solidworks_read_reconstruction_result`, `solidworks_assemble_editable`, `solidworks_reconstruction_guide`) | Windows + SolidWorks 2020–2025 *(offline tools cross-platform)* |
 
 ```bash

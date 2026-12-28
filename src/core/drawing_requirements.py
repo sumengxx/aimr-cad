@@ -179,6 +179,15 @@ def source_path(reference):
         reference = reference[len("@tasks/"):]
         if Path(reference).anchor or ".." in Path(reference).parts:
             raise ValueError("来源文件超出当前任务目录")
+    elif reference.startswith("@workspace/"):
+        from . import app_paths
+        ws = app_paths.get_user_workspace(ROOT)
+        if ws is None:
+            raise ValueError("未配置授权工作区 (AIMR_USER_WORKSPACE)")
+        base = ws.resolve()
+        reference = reference[len("@workspace/"):]
+        if Path(reference).anchor or ".." in Path(reference).parts:
+            raise ValueError("来源文件超出授权工作区")
     else:
         base = ROOT.resolve()
     path = (base / reference).resolve()

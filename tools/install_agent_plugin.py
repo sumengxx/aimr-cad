@@ -54,6 +54,47 @@ CORE_MODULES = (
 )
 
 
+def get_plugin_version() -> str:
+    manifest = PLUGIN_SRC / "plugin.json"
+    if manifest.is_file():
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            ver = str(data.get("version") or "").strip()
+            if ver:
+                return ver
+        except Exception:
+            pass
+    return "0.0.0"
+
+
+def _detect_existing_workspace_from_mcp_json(path: Path, server_name: str) -> str | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        entry = (data.get("mcpServers") or {}).get(server_name) or {}
+        ws = (entry.get("env") or {}).get("AIMR_USER_WORKSPACE")
+        if isinstance(ws, str) and ws.strip():
+            return ws.strip()
+    except Exception:
+        return None
+    return None
+
+
+def _detect_existing_workspace_from_codex_toml(path: Path, server_name: str) -> str | None:
+    if not path.is_file():
+        return None
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        entry = (data.get("mcp_servers") or {}).get(server_name) or {}
+        ws = (entry.get("env") or {}).get("AIMR_USER_WORKSPACE")
+        if isinstance(ws, str) and ws.strip():
+            return ws.strip()
+    except Exception:
+        return None
+    return None
+
+
 def _has_module(name: str) -> bool:
     try:
         return importlib.util.find_spec(name) is not None
@@ -164,6 +205,7 @@ def run_doctor() -> dict[str, Any]:
 
     return {
         "ok": all(bundle_checks.values()) and len(skills) >= 3,
+        "plugin_version": get_plugin_version(),
         "platform": platform.system(),
         "python_version": platform.python_version(),
         "python_executable": sys.executable,
@@ -465,16 +507,26 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional explicit path to Codex config.toml when used with --write-codex-config.",
     )
     parser.add_argument("--dry-run", action="store_true", help="Preview files to write without touching disk.")
+    parser.add_argument("--upgrade", action="store_true", help="Upgrade existing installation while preserving configured workspace_dir.")
+    parser.add_argument("--version", action="store_true", help="Print the bundled aimr-cad plugin version and exit.")
     parser.add_argument("--check", action="store_true", help="Run environment & plugin bundle doctor only.")
     parser.add_argument("--json", action="store_true", help="Output structured JSON.")
     args = parser.parse_args(argv)
+
+    if args.version:
+        ver = get_plugin_version()
+        if args.json:
+            print(json.dumps({"name": "aimr-cad", "version": ver}, ensure_ascii=False))
+        else:
+            print(f"aimr-cad {ver}")
+        return 0
 
     if args.check:
         report = run_doctor()
         if args.json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
-            print("=== AIMR Mechanical CAD Agent Plugin Doctor ===")
+            print(f"=== AIMR Mechanical CAD Agent Plugin Doctor (v{report['plugin_version']}) ===")
             print(f"Platform / Python : {report['platform']} / Python {report['python_version']}")
             print(f"Bundle integrity  : {'OK' if report['ok'] else 'INCOMPLETE'} ({len(report['skills'])} skills: {', '.join(report['skills'])})")
             print(f"OpenCASCADE stack : {'READY' if report['ready_open_profile'] else 'MISSING ' + ', '.join(report['missing_core_modules'])}")
@@ -483,12 +535,23 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if report["ok"] else 1
 
     dest_path = Path(args.dest) if args.dest else None
+    effective_ws = args.workspace_dir
+    if args.upgrade and not effective_ws:
+        srv = PROFILE_SERVER_NAMES[args.profile]
+        if args.target == "antigravity":
+            cfg_p = (dest_path or (Path.home() / ".gemini" / "config" / "plugins" / "aimr-cad")) / "mcp_config.json"
+            effective_ws = _detect_existing_workspace_from_mcp_json(cfg_p, srv)
+        elif args.target == "codex":
+            cfg_p = Path(args.codex_config) if args.codex_config else (Path.home() / ".codex" / "config.toml")
+            effective_ws = _detect_existing_workspace_from_codex_toml(cfg_p, srv)
+
     if args.target == "print":
         server_name, entry = build_mcp_server_entry(
-            profile=args.profile, python_exe=args.python_exe, workspace_dir=args.workspace_dir, resolved=True
+            profile=args.profile, python_exe=args.python_exe, workspace_dir=effective_ws, resolved=True
         )
         payload = {
             "target": "print",
+            "plugin_version": get_plugin_version(),
             "profile": args.profile,
             "server_name": server_name,
             "mcp_json": {"mcpServers": {server_name: entry}},
@@ -501,7 +564,7 @@ def main(argv: list[str] | None = None) -> int:
         res = install_codex(
             profile=args.profile,
             python_exe=args.python_exe,
-            workspace_dir=args.workspace_dir,
+            workspace_dir=effective_ws,
             dest=dest_path,
             dry_run=bool(args.dry_run),
             write_codex_config=bool(args.write_codex_config),
@@ -516,10 +579,14 @@ def main(argv: list[str] | None = None) -> int:
         res = handlers[args.target](
             profile=args.profile,
             python_exe=args.python_exe,
-            workspace_dir=args.workspace_dir,
+            workspace_dir=effective_ws,
             dest=dest_path,
             dry_run=bool(args.dry_run),
         )
+    res["plugin_version"] = get_plugin_version()
+    if args.upgrade:
+        res["upgraded"] = True
+        res["preserved_workspace_dir"] = effective_ws
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0
 

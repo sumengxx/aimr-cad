@@ -5,6 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target codex
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
+#   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
 
 set -euo pipefail
 
@@ -16,6 +17,7 @@ PROFILE="${AIMR_PROFILE:-full}"
 INSTALL_DIR="${AIMR_INSTALL_DIR:-$HOME/.aimr-cad}"
 WORKSPACE_DIR="${AIMR_WORKSPACE_DIR:-}"
 REF="${AIMR_REF:-main}"
+UPGRADE="${AIMR_UPGRADE:-0}"
 SKIP_SMOKE="${AIMR_SKIP_SMOKE:-0}"
 
 usage() {
@@ -31,6 +33,7 @@ Options:
   --install-dir <path>                              Local plugin checkout directory (default: ~/.aimr-cad)
   --workspace-dir <path>                            Optional authorized CAD project workspace directory
   --ref <branch|tag>                                Git branch or release tag (default: main)
+  --upgrade                                         Upgrade existing checkout & preserve workspace_dir
   --skip-smoke                                      Skip live MCP stdio smoke verification
   -h, --help                                        Show this help message
 EOF
@@ -43,6 +46,7 @@ while [[ $# -gt 0 ]]; do
     --install-dir)   INSTALL_DIR="$2"; shift 2 ;;
     --workspace-dir) WORKSPACE_DIR="$2"; shift 2 ;;
     --ref)           REF="$2"; shift 2 ;;
+    --upgrade)       UPGRADE="1"; shift ;;
     --skip-smoke)    SKIP_SMOKE="1"; shift ;;
     -h|--help)       usage; exit 0 ;;
     *)               echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -76,9 +80,13 @@ find_python() {
   return 1
 }
 
+MODE_LABEL="INSTALL"
+if [[ "$UPGRADE" == "1" ]]; then
+  MODE_LABEL="UPGRADE"
+fi
 echo "============================================================"
 echo "  AIMR Mechanical CAD Agent Plugin (aimr-cad) Auto-Installer"
-echo "  Target: ${TARGET} | Profile: ${PROFILE} | Ref: ${REF}"
+echo "  Mode: ${MODE_LABEL} | Target: ${TARGET} | Profile: ${PROFILE} | Ref: ${REF}"
 echo "============================================================"
 
 step "1/5 Locating Python 3.11+"
@@ -146,6 +154,9 @@ INSTALLER_PY="${INSTALL_DIR}/tools/install_agent_plugin.py"
 "$VENV_PY" -B -X utf8 "$INSTALLER_PY" --check
 
 INSTALL_ARGS=(-B -X utf8 "$INSTALLER_PY" --target "$TARGET" --profile "$PROFILE" --python-exe "$VENV_PY")
+if [[ "$UPGRADE" == "1" ]]; then
+  INSTALL_ARGS+=(--upgrade)
+fi
 if [[ "$TARGET" == "codex" ]]; then
   INSTALL_ARGS+=(--write-codex-config)
 fi
@@ -153,6 +164,7 @@ if [[ -n "$WORKSPACE_DIR" ]]; then
   INSTALL_ARGS+=(--workspace-dir "$WORKSPACE_DIR")
 fi
 "$VENV_PY" "${INSTALL_ARGS[@]}"
+INSTALLED_VER="$("$VENV_PY" -B -X utf8 "$INSTALLER_PY" --version 2>/dev/null || echo "aimr-cad")"
 
 if [[ "$SKIP_SMOKE" != "1" ]]; then
   step "5/5 Running live zero-COM MCP stdio smoke check"
@@ -163,7 +175,7 @@ fi
 
 echo ""
 echo "============================================================"
-echo "  [OK] aimr-cad installed and verified!"
+echo "  [OK] ${INSTALLED_VER} installed and verified (${MODE_LABEL})!"
 echo "  Install Dir : ${INSTALL_DIR}"
 echo "  Target Host : ${TARGET} (profile: ${PROFILE})"
 echo "  Next Step   : Reload or restart ${TARGET} to activate aimr-cad."

@@ -12,6 +12,8 @@
 .EXAMPLE
     $env:AIMR_TARGET="codex"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 .EXAMPLE
+    $env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+.EXAMPLE
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1))) -Target cursor -WorkspaceDir "D:\MyCADProject"
 #>
 param(
@@ -20,6 +22,7 @@ param(
     [string]$InstallDir = "",
     [string]$WorkspaceDir = "",
     [string]$Ref = "",
+    [switch]$Upgrade,
     [switch]$SkipSmoke
 )
 
@@ -31,6 +34,7 @@ if (-not $Profile) { $Profile = if ($env:AIMR_PROFILE) { $env:AIMR_PROFILE } els
 if (-not $InstallDir) { $InstallDir = if ($env:AIMR_INSTALL_DIR) { $env:AIMR_INSTALL_DIR } else { Join-Path $env:USERPROFILE ".aimr-cad" } }
 if (-not $WorkspaceDir -and $env:AIMR_WORKSPACE_DIR) { $WorkspaceDir = $env:AIMR_WORKSPACE_DIR }
 if (-not $Ref) { $Ref = if ($env:AIMR_REF) { $env:AIMR_REF } else { "main" } }
+if (-not $Upgrade -and $env:AIMR_UPGRADE -eq "1") { $Upgrade = $true }
 if (-not $SkipSmoke -and $env:AIMR_SKIP_SMOKE -eq "1") { $SkipSmoke = $true }
 
 $validTargets = @("antigravity", "codex", "claude", "cursor", "print")
@@ -82,9 +86,10 @@ function Find-Python311Plus {
     throw "Python 3.11+ is required but was not found on PATH. Install it first (e.g. 'winget install Python.Python.3.13') and re-run."
 }
 
+$ModeLabel = if ($Upgrade) { "UPGRADE" } else { "INSTALL" }
 Write-Host "============================================================" -ForegroundColor Green
 Write-Host "  AIMR Mechanical CAD Agent Plugin (aimr-cad) Auto-Installer" -ForegroundColor Green
-Write-Host "  Target: $Target | Profile: $Profile | Ref: $Ref" -ForegroundColor Green
+Write-Host "  Mode: $ModeLabel | Target: $Target | Profile: $Profile | Ref: $Ref" -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green
 
 Write-Step "1/5 Locating Python 3.11+"
@@ -162,6 +167,9 @@ $installerPy = Join-Path $InstallDir "tools\install_agent_plugin.py"
 if ($LASTEXITCODE -ne 0) { throw "Plugin bundle doctor check failed" }
 
 $installArgs = @("-B", "-X", "utf8", $installerPy, "--target", $Target, "--profile", $Profile, "--python-exe", $venvPy)
+if ($Upgrade) {
+    $installArgs += "--upgrade"
+}
 if ($Target -eq "codex") {
     $installArgs += "--write-codex-config"
 }
@@ -170,6 +178,9 @@ if ($WorkspaceDir) {
 }
 & $venvPy @installArgs
 if ($LASTEXITCODE -ne 0) { throw "Plugin registration failed" }
+
+$installedVer = (& $venvPy -B -X utf8 $installerPy --version 2>$null | Select-Object -First 1)
+if (-not $installedVer) { $installedVer = "aimr-cad" }
 
 if (-not $SkipSmoke) {
     Write-Step "5/5 Running live zero-COM MCP stdio smoke check"
@@ -181,7 +192,7 @@ if (-not $SkipSmoke) {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host "  [OK] aimr-cad installed and verified!" -ForegroundColor Green
+Write-Host "  [OK] $installedVer installed and verified ($ModeLabel)!" -ForegroundColor Green
 Write-Host "  Install Dir : $InstallDir" -ForegroundColor Green
 Write-Host "  Target Host : $Target (profile: $Profile)" -ForegroundColor Green
 Write-Host "  Next Step   : Reload or restart $Target to activate aimr-cad." -ForegroundColor Green

@@ -103,7 +103,7 @@ class TestMcpV2Server(unittest.TestCase):
         tools_r = mcp.handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         tools = tools_r["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(len(tools), 22)
+        self.assertEqual(len(tools), 24)
         self.assertTrue(
             {
                 "occ_validate_and_autofix",

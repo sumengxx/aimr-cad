@@ -37,11 +37,13 @@ try:
         instruction_autofix,
         occ_acceptance,
         occ_assembly,
+        occ_audit_reconstruct,
         occ_builder,
         occ_direct_edit,
         occ_kinematics_gcs,
         occ_mechanism_sim,
         occ_section_slice,
+        occ_step_preview,
         occ_topology_opt,
         parametric_equations,
         schema,
@@ -61,11 +63,13 @@ except ImportError:
         instruction_autofix,
         occ_acceptance,
         occ_assembly,
+        occ_audit_reconstruct,
         occ_builder,
         occ_direct_edit,
         occ_kinematics_gcs,
         occ_mechanism_sim,
         occ_section_slice,
+        occ_step_preview,
         occ_topology_opt,
         parametric_equations,
         schema,
@@ -746,6 +750,49 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     },
                     "render_png": {"type": "boolean", "description": "是否渲染多联剖面标注 PNG（默认 true）"},
                     "out_dir": {"type": "string", "description": "输出子目录（仅限 output/ 下，可选）"},
+                },
+            },
+        },
+        {
+            "name": "occ_render_step_preview",
+            "description": "纯开源零 COM 3D 工作室渲染自检与多格式交付工具：对任意单件或多件装配体 .STEP 渲染带像素级 Z-Buffer 遮挡、3 点光照、棱线描边与可选 3D 剖切（含交替 45°/135° 剖面线）的高清多视角预览 PNG，并可选一键导出标准二进制 glTF 2.0 (.glb) 与 3D 打印切片 (.3mf)。",
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_path"],
+                "properties": {
+                    "step_path": {"type": "string", "description": "待渲染的 .STEP/.STP 路径（仅限 output/、deliverables/、examples/ 或授权工作区）"},
+                    "views": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "视角数组（最多 6 个）：iso / iso_back / iso_left / iso_bottom / front / back / top / bottom / right / left / section_iso / section_front",
+                    },
+                    "section_plane": {"type": "string", "enum": ["x", "y", "z"], "description": "可选：3D 实体剖切法向轴（x / y / z）"},
+                    "section_offset_mm": {"type": "number", "description": "可选：剖切面坐标（mm；留空则取包围盒中点）"},
+                    "title": {"type": "string", "description": "可选：预览图标题"},
+                    "part_names": {"type": "array", "items": {"type": "string"}, "description": "可选：装配体各实体名称（用于 .glb/.3mf 节点命名）"},
+                    "export_glb": {"type": "boolean", "description": "是否同步导出标准二进制 glTF 2.0 (.glb)，默认 false"},
+                    "export_3mf": {"type": "boolean", "description": "是否同步导出 3D 打印切片包 (.3mf)，默认 false"},
+                    "output_name": {"type": "string", "description": "输出文件前缀（可选）"},
+                    "out_dir": {"type": "string", "description": "输出目录（仅限 output/ 或授权工作区，可选）"},
+                },
+            },
+        },
+        {
+            "name": "occ_build_and_audit_reconstruction",
+            "description": "跨平台零 COM「防瞎猜尺寸闭合审计 → OpenCASCADE 3D 建模 → 只读重开独立 B-rep 实测（含射线区间）→ 3D 视觉预览」全闭环工具：支持直接读取 v3 batch.json 或内联传入 drawing_audit + instruction + requirements；预检未闭合则严格阻断，不建假模型。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "batch_path": {"type": "string", "description": "可选：v2/v3 batch.json 路径（仅限 output/、examples/ 或授权工作区）"},
+                    "drawing_audit": {"type": "object", "description": "可选：内联 drawing_audit 对象（与 instruction、requirements 同时传入）"},
+                    "instruction": {"type": "object", "description": "可选：内联 Schema v2 建模指令对象"},
+                    "requirements": {"type": "object", "description": "可选：内联独立 drawing_requirements 验收规范对象"},
+                    "out_dir": {"type": "string", "description": "输出目录（仅限 output/ 或授权工作区，可选）"},
+                    "render_preview": {"type": "boolean", "description": "建模验收后是否自动渲染 3D 多视角自检图（默认 true）"},
+                    "section_plane": {"type": "string", "enum": ["x", "y", "z"], "description": "可选：3D 预览自动附带指定轴剖切面"},
+                    "section_offset_mm": {"type": "number", "description": "可选：3D 预览剖切面坐标（mm）"},
+                    "export_glb": {"type": "boolean", "description": "是否同步导出 .glb（默认 false）"},
+                    "export_3mf": {"type": "boolean", "description": "是否同步导出 .3mf（默认 false）"},
                 },
             },
         },
@@ -1726,6 +1773,58 @@ def _tool_occ_slice_section(args: dict[str, Any], *, project_root: Path) -> dict
     return make_json_result(res)
 
 
+def _tool_occ_render_step_preview(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    raw_step = str(args.get("step_path") or "").strip()
+    if not raw_step:
+        return make_json_result({"ok": False, "error": "参数 step_path 不能为空"}, is_error=True)
+    safe_step = resolve_safe_read_path(raw_step, project_root=project_root, must_exist=True)
+    if safe_step.suffix.casefold() not in {".step", ".stp"}:
+        return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{safe_step.name}"}, is_error=True)
+    safe_out = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/previews")
+    views = args.get("views") if isinstance(args.get("views"), list) else None
+    part_names = args.get("part_names") if isinstance(args.get("part_names"), list) else None
+    sec_plane = str(args.get("section_plane") or "").strip().lower() or None
+    sec_off = float(args["section_offset_mm"]) if args.get("section_offset_mm") is not None else None
+    res = occ_step_preview.render_step_preview(
+        safe_step,
+        out_dir=safe_out,
+        output_name=str(args.get("output_name") or "").strip() or None,
+        views=views,
+        section_plane=sec_plane,
+        section_offset_mm=sec_off,
+        title=str(args.get("title") or "").strip() or None,
+        part_names=part_names,
+        export_glb=bool(args.get("export_glb", False)),
+        export_3mf=bool(args.get("export_3mf", False)),
+    )
+    return make_json_result(res)
+
+
+def _tool_occ_build_and_audit_reconstruction(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    raw_batch = str(args.get("batch_path") or "").strip()
+    safe_batch: Path | None = None
+    if raw_batch:
+        safe_batch = resolve_safe_read_path(raw_batch, project_root=project_root, must_exist=True)
+        if safe_batch.suffix.casefold() != ".json":
+            return make_json_result({"ok": False, "error": f"batch_path 仅支持 .json 文件：{safe_batch.name}"}, is_error=True)
+    safe_out = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/occ_audit")
+    sec_plane = str(args.get("section_plane") or "").strip().lower() or None
+    sec_off = float(args["section_offset_mm"]) if args.get("section_offset_mm") is not None else None
+    res = occ_audit_reconstruct.build_and_audit_reconstruction_occ(
+        batch_path=safe_batch,
+        drawing_audit_doc=args.get("drawing_audit") if isinstance(args.get("drawing_audit"), dict) else None,
+        instruction=args.get("instruction") if isinstance(args.get("instruction"), dict) else None,
+        requirements=args.get("requirements") if isinstance(args.get("requirements"), dict) else None,
+        out_dir=safe_out,
+        render_preview=bool(args.get("render_preview", True)),
+        section_plane=sec_plane,
+        section_offset_mm=sec_off,
+        export_glb=bool(args.get("export_glb", False)),
+        export_3mf=bool(args.get("export_3mf", False)),
+    )
+    return make_json_result(res)
+
+
 # ---------------------------------------------------------------------------
 # Legacy Wave-3 Tool Implementations (100% Backward-Compatible Text Output)
 # ---------------------------------------------------------------------------
@@ -1828,6 +1927,8 @@ _TOOL_HANDLERS = {
     "list_topology_presets": _tool_list_topology_presets,
     "run_topology_optimization_3d": _tool_run_topology_optimization_3d,
     "occ_slice_section": _tool_occ_slice_section,
+    "occ_render_step_preview": _tool_occ_render_step_preview,
+    "occ_build_and_audit_reconstruction": _tool_occ_build_and_audit_reconstruction,
     # Legacy Wave-3 tools
     "check_instruction": _tool_legacy_check_instruction,
     "build_part": _tool_legacy_build_part,

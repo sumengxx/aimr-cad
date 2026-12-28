@@ -43,6 +43,8 @@ V2_TOOLS = {
     "list_topology_presets",
     "run_topology_optimization_3d",
     "occ_slice_section",
+    "occ_render_step_preview",
+    "occ_build_and_audit_reconstruction",
 }
 
 

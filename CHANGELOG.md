@@ -4,6 +4,25 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.5.0] - 2026-12-28 — 零 COM 3D 工作室渲染自检 + `.glb`/`.3mf` 交付 + 跨平台纯开源防瞎猜审计闭环 + 一键增量升级
+
+### Added — 视觉自检闭环、跨平台防瞎猜审计、增量升级与实拍成果画廊 (`src/core/`, `tools/`, `assets/showcase/`, `README.md`)
+- **跨平台零 COM 3D 渲染多视角/剖切预览与 `.glb`/`.3mf` 交付（`src/core/occ_step_preview.py`, MCP 工具 `occ_render_step_preview`）**：
+  - 全纯 NumPy 像素级 Z-Buffer + 法向/实体 ID 缓冲工作室软光栅器（零 GPU / 零 OpenGL / 零 SolidWorks COM，Windows/macOS/Linux 通用）：免疫 Gmsh 局部参数面法向翻转、像素级遮挡轮廓与折边描线（零背面透视穿模）、3 点金属光照 + 屏幕空间缝隙暗化；
+  - 支持真 3D B-rep 实心剖切（`section_plane='x'|'y'|'z'`），单件与多件装配体均逐体无损剖切并按 GB/T 4457.5 自动交替 45°/135° 剖面线与分色高亮；
+  - 零新增第三方依赖直接导出标准二进制 glTF 2.0（`.glb`，根节点自动 `mm → m` 物理缩放）与 3D 打印切片包（`.3mf`，毫米单位有效 OPC XML）。
+- **纯开源跨平台「防瞎猜读图审计 → 建模 → 独立 B-rep 与射线实测 → 3D 预览」闭环（`src/core/occ_audit_reconstruct.py`, `src/core/drawing_requirements.py`, MCP 工具 `occ_build_and_audit_reconstruction`）**：
+  - 将原先仅在 SolidWorks 链路运行的 `drawing_audit.preflight`（有理数方程闭合 + 视图核查 + 缺失/矛盾阻断）与 `drawing_requirements.evaluate_spec` + `drawing_audit.verify` 完整打通至纯开源 OpenCASCADE 链路（含 `@workspace/` 来源哈希校验与精确 3D B-rep `occ.addLine` + `occ.intersect` 射线材料区间实测）；
+  - `--profile full` 工具升级至 **32 个**（24 个跨平台零 COM + 8 个受守卫 SolidWorks 原生工具）。
+- **一键增量升级与版本查询（`install.ps1`, `install.sh`, `tools/install_agent_plugin.py`）**：
+  - 新增 `--upgrade` / `-Upgrade` / `AIMR_UPGRADE=1`，升级插件并同步技能与配置时自动保留原有 `AIMR_USER_WORKSPACE` 授权工作区路径；新增 `--version` 与体检 `plugin_version` 字段。
+- **GitHub 首页 3D 实拍成果画廊（`assets/showcase/`, `README.md`）**：
+  - 嵌入由内置零 COM 渲染器直接从已验收 `.STEP` 生成的 24 实例止回阀全套装配体剖视图、14 筋离心泵吸入盖剖视图与斜口铸铝阀体流道剖视图。
+- **零 COM 全正反回归测试（`tests/test_workbench_v150_preview_and_audit.py`, `.github/workflows/plugin-ci.yml`）**：
+  - 覆盖单件/多体 3D 剖切渲染 + `.glb`/`.3mf` 二进制/XML 格式验包、防瞎猜闭环 PASS / 欠约束阻断 / 射线与几何失配拦截、以及 `--upgrade` 工作区保留与版本校验，接入 Ubuntu + Windows 双平台 CI。
+
+---
+
 ## [Plugin 1.4.1] - 2026-12-27 — 跨平台一键自动安装、多孔审计补强、C3D10 六策略网格兜底与真机盲测避坑沉淀
 
 ### Added — 跨平台一键自动安装与 AI 客户端接入 (`install.ps1`, `install.sh`, `tools/install_agent_plugin.py`, `README.md`)
