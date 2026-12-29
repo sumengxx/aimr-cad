@@ -98,9 +98,10 @@ def get_tool_definitions():
               dict(mode={"enum": ["preflight", "build"]}, plan_path=_TEXT, preflight_sha256=_SHA,
                    native_pid=_PID, run_id=_RUN_ID), ["mode", "plan_path"], writes=True),
         _tool("solidworks_edit_part",
-              "受守卫的原生 SolidWorks 在位局部改参/补圆角倒角工具（edit_cut_depth / edit_dimension / add_fillet / add_chamfer，副本事务不破坏原件 + 只读重开独立验收）。preflight 模式纯离线，inspect 模式只读体检特征树/尺寸/锐边清单。",
-              dict(mode={"enum": ["preflight", "inspect", "apply"]}, plan_path=_TEXT, preflight_sha256=_SHA,
-                   native_pid=_PID, run_id=_RUN_ID), ["mode", "plan_path"], writes=True),
+              "受守卫的原生 SolidWorks 在位局部改参/补圆角倒角工具（edit_cut_depth / edit_dimension / add_fillet / add_chamfer，副本事务不破坏原件 + 只读重开独立验收）。preflight 纯离线，inspect 只读体检特征树/尺寸/锐边清单，apply 支持 async_mode=true 后台执行并用 mode=status + run_id 回读验收。",
+              dict(mode={"enum": ["preflight", "inspect", "apply", "status"]}, plan_path=_TEXT, preflight_sha256=_SHA,
+                   native_pid=_PID, run_id=_RUN_ID, async_mode={"type": "boolean", "default": False}),
+              ["mode"], writes=True),
     ]
 
 
@@ -718,43 +719,40 @@ def _assemble(args, root):
                 worker_exit_code=child.returncode, worker_message=(child.stderr or child.stdout).strip()[-2000:])
 
 
-def _edit_part(args, root):
-    mode = args.get("mode")
-    if mode not in native_edit.SUPPORTED_EDIT_MODES:
-        raise ValueError("INVALID_EDIT_MODE")
-    result, inputs = native_edit.preflight_edit_plan(
-        args["plan_path"], root, require_operations=(mode == "apply")
-    )
-    if mode == "preflight":
-        return result
-    if inputs is None or result["preflight_sha256"] != args.get("preflight_sha256"):
-        raise ValueError("EDIT_PREFLIGHT_CHANGED_OR_BLOCKED")
-    pid = args.get("native_pid")
+def _edit_job_running(out, pid, run_id):
+    child = _JOBS.get(out)
+    if child is not None and child.pid == pid:
+        return child.poll() is None
     if type(pid) is not int or pid <= 0:
-        raise ValueError("NATIVE_PID_REQUIRED")
-    out, delivery = _run_paths(args, root)
-    if out.exists() or delivery.exists():
-        raise ValueError("RUN_ID_ALREADY_USED")
-    reconstruction.require_agent_native_host(pid)
-    out.mkdir(parents=True, exist_ok=False)
-    plan_path = inputs["plan_path"]
-    source_path = inputs["source_path"]
-    source_sha = inputs["source_sha256"]
-    invocation = [
-        sys.executable, "-B", "-X", "utf8", str(root / "tools/mcp_server.py"),
-        "--_edit-worker", mode, str(plan_path), result["preflight_sha256"], str(pid), args["run_id"],
-    ]
-    child = subprocess.run(
-        invocation, **_worker_options(root), capture_output=True, encoding="utf-8", errors="replace"
-    )
+        return False
+    if os.name == "nt":
+        script = ("[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); "
+                  f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}' -ErrorAction Stop).CommandLine")
+        command = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
+    else:
+        command = ["ps", "-p", str(pid), "-o", "args="]
+    completed = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=15,
+                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    if completed.returncode and (os.name == "nt" or completed.returncode != 1):
+        raise RuntimeError("WORKER_PROCESS_INVENTORY_UNAVAILABLE")
+    return "--_edit-worker" in completed.stdout and str(run_id) in completed.stdout
+
+
+def _edit_evaluate_result(mode, delivery, source_path, source_sha, returncode, worker_message):
     evidence_name = "PART_INSPECTION.json" if mode == "inspect" else "NATIVE_EDIT_RECORD.json"
     evidence = reconstruction.bounded_path(delivery, evidence_name)
     record = workflow.read(evidence) if evidence.is_file() else {}
-    src_unchanged = source_path.is_file() and workflow.sha(source_path) == source_sha
+    src_unchanged = (
+        isinstance(source_path, Path)
+        and source_path.is_file()
+        and isinstance(source_sha, str)
+        and workflow.sha(source_path) == source_sha
+    )
+    rc_ok = True if returncode is None else (returncode == 0)
 
     if mode == "inspect":
         ok = (
-            child.returncode == 0
+            rc_ok
             and record.get("completed") is True
             and record.get("stage") == "completed_inspection"
             and record.get("source_sha256") == source_sha
@@ -775,8 +773,8 @@ def _edit_part(args, root):
             baseline_volume_mm3=record.get("baseline_volume_mm3"),
             preview_png=record.get("preview_png"),
             evidence_path=str(evidence) if evidence.is_file() else None,
-            worker_exit_code=child.returncode,
-            worker_message=(child.stderr or child.stdout).strip()[-2000:],
+            worker_exit_code=returncode,
+            worker_message=worker_message,
         )
 
     delivered_raw = record.get("delivered_sldprt")
@@ -788,7 +786,7 @@ def _edit_part(args, root):
         and workflow.sha(delivered) == record.get("delivered_sha256")
     )
     verified = (
-        child.returncode == 0
+        rc_ok
         and record.get("completed") is True
         and record.get("edit_verified") is True
         and record.get("read_only_reopen_verified") is True
@@ -812,8 +810,133 @@ def _edit_part(args, root):
         after_volume_mm3=record.get("after_volume_mm3"),
         operation_results=record.get("operation_results") or [],
         evidence_path=str(evidence) if evidence.is_file() else None,
-        worker_exit_code=child.returncode,
-        worker_message=(child.stderr or child.stdout).strip()[-2000:],
+        worker_exit_code=returncode,
+        worker_message=worker_message,
+    )
+
+
+def _edit_status(args, root):
+    out, delivery = _run_paths(args, root)
+    manifest = reconstruction.bounded_path(out, "edit_job.json")
+    job = workflow.read(manifest) if manifest.is_file() else None
+
+    if job is not None:
+        job_mode = job.get("mode")
+        src_raw = job.get("source_path")
+        source_path = Path(src_raw) if isinstance(src_raw, str) and src_raw else None
+        source_sha = job.get("source_sha256")
+    else:
+        apply_ev = reconstruction.bounded_path(delivery, "NATIVE_EDIT_RECORD.json")
+        insp_ev = reconstruction.bounded_path(delivery, "PART_INSPECTION.json")
+        if apply_ev.is_file():
+            job_mode = "apply"
+            rec = workflow.read(apply_ev)
+        elif insp_ev.is_file():
+            job_mode = "inspect"
+            rec = workflow.read(insp_ev)
+        else:
+            return dict(
+                status="no_edit_state",
+                mode="status",
+                run_id=args["run_id"],
+                edit_verified=False,
+                run_directory=str(out),
+                native_calls=0,
+            )
+        src_raw = rec.get("source_part")
+        source_path = Path(src_raw) if isinstance(src_raw, str) and src_raw else None
+        source_sha = rec.get("source_sha256")
+        job = {"mode": job_mode, "pid": None}
+
+    child = _JOBS.get(out)
+    returncode = None
+    if child is not None and child.poll() is not None:
+        returncode = child.returncode
+        _JOBS.pop(out, None)
+
+    worker_msg = ""
+    log = reconstruction.bounded_path(out, "worker.log")
+    if log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 2000))
+            worker_msg = stream.read().decode("utf-8", errors="replace").strip()
+
+    res = _edit_evaluate_result(job_mode, delivery, source_path, source_sha, returncode, worker_msg)
+    is_done_ok = bool(res.get("inspection_verified") if job_mode == "inspect" else res.get("edit_verified"))
+    res.update(run_id=args["run_id"], job_pid=job.get("pid"), run_directory=str(out), native_calls=0)
+    if is_done_ok:
+        res["status"] = "completed"
+        return res
+    if not job.get("error") and _edit_job_running(out, job.get("pid"), args["run_id"]):
+        res["status"] = "running"
+        return res
+    res["status"] = "failed"
+    res["error"] = job.get("error") or res.get("error") or "NATIVE_EDIT_INCOMPLETE_OR_FAILED"
+    return res
+
+
+def _edit_part(args, root):
+    mode = args.get("mode")
+    if mode not in native_edit.SUPPORTED_EDIT_MODES:
+        raise ValueError("INVALID_EDIT_MODE")
+    if mode == "status":
+        return _edit_status(args, root)
+    plan_arg = args.get("plan_path")
+    if not isinstance(plan_arg, str) or not plan_arg.strip():
+        raise ValueError("EDIT_PLAN_PATH_REQUIRED")
+    result, inputs = native_edit.preflight_edit_plan(
+        plan_arg, root, require_operations=(mode == "apply")
+    )
+    if mode == "preflight":
+        return result
+    if inputs is None or result["preflight_sha256"] != args.get("preflight_sha256"):
+        raise ValueError("EDIT_PREFLIGHT_CHANGED_OR_BLOCKED")
+    pid = args.get("native_pid")
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("NATIVE_PID_REQUIRED")
+    async_mode = args.get("async_mode", False)
+    if type(async_mode) is not bool:
+        raise ValueError("INVALID_ASYNC_MODE")
+    out, delivery = _run_paths(args, root)
+    if out.exists() or delivery.exists():
+        raise ValueError("RUN_ID_ALREADY_USED")
+    reconstruction.require_agent_native_host(pid)
+    out.mkdir(parents=True, exist_ok=False)
+    plan_path = inputs["plan_path"]
+    source_path = inputs["source_path"]
+    source_sha = inputs["source_sha256"]
+    invocation = [
+        sys.executable, "-B", "-X", "utf8", str(root / "tools/mcp_server.py"),
+        "--_edit-worker", mode, str(plan_path), result["preflight_sha256"], str(pid), args["run_id"],
+    ]
+    options = _worker_options(root)
+    if async_mode:
+        job = dict(
+            mode=mode,
+            run_id=args["run_id"],
+            started_at=workflow.now(),
+            plan_path=str(plan_path),
+            preflight_sha256=result["preflight_sha256"],
+            source_path=str(source_path),
+            source_sha256=source_sha,
+        )
+        try:
+            with (out / "worker.log").open("xb") as log:
+                child = subprocess.Popen(invocation, **options, stdout=log, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            workflow.atomic(out / "edit_job.json", {**job, "pid": None, "error": str(exc)})
+            raise
+        for finished in [key for key, process in _JOBS.items() if process.poll() is not None]:
+            _JOBS.pop(finished)
+        _JOBS[out] = child
+        workflow.atomic(out / "edit_job.json", {**job, "pid": child.pid})
+        return dict(status="running", mode=mode, run_id=args["run_id"], job_pid=child.pid, run_directory=str(out))
+
+    child = subprocess.run(
+        invocation, **options, capture_output=True, encoding="utf-8", errors="replace"
+    )
+    return _edit_evaluate_result(
+        mode, delivery, source_path, source_sha, child.returncode, (child.stderr or child.stdout).strip()[-2000:]
     )
 
 

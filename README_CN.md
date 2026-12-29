@@ -1,0 +1,262 @@
+<div align="center">
+
+<img src="assets/aimr_icon_256.png" alt="aimr-cad 图标" width="112" height="112">
+
+# aimr-cad
+
+### 面向 AI Agent 的机械 CAD / CAE 工程插件（MCP）
+
+*让 Antigravity、Claude Code、Codex、Cursor、Windsurf 直接拥有严谨的机械工程大脑——防瞎猜读图审计、纯开源 OpenCASCADE 与受守卫 SolidWorks 双核建模、360° 联动防碰、零 COM 3D 剖切渲染（PNG / GLB / 3MF）、国标 A3 工程图（PDF + 8 图层 DXF）、5 工艺 DFM 与 3D 二阶 C3D10 有限元。**无需任何额外 AI API Key**。*
+
+<p>
+  <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.2-0f6a52.svg" alt="Release v1.6.2"></a>
+  <a href="#-mcp-配置档与工具总览"><img src="https://img.shields.io/badge/MCP-33%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 33 Tools"></a>
+  <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
+</p>
+
+<p>
+  <a href="README.md">English</a> ·
+  <b>简体中文</b> ·
+  <a href="#-实测三维与工程图成果">实拍成果</a> ·
+  <a href="#-快速安装">一键安装</a> ·
+  <a href="#-装完-10-秒试玩">10 秒试玩</a> ·
+  <a href="#-工业级实测基准">工业实测</a> ·
+  <a href="#-核心架构">架构原理</a>
+</p>
+
+</div>
+
+---
+
+## ✨ 实测三维与工程图成果
+
+*以下所有三维剖切图与国标 A3 工程图均由 `aimr-cad` 内置跨平台零 COM 渲染引擎（`occ_render_step_preview`）与出图引擎（`render_gb_drawing`）直接从已验收 `.STEP` 实体生成——**无需启动 SolidWorks**。*
+
+| 49 实例单级直齿圆柱齿轮工业减速器（`Y=0` 齿轮啮合纵剖） | 自动生成的 GB/T 14689 A3 装配总图（矢量 PDF + 8 图层 DXF） |
+| :---: | :---: |
+| ![49 实例工业减速器 3D 剖切图](assets/showcase/industrial_gearbox_49inst_y0_cutaway.png) | ![49 实例工业减速器 A3 装配图](assets/showcase/industrial_gearbox_49inst_a3_drawing.png) |
+| **`255 × 208 × 170.15 mm` · 49 个实体 · `100,829` 条 STEP 实体 · 360° 2:1 齿轮联动 0 干涉** | **自动按同件合并 15 行 GB/T 10609.2 明细栏（共 49 件 · `14.876 kg`）· `15/15` 爆炸图球标全覆盖** |
+
+<details>
+<summary><b>查看更多实测 3D 剖切作品（24 实例止回阀总成 · 14 筋离心泵吸入盖 · 斜口铸铝阀体）</b></summary>
+
+<br>
+
+| 11 种 / 24 实例止回阀装配体（`Y=0` 剖切） | 6 视图离心泵吸入盖（14 条放射筋 + `8°` 切向斜口） |
+| :---: | :---: |
+| ![止回阀 24 实例 3D 剖切图](assets/showcase/feed_check_valve_24inst_preview_3d.png) | ![离心泵吸入盖 3D 剖切图](assets/showcase/suction_end_housing_preview_3d.png) |
+| **`264 × 206 × 383 mm` · 24 个实体 · 0 干涉 · GB/T 4457.5 交替剖面线** | **`333.3 × 335.3 × 100.5 mm` · SolidWorks/OCC 体积差 `0.0014%` · `16/16` 项全绿** |
+
+![斜口铸铝阀体 Z=0 流道剖切图](assets/showcase/valve_body_cast_preview_3d.png)
+*斜口铸铝阀体（`208 × 94.64 × 148 mm`，`Z=0` 内流道剖切预览）*
+
+</details>
+
+---
+
+## 🎯 为什么需要 `aimr-cad`？
+
+通用多模态 AI 直接写 CAD 脚本往往在真实机械任务中频频翻车：看大图漏细节、遇缺尺寸直接靠像素瞎猜、API 不报错就宣称建模成功、装配体全锁成 `Fixed` 丢掉配合树、或者直接把 SolidWorks 搞崩。
+
+`aimr-cad` 把一线机械防踩坑规则与双核 CAD/CAE 引擎打包成标准 MCP 插件，直接装进你正在用的 AI 客户端：
+
+| 裸 AI 做机械 CAD 的常见痛点 | `aimr-cad` 的工程级解法 |
+| :--- | :--- |
+| 密集多件图纸漏读细节、缺失尺寸靠瞎猜 | 强制分块放大裁切（`cad_crop_drawing_region`）+ 有理数尺寸链闭合预检，存在未确认关键尺寸直接阻断建模 |
+| 接口没报错就当做对，实际漏切、孔深不对 | 独立 B-rep 实测（外形、圆柱孔组、3D 射线材料区间、体积、螺纹）+ 原生件只读重开 SHA-256 哈希核验 |
+| 装配体把零件全锁死成 `Fixed`、忽略运动干涉 | 仅固定基准件并保留真实可编辑配合 + 精确 3D 布尔静态/360° 联动动态防碰（支持最高 **128** 实例） |
+| 只能在 Windows 跑脆弱 COM，缺出图与仿真 | **24 个跨平台零 COM 工具**（OpenCASCADE 建模、3D 剖切/GLB/3MF、5 工艺 DFM、国标 A3 PDF/DXF、12 类国标/齿轮标准件、C3D10 有限元、3D SIMP 拓扑优化）**+ 9 个受守卫 SolidWorks 原生工具**（含原地改参/补圆角 `solidworks_edit_part`） |
+
+---
+
+## ⚡ 快速安装
+
+原生支持 **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Windsurf** —— **100% 本地运行，无需单独配置中转 API Key**。
+
+### 方式 1 · 一行终端命令自动装好 *（推荐）*
+
+**Windows（PowerShell 5.1 / 7+）：**
+```powershell
+# 默认安装到 Antigravity
+irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
+# 切换客户端：codex | claude | cursor（同时绑定当前工程目录为安全工作区）
+$env:AIMR_TARGET="claude"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
+# 一键增量升级（自动保留原有工作区配置）
+$env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+```
+
+**macOS / Linux（Bash）：**
+```bash
+# 默认安装到 Antigravity
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
+
+# 切换客户端：codex | claude | cursor
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
+
+# 一键增量升级（自动保留原有工作区配置）
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
+```
+
+### 方式 2 · 零敲命令，直接发一句话给你的 AI 自己装
+
+> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows PowerShell 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`antigravity` / `codex` / `claude` / `cursor`），使用 `--profile full`，并完成环境体检与 MCP 冒烟验证。
+
+<details>
+<summary><b>方式 3 · 手动克隆与自定义注册</b></summary>
+
+```bash
+git clone https://github.com/sumengxx/aimr-cad.git
+cd aimr-cad
+python -m venv .venv
+
+# Windows (PowerShell)
+.\.venv\Scripts\python.exe -m pip install -r requirements-plugin.txt
+# macOS / Linux
+./.venv/bin/python -m pip install -r requirements-plugin.txt
+
+# 1. 环境体检
+python -B -X utf8 tools/install_agent_plugin.py --check
+
+# 2. 注册到指定 AI 客户端
+python -B -X utf8 tools/install_agent_plugin.py --target antigravity --profile full
+python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full --write-codex-config
+python -B -X utf8 tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
+python -B -X utf8 tools/install_agent_plugin.py --target cursor --profile full --workspace-dir /path/to/your-project
+python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
+```
+
+</details>
+
+---
+
+## 🚀 装完 10 秒试玩
+
+装完插件后，直接把下面任意一句复制发给你的 AI 即可跑出真实 3D 模型与图档：
+
+1. **10 秒生成可 3D 打印渐开线齿轮 *（Windows / macOS / Linux 通用，零 SolidWorks）***
+   > 用 `aimr-cad` 生成一个国标 GB/T 1357 模数 2、20 齿、齿宽 16 mm、内孔 Ø14 带键槽的渐开线直齿轮 `.STEP`，再用 `occ_render_step_preview` 输出带 `Y=0` 剖切的 3D 渲染预览图、交互 `.glb` 和可直接切片 3D 打印的 `.3mf`。
+
+2. **跨平台工程全闭环 *（建模 + DFM + 国标 A3 图纸 + 10 MPa 内腔液压有限元）***
+   > 用 `aimr-cad` 建一个外径 Ø50、内孔 Ø30、高 50 mm 的 45 号钢厚壁受压套筒，执行独立 B-rep 验收、CNC 可制造性 DFM 审查、导出国标 A3 工程图（PDF + 8 图层 DXF），并对内腔施加 10 MPa 液压跑 3D C3D10 有限元校核安全系数。
+
+3. **受守卫 SolidWorks 读图重建 / 原地在位补圆角 *（Windows + SolidWorks）***
+   > 对图纸 `./drawing.png` 先做分块放大裁切与防瞎猜尺寸闭合审计，再重建可编辑 SolidWorks 原生 `.SLDPRT` 并完成独立 B-rep 与只读重开验收（或对已有 `.SLDPRT` 用 `solidworks_edit_part` 先只读体检锐边清单，再安全补齐 R3 圆角并同步导出 `.STEP`）。
+
+---
+
+## 🏭 工业级实测基准
+
+100% 通过 `aimr-cad v1.6.1` 纯开源 MCP 工具端到端实测一台 **单级直齿圆柱齿轮工业减速器**（$i = 2:1$，$m = 3.0\text{ mm}$，$z_1 = 18 / z_2 = 36$，工作中心距 $a = 81.20\text{ mm}$ 含 GB/T 10095 齿侧隙）：
+
+| 验证环节 | 调用的 MCP 工具 | 真实实测数据 |
+| :--- | :--- | :--- |
+| **15 种独立件（7 自制 + 8 国标 COTS）** | `occ_build_part` + `generate_cots_standard_part` + `occ_measure_and_accept_step` | `15/15` 单实体独立 B-rep 验收通过、0 警告（渐开线齿轮 `20,076` & `39,732` 条 STEP 实体） |
+| **49 实例精确 3D 布尔防碰** | `occ_assemble_and_check_clash` | 首轮精准抓出中间 M8 法兰螺栓侵入箱壁 **`2.50 mm`** 的真实扳手干涉 → 增设螺栓凸耳后复验：**静态 0 干涉**、分型面 `0.05 mm` 密封隙、6/6 组 M8 螺纹副自动合规识别 |
+| **360° 齿轮 2:1 联动啮合扫掠** | `occ_assemble_and_check_clash` (`coupled_drives`, `ratio=-0.5`) | 覆盖 5 组不同齿廓相位：**`11/11` 工位 `CLEARANCE_OK`**（总计 `100,829` 条 STEP 实体，总重 `14.875 kg`） |
+| **3D 二阶 C3D10 静力学 + 模态 FEA** | `run_fea_c3d10`（`40Cr` 输出轴 & `HT250` 下箱体） | **输出轴**：`SF = 4.97`（P99.5 应力 `158.1 MPa`，一阶频率 `758.9 Hz`，平衡误差 `8.77e-13`，`0.45 s`）；**下箱体（`4.0 MPa` 轴承孔 `radial_bore` 压载）**：积分合力 `-9,817.6 N` 与理论解析解 5 位有效数字精确吻合，`SF = 15.57`，平衡误差 `3.75e-14`（`1.70 s`） |
+| **国标 A3 装配图 + 工厂交付 ZIP** | `render_gb_drawing` + `dfm_audit_part` + `build_factory_release_pack` | 自动合并 15 行 BOM（49 件）+ `15/15` 爆炸图球标 + 8 图层 DXF + 诚实 DFM 门禁 + 18 文件 SHA-256 独立验包 ZIP |
+
+---
+
+## 🧠 核心架构
+
+```mermaid
+flowchart LR
+    A["工程图 / 需求描述\n(PNG · PDF · DXF · 文本)"] --> B["防瞎猜读图审计\n分块放大裁切 + 有理数尺寸闭合"]
+    B --> C{"双核 CAD 引擎"}
+    C -->|"跨平台零 COM"| D["OpenCASCADE / Gmsh\n(STEP · B-Rep · 标准件 · 128件装配)"]
+    C -->|"Windows + SolidWorks"| E["受守卫原生 SolidWorks\n(单PID守卫 · 只读重开 · 在位改参)"]
+    D --> F["独立工程验收\nB-Rep 计量 · 射线区间 · 360° 防碰"]
+    E --> F
+    F --> G["工厂级交付产物\n3D 剖切 PNG/GLB/3MF · A3 PDF/DXF · DFM · C3D10 FEA · SHA-256 ZIP"]
+```
+
+### 经验层（`plugin/`）
+- **7 条常驻机械工程红线**（[plugin/rules/AGENTS.md](plugin/rules/AGENTS.md)）：禁止静默猜尺寸、大图先裁切再下结论、独立 B-rep 验收不自证、装配体必须可编辑不锁死 `Fixed`、诚实声明材料/公差来源、原生 COM 守卫防崩与目录隔离。
+- **3 套渐进式技能 + 13 篇实测造型与工程手册（`S3–S15`）**：
+  - [`cad-drawing-reconstruction`](plugin/skills/cad-drawing-reconstruction/SKILL.md) — v3 重建契约、R1–R12 踩坑手册、双面铸盖、多壁厚壳筋、空间弯管、变截面放样、斜口阀体、螺旋弹簧/三维螺纹/阶梯轴、六面箱体与离心泵螺旋蜗壳。
+  - [`cad-editable-assembly`](plugin/skills/cad-editable-assembly/SKILL.md) — 单图多件装配、齿轮联动扫掠与偏心滑块三元子泵 360° 动态防碰。
+  - [`cad-gb-standards-and-verify`](plugin/skills/cad-gb-standards-and-verify/SKILL.md) — 多折弯钣金展开 DXF、带拔模注塑/压铸件与 3D 射线开模倒扣审计、C3D10 有限元 + 3D SIMP 拓扑减重闭环。
+
+### MCP 配置档与工具总览
+
+| 启动模式 | 服务名 | 能力范围 | 运行平台 |
+| :--- | :--- | :--- | :--- |
+| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.6.1` | **33 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
+| `--profile open` *（默认）* | `ai-modeling-robot` `2.0.0` | **24 个纯开源零 COM 工具 · 5 个资源 · 3 个提示模板** | Windows / macOS / Linux |
+| `--profile solidworks` | `aimr-solidworks-agent` | **9 个原生受守卫工具 · 5 个资源 · 2 个提示模板**（图纸裁切、防瞎猜预检、单 PID 建模、原地改参补圆角、可编辑装配） | Windows + SolidWorks 2020–2025 |
+
+<details>
+<summary><b>展开查看全部 33 个 MCP 工具清单</b></summary>
+
+#### 跨平台零 COM 内核（24 工具）
+- **参数化建模与直接编辑**：`occ_validate_and_autofix`、`occ_build_part`（拉伸/回转/放样 `loft`/扫掠 `sweep` & `cut_sweep`/抽壳/拔模/螺旋/非对称倒角/钣金折弯与 1:1 展开 DXF）、`occ_inspect_step_topology`、`occ_direct_edit_step`、`import_external_step`、`generate_cots_standard_part`（12 类国标紧固件、滚动轴承与渐开线直齿轮）
+- **独立计量、3D 视觉自检与审计**：`occ_measure_and_accept_step`、`occ_slice_section`、`occ_render_step_preview`（像素级 Z-Buffer + GB/T 4457.5 交替剖面线 3D 剖切 PNG + `.glb` + `.3mf`）、`occ_build_and_audit_reconstruction`
+- **多件装配与机构运动**：`occ_assemble_and_check_clash`（支持最高 128 实例、多轴配合、螺纹自动分类、螺旋副与齿轮联动 360° 扫掠、精确 `min_clearance_mm`）、`solve_mechanism_gcs`、`build_mechanism_simulation`
+- **国标工程图、DFM、FEA 与打包**：`vector_read_drawing`、`render_gb_drawing`（GB/T 14689 A3 矢量 PDF + 8 图层 AutoCAD DXF，自动合行 BOM + 28 项球标）、`dfm_audit_part`（5 大工业工艺规则库 + 别名兼容）、`run_fea_c3d10`（静力学 + 模态 + 表面/内腔液压/圆柱孔压载荷）、`list_topology_presets`、`run_topology_optimization_3d`（3D SIMP）、`build_factory_release_pack`
+- **国标知识库与兼容接口**：`check_instruction`、`build_part`、`edit_model`、`ask_gb`
+
+#### 受守卫 SolidWorks 原生套件（9 工具）
+- `cad_crop_drawing_region`、`solidworks_init_reconstruction_draft`、`solidworks_preflight_reconstruction`、`solidworks_get_native_host`、`solidworks_build_reconstruction`（支持 `async_mode`）、`solidworks_read_reconstruction_result`、`solidworks_edit_part`（`preflight` / `inspect` / `apply` / `status` + `async_mode` 在位改孔深/改尺寸/补圆角倒角）、`solidworks_assemble_editable`、`solidworks_reconstruction_guide`
+
+</details>
+
+---
+
+## 🔒 安全、隐私与持续集成
+
+- **100% 本地优先、零遥测**：所有建模、仿真与出图均在本地完成，不上传图纸也不发送任何遥测数据。
+- **严格沙箱边界**：所有文件接口均拒绝 `..` 路径穿越、符号链接逃逸、Windows 保留设备名及敏感凭证文件（`.env`、`settings.bin`、`*.key`、`*.pem` 等）。
+- **受守卫 SolidWorks COM**：单 PID 宿主机体检、隔离工作进程围栏（`--_assembly-worker`、`--_edit-worker`）、`preflight_sha256` 哈希绑定与强制只读重开验收。
+- **Ubuntu + Windows 双平台 CI**：每次发布自动运行双平台零 COM 回归测试与 MCP 实机冒烟校验（[plugin-ci.yml](.github/workflows/plugin-ci.yml) & [ci.yml](.github/workflows/ci.yml)）。
+
+<details>
+<summary><b>环境变量清单 & 可选本地桌面工作台（v4.8.0）</b></summary>
+
+| 环境变量 | 作用 |
+| :--- | :--- |
+| `AIMR_USER_WORKSPACE` | 授权用户工程目录，用于外部图纸读取、裁切、草稿与 CAD 产物隔离输出。 |
+| `AIMR_OFFLINE=1` | 强制完全离线运行，禁用联网更新检查。 |
+| `AIMR_SW_TLB` | 可选：显式指定 SolidWorks `sldworks.tlb` 路径（默认自动发现 2020–2025）。 |
+| `AIMR_SW_TEMPLATE_DIR` | 可选：显式指定 SolidWorks 模板目录。 |
+| `AIMR_WEB_PORT` | 可选：本地可视化桌面工作台回环端口（仅绑定 `127.0.0.1`，默认 `8621`）。 |
+
+**可选独立桌面工作台（`v4.8.0`）**：仓库同时完整保留了纯本地零 CDN WebGL 可视化桌面工作台（支持实时剖切、面边交互建模、3D 干涉高亮、6 自由度机构动画、3D SIMP 拓扑优化与本地 **Ollama** / **LM Studio** 自动发现），详见 **[README_WORKBENCH.md](README_WORKBENCH.md)**。
+
+```powershell
+py -3.13 -m pip install -r requirements-workbench.txt
+py -3.13 tools/desktop_shell.py   # 或 py -3.13 run_web.py
+```
+
+</details>
+
+---
+
+## 🗺️ 路线图
+
+- [x] 双核 MCP 引擎（`33` 工具 · `10` 资源 · `5` 模板）适配 Antigravity / Claude Code / Codex / Cursor / Windsurf
+- [x] 跨平台零 COM 3D 剖切渲染（`PNG` + `.glb` + `.3mf`）与纯开源防瞎猜重建审计闭环
+- [x] 受守卫 SolidWorks 在位改参与圆角/倒角收尾（`solidworks_edit_part`）
+- [x] 128 实例多件装配、360° 齿轮联动防碰与自动合行 GB/T A3 装配图
+- [ ] `run_fea_c3d10` 支持双轴承座圆柱面简支约束与纯扭矩载荷
+- [ ] 扩展传动标准件族（斜齿轮、锥齿轮、同步带轮、联轴器）
+- [ ] STEP AP242 语义 PMI / 形位公差标注导出
+
+---
+
+## 📚 文档索引与开源协议
+
+- [English README (README.md)](README.md) · [插件详细上手手册 (plugin/README.md)](plugin/README.md)
+- [SolidWorks Agent 契约与验收规范 (docs/SolidWorks Agent 插件.md)](docs/SolidWorks%20Agent%20插件.md) · [通用读图重建协议 (docs/工程图通用重建协议.md)](docs/工程图通用重建协议.md)
+- [版本变更日志 (CHANGELOG.md)](CHANGELOG.md) · [贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md) · [安全说明 (SECURITY.md)](SECURITY.md)
+- 开源协议：**[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**
+
+---
+
+<p align="center">
+  如果 <b>aimr-cad</b> 帮你在机械建模、读图验收或课程/工程设计里省下大把时间，欢迎点一颗 ⭐ Star 支持我们！
+</p>

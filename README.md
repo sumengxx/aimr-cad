@@ -1,96 +1,112 @@
-<p align="center">
-  <img src="assets/aimr_icon_256.png" alt="AIMR Mechanical CAD Agent Plugin Icon" width="120" height="120">
+<div align="center">
+
+<img src="assets/aimr_icon_256.png" alt="aimr-cad logo" width="112" height="112">
+
+# aimr-cad
+
+### The Mechanical CAD & CAE MCP Plugin for AI Agents
+
+*Turn Antigravity, Claude Code, Codex, Cursor, or Windsurf into a rigorous mechanical CAD engineer — anti-guess drawing audit, editable OpenCASCADE & SolidWorks modeling, 360° dynamic clash checking, 3D shaded cutaways (PNG / GLB / 3MF), GB/T A3 drawings (PDF + DXF), 5-process DFM, and 3D C3D10 FEA. Zero extra AI API keys.*
+
+<p>
+  <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.2-0f6a52.svg" alt="Release v1.6.2"></a>
+  <a href="#-mcp-profiles--tool-reference"><img src="https://img.shields.io/badge/MCP-33%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 33 Tools"></a>
+  <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
 </p>
 
-# AI Modeling Robot (AIMR) · Mechanical CAD Plugin for AI Agents
+<p>
+  <b>English</b> ·
+  <a href="README_CN.md">简体中文</a> ·
+  <a href="#-verified-showcase">Showcase</a> ·
+  <a href="#-quick-start">Quick Start</a> ·
+  <a href="#-try-it-in-10-seconds">10s Demos</a> ·
+  <a href="#-real-world-benchmark">Benchmark</a> ·
+  <a href="#-how-it-works">Architecture</a>
+</p>
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Agent Plugin](https://img.shields.io/badge/Agent%20Plugin-v1.6.1%20(MCP%2033%20Tools)-0f6a52.svg)](plugin/README.md)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](requirements-plugin.txt)
-[![CAD Kernel](https://img.shields.io/badge/CAD%20Kernel-OpenCASCADE%20%2B%20SolidWorks%202020--2025-2563eb.svg)](#architecture--核心架构)
-
-**Give any AI Agent (Antigravity, Codex, Claude Code, Cursor, Windsurf) a battle-tested mechanical CAD brain, anti-guess drawing audit, editable SolidWorks & OpenCASCADE modeling kernel, independent B-rep metrology, 3D shaded cutaway previews (PNG / GLB / 3MF), GB/T standards, DFM, production drawings, and 3D C3D10 FEA — with zero extra AI API keys.**
-
-**把 AIMR 积累的机械读图防瞎猜门禁、国标规范、纯开源 OpenCASCADE 内核（含零 COM 3D 多视角/剖切渲染预览与 GLB/3MF 导出）与受守卫 SolidWorks 原生建模/可编辑装配/独立 B-rep 验收，封装成直接装进任意 AI Agent 的标准插件——无需单独配中转 API Key，不用切回独立桌面壳。**
+</div>
 
 ---
 
-## Verified 3D Showcase / 实测三维建模与剖切渲染成果
+## ✨ Verified Showcase
 
-*All images below were rendered directly from verified `.STEP` B-rep solids by `aimr-cad`'s built-in cross-platform zero-COM 3D studio renderer (`occ_render_step_preview`, `sw_solver_calls = 0`).*
+*Every image below was generated directly from verified `.STEP` B-rep solids by `aimr-cad`'s built-in cross-platform zero-COM renderer (`occ_render_step_preview`) and drawing engine (`render_gb_drawing`) — **zero SolidWorks COM required**.*
 
-| 11-Part / 24-Instance Feed Check Valve Assembly (`Y=0` Cutaway) | 6-View Centrifugal Pump Suction Housing (14 Radial Ribs + `8°` Discharge) |
+| 49-Instance Industrial Spur Gear Reducer (`Y=0` 3D Cutaway) | Auto-Generated GB/T 14689 A3 Assembly Drawing (PDF + 8-Layer DXF) |
+| :---: | :---: |
+| ![49-Part Industrial Spur Gear Reducer 3D Cutaway](assets/showcase/industrial_gearbox_49inst_y0_cutaway.png) | ![49-Part Industrial Spur Gear Reducer A3 Assembly Drawing](assets/showcase/industrial_gearbox_49inst_a3_drawing.png) |
+| **`255 × 208 × 170.15 mm` · 49 solid bodies · `100,829` STEP entities · `0` clashes across 360° coupled 2:1 gear mesh** | **Auto-grouped 15-row GB/T 10609.2 BOM (`49` pcs · `14.876 kg`) · `15/15` exploded ISO balloons** |
+
+<details>
+<summary><b>More Verified 3D Cutaways (24-Part Feed Check Valve · 14-Rib Pump Housing · Oblique Cast Valve Body)</b></summary>
+
+<br>
+
+| 11-Part / 24-Instance Feed Check Valve (`Y=0` Cutaway) | 6-View Centrifugal Pump Suction Housing (14 Radial Ribs + `8°` Discharge) |
 | :---: | :---: |
 | ![Feed Check Valve 24-Instance 3D Cutaway](assets/showcase/feed_check_valve_24inst_preview_3d.png) | ![Centrifugal Pump Suction Housing 3D Cutaway](assets/showcase/suction_end_housing_preview_3d.png) |
 | **`264 × 206 × 383 mm` · 24 bodies · `0` clashes · alternating GB/T 4457.5 hatching** | **`333.3 × 335.3 × 100.5 mm` · `0.0014%` SW/OCC volume parity · `16/16` checks passed** |
 
-<details>
-<summary><b>More Showcase: Oblique Cast Aluminium Valve Body (208 × 94.64 × 148 mm, Z=0 Flow-Passage Cutaway)</b></summary>
-
 ![Oblique Cast Aluminium Valve Body 3D Cutaway](assets/showcase/valve_body_cast_preview_3d.png)
+*Oblique Cast Aluminium Valve Body (`208 × 94.64 × 148 mm`, `Z=0` Flow-Passage Cutaway)*
 
 </details>
 
 ---
 
-## Why an AI Agent Plugin? / 为什么转向 Agent 插件
+## 🎯 Why `aimr-cad`?
 
-| Pain Point of Raw AI Agents in CAD | How `aimr-cad` Fixes It |
+General-purpose AI agents can write CAD scripts, yet routinely break on real mechanical engineering work: they guess missing drawing dimensions, declare success when an API returns no error despite missing cuts, lock assemblies as `Fixed`, or crash SolidWorks COM sessions.
+
+`aimr-cad` solves this with an **anti-guess engineering protocol + dual CAD/CAE MCP server** that plugs straight into the AI agent you already use:
+
+| Without `aimr-cad` | With `aimr-cad` |
 | :--- | :--- |
-| Misses dense details on multi-part drawings or guesses unknown dimensions | Mandatory `cad_crop_drawing_region` zoom-crop + rational linear dimension closure (`drawing_audit`) + `AMBIGUOUS_DIMENSIONS` pre-CAD blocking |
-| Writes brittle SolidWorks COM scripts that crash or leave dirty sessions | Single-PID live check, dual crash guards, shared lock, cryptographic `preflight_sha256` binding, async non-timeout worker, and clean end-session receipts |
-| Claims "done" when CAD API returns no error, despite wrong hole depth or missing cuts | Independent B-rep metrology (`dims_mm`, cylinders, outside-envelope rays, analytical volume, sub-feature threads, edge blends) + read-only reopen SHA verification |
-| Locks assembly components as `Fixed` and discards mates | `solidworks_assemble_editable` fixes base ONLY, preserves real coaxial/coincident mates, blocks double-fixed locks, and audits mate tree after reopen |
-| Fails on macOS/Linux or without SolidWorks installed | Unified `--profile full` bundles **24 cross-platform zero-COM OpenCASCADE + 3D cutaway renderer (PNG/GLB/3MF) + zero-COM anti-guess reconstruction audit + B-rep section slicer + DFM + GB A3 PDF/DXF + COTS + 3D FEA + GCS + SIMP tools** alongside **9 guarded SolidWorks native tools** (incl. in-place guarded editing & fillet finishing `solidworks_edit_part`) |
+| Guesses hidden dimensions or misses dense drawing callouts | Mandatory zoom-crop (`cad_crop_drawing_region`) + rational linear dimension closure (`AMBIGUOUS_DIMENSIONS` hard gate before CAD) |
+| Blindly trusts "no API error" as geometry proof | Independent B-rep metrology (bounds, cylinders, 3D ray material intervals, volume, threads) + read-only reopen SHA-256 verification |
+| Locks assembly components as `Fixed` and ignores clashes | Editable mates only (base fixed) + exact 3D Boolean static & 360° coupled dynamic clash sweeping (`up to 128 instances`) |
+| Windows-only brittle COM scripts, no CAE or drawings | **24 cross-platform zero-COM tools** (OpenCASCADE CAD, 3D cutaways/GLB/3MF, 5-process DFM, A3 PDF/DXF drawings, 12 COTS families, C3D10 FEA, 3D SIMP) **+ 9 guarded SolidWorks native tools** (incl. in-place `solidworks_edit_part`) |
 
 ---
 
-## One-Click Auto-Install / 一键自动下载与接入
+## ⚡ Quick Start
 
-### Option A · Tell Your AI Agent to Install It (Zero Typing / 发给 AI 一句话自动装)
+Works natively with **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Windsurf** — **100% local, zero extra AI API keys**.
 
-Copy and paste this message directly into **Antigravity / Codex / Claude Code / Cursor**:
-
-> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows PowerShell 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`antigravity` / `codex` / `claude` / `cursor`），使用 `--profile full`，并完成环境体检与 MCP 冒烟验证。
-
-> *English prompt:* Please install the `https://github.com/sumengxx/aimr-cad` mechanical CAD plugin for me using its official one-line installer (`install.ps1` on Windows PowerShell or `install.sh` on macOS/Linux), targeting my current AI agent (`antigravity`, `codex`, `claude`, or `cursor`) with `--profile full`, and verify it passes the environment doctor and live MCP smoke test.
-
-### Option B · One-Line Terminal Command / 一行终端命令自动下载、建环境、配客户端并自检
-
-Automatically clones (or downloads a GitHub archive if `git` is not installed) into `~/.aimr-cad`, creates an isolated `.venv`, installs `requirements-plugin.txt`, registers the plugin & MCP config, and runs a live zero-COM MCP stdio smoke check.
+### Option 1 · One-Line Terminal Install *(Recommended)*
 
 **Windows (PowerShell 5.1 / 7+):**
 ```powershell
-# Antigravity (default)
+# Install for Antigravity (default)
 irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
-# Codex (auto-installs skills + safely backs up and merges ~/.codex/config.toml)
-$env:AIMR_TARGET="codex"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+# Switch target client: codex | claude | cursor
+$env:AIMR_TARGET="claude"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
-# Cursor / Claude Code (binds your current folder as authorized CAD workspace)
-$env:AIMR_TARGET="cursor"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
-# (For Claude Code, set $env:AIMR_TARGET="claude")
-
-# One-line incremental upgrade (preserves existing workspace_dir & refreshes skills/MCP)
+# Upgrade existing install (preserves workspace_dir)
 $env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 ```
 
 **macOS / Linux (Bash):**
 ```bash
-# Antigravity (default)
+# Install for Antigravity (default)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
 
-# Codex (auto-installs skills + safely backs up and merges ~/.codex/config.toml)
-curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target codex
-
-# Claude Code / Cursor (binds your current folder as authorized CAD workspace)
+# Switch target client: codex | claude | cursor
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
 
-# One-line incremental upgrade (preserves existing workspace_dir)
+# Upgrade existing install (preserves workspace_dir)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
 ```
 
-### Option C · Manual Clone & Custom Setup / 手动克隆与自定义配置
+### Option 2 · Zero-Typing Install *(Paste to Your AI Agent)*
+
+> Please install the `https://github.com/sumengxx/aimr-cad` mechanical CAD plugin using its official one-line installer (`install.ps1` on Windows PowerShell or `install.sh` on macOS/Linux) targeting my current AI client (`antigravity`, `codex`, `claude`, or `cursor`) with `--profile full`, and verify it passes the environment doctor and live MCP smoke test.
+
+<details>
+<summary><b>Option 3 · Manual Git Clone & Custom Client Registration</b></summary>
 
 ```bash
 git clone https://github.com/sumengxx/aimr-cad.git
@@ -99,14 +115,13 @@ python -m venv .venv
 
 # Windows (PowerShell)
 .\.venv\Scripts\python.exe -m pip install -r requirements-plugin.txt
-
-# macOS / Linux (Cross-Platform OpenCASCADE + DFM + FEA + GB Drawings)
+# macOS / Linux
 ./.venv/bin/python -m pip install -r requirements-plugin.txt
 
 # 1. Environment doctor
 python -B -X utf8 tools/install_agent_plugin.py --check
 
-# 2. Register into your AI Agent (pass --workspace-dir <project> to isolate all 30 MCP tools)
+# 2. Register into your AI client
 python -B -X utf8 tools/install_agent_plugin.py --target antigravity --profile full
 python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full --write-codex-config
 python -B -X utf8 tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
@@ -114,110 +129,137 @@ python -B -X utf8 tools/install_agent_plugin.py --target cursor --profile full -
 python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
 ```
 
-Full plugin guide & starter prompts: **[plugin/README.md](plugin/README.md)** · Native SolidWorks contract & workflow: **[docs/SolidWorks Agent 插件.md](docs/SolidWorks%20Agent%20插件.md)**.
-
-### Try It in 10 Seconds (Copy-Paste Right After Install / 装完直接复制这 3 句试玩)
-
-- **1. Zero-SolidWorks 10-Second Demo (Works on Windows / macOS / Linux · 3D Print Ready):**
-  > 用 `aimr-cad` 生成一个国标 GB/T 1357 模数 2、20 齿、齿宽 16 mm、内孔 Ø14 带键槽的渐开线直齿轮 `.STEP`，再用 `occ_render_step_preview` 输出带 `Y=0` 剖切的 3D 渲染预览图、交互 `.glb` 和可直接丢进切片软件 3D 打印的 `.3mf`。
-  > *(English: Use `aimr-cad` to generate a GB/T 1357 module-2, 20-tooth, 16 mm face-width involute spur gear with a Ø14 keyed bore as `.STEP`, then run `occ_render_step_preview` to render a `Y=0` 3D cutaway PNG plus interactive `.glb` and 3D-printable `.3mf`.)*
-
-- **2. Full Cross-Platform Engineering Loop (CAD + DFM + GB/T A3 Drawing + C3D10 Hydraulic FEA):**
-  > 用 `aimr-cad` 建一个外径 Ø50、内孔 Ø30、高 50 mm 的 45 号钢厚壁受压套筒，执行独立 B-rep 验收、CNC 可制造性 DFM 审查、导出国标 A3 工程图（PDF + 8 图层 DXF），并对内腔施加 10 MPa 液压跑 3D C3D10 有限元校核安全系数。
-
-- **3. Guarded SolidWorks Drawing Reconstruction or In-Place Fillet Finishing (Windows + SolidWorks):**
-  > 对图纸 `./drawing.png` 先做网格/局部放大裁切与防瞎猜尺寸闭合审计，再重建可编辑 SolidWorks 原生 `.SLDPRT` 并完成独立 B-rep 与只读重开验收（或对已有 `.SLDPRT` 用 `solidworks_edit_part` 先只读体检锐边清单，再安全补齐 R3 圆角并同步导出 `.STEP`）。
+</details>
 
 ---
 
-## Architecture / 核心架构
+## 🚀 Try It in 10 Seconds
 
-### 1. Distilled Engineering Experience Layer (`plugin/`)
-- **Always-On Engineering Red Lines** ([plugin/rules/AGENTS.md](plugin/rules/AGENTS.md)): 7 hard rules preventing silent guessing, uncropped "missing part" hallucinations, self-referential checks, Fixed-locked assemblies, and unverified material/tolerance promotion.
-- **3 Progressive-Disclosure Agent Skills + 13 Verified Shape & Domain Playbooks (`S3–S15`)**:
-  - [`cad-drawing-reconstruction`](plugin/skills/cad-drawing-reconstruction/SKILL.md) (v3 contract, R1–R12 pitfalls, rib/section rules + 8 shape playbooks: dual-sided cast lids, multi-thickness shells & ribs, swept elbows, 3D variable lofts, oblique valve bodies, helical springs/3D threads/GB 6403.5 shafts, 6-face cast enclosures, and centrifugal-pump spiral volute casings w/ subtractive `loft(mode="cut")` & `C1 + ChordLength` anti-Runge stability)
-  - [`cad-editable-assembly`](plugin/skills/cad-editable-assembly/SKILL.md) (+ 2 assembly playbooks: single-sheet multi-part assemblies & coupled geared sweeps, and eccentric-slider ternary pumps with Cardan-circle 360° dynamic clash sweeps)
-  - [`cad-gb-standards-and-verify`](plugin/skills/cad-gb-standards-and-verify/SKILL.md) (+ 3 engineering verification playbooks: alternating multi-bend sheet metal / bent-leg cutouts / `2.5t+R` DFM / 1:1 4-layer laser-cut DXF, drafted injection-molded/die-cast housings with uniform-wall shelling & 3D ray-occlusion die-lock undercut audits, and C3D10 static/modal FEA + 3D SIMP topology optimization closed-loop light-weighting)
+Copy any prompt below into your AI agent right after installing:
 
-### 2. Unified Dual-Core MCP Server (`tools/mcp_server.py`)
+1. **10-Second 3D-Printable Involute Gear *(Works on Windows / macOS / Linux — Zero SolidWorks)***
+   > Use `aimr-cad` to generate a GB/T 1357 module-2, 20-tooth, 16 mm face-width involute spur gear with a Ø14 keyed bore as `.STEP`, then run `occ_render_step_preview` to output a `Y=0` 3D cutaway PNG, interactive `.glb`, and 3D-printable `.3mf`.
 
-| Profile | Server Name | Capabilities | Platforms |
+2. **Full Cross-Platform Engineering Loop *(CAD + DFM + A3 Drawing + Hydraulic C3D10 FEA)***
+   > Use `aimr-cad` to model a 45-steel pressurized sleeve (OD Ø50, ID Ø30, height 50 mm), verify it with B-rep metrology, run a CNC DFM audit, export a GB/T 14689 A3 drawing (PDF + 8-layer DXF), and run 3D C3D10 FEA with 10 MPa internal hydraulic pressure.
+
+3. **Guarded Native SolidWorks Drawing Reconstruction or In-Place Fillet Finishing *(Windows + SolidWorks)***
+   > Zoom-crop `./drawing.png`, audit every dimension chain with zero silent guessing, rebuild an editable native SolidWorks `.SLDPRT`, and pass independent B-rep + read-only reopen SHA verification — or inspect an existing `.SLDPRT` with `solidworks_edit_part` and safely add R3 fillets.
+
+---
+
+## 🏭 Real-World Benchmark
+
+End-to-end stress test executed 100% through `aimr-cad v1.6.1` zero-COM MCP tools on a **Single-Stage Industrial Spur Gear Reducer** (`i = 2:1`, `m = 3.0 mm`, `z1 = 18 / z2 = 36`, `a = 81.20 mm` with GB/T 10095 backlash):
+
+| Verification Stage | MCP Tool Used | Measured Result |
+| :--- | :--- | :--- |
+| **15 Unique Parts (7 Custom + 8 COTS)** | `occ_build_part` + `generate_cots_standard_part` + `occ_measure_and_accept_step` | `15/15` single-body B-rep verified, `0` warnings (involute gears: `20,076` & `39,732` STEP entities) |
+| **49-Instance 3D Boolean Clash Audit** | `occ_assemble_and_check_clash` | Caught a real **`2.50 mm`** hex-bolt wrench collision against the `Y=±36` cast wall on pass 1 → fixed with bolt ears → **`0` static clashes**, `0.05 mm` split-plane clearance, `6/6` M8 thread engagements auto-classified |
+| **360° Coupled 2:1 Gear-Mesh Sweep** | `occ_assemble_and_check_clash` (`coupled_drives`, `ratio=-0.5`) | **`11/11` stations `CLEARANCE_OK`** across 5 sub-tooth involute contact phases (`100,829` STEP entities, `14.875 kg`) |
+| **3D C3D10 Static + Modal FEA** | `run_fea_c3d10` (`40Cr` shaft & `HT250` housing) | **Output shaft**: `SF = 4.97` (`158.1 MPa` P99.5 VM, `f1 = 758.9 Hz`, equilibrium err `8.77e-13`, `0.45 s`) · **Lower housing (`4.0 MPa` `radial_bore`)**: analytical resultant `-9,817.6 N` matched to 5 digits, `SF = 15.57`, equilibrium err `3.75e-14` (`1.70 s`) |
+| **GB/T 14689 A3 Drawings + Factory ZIP** | `render_gb_drawing` + `dfm_audit_part` + `build_factory_release_pack` | Grouped 15-row BOM (`49` pcs) + `15/15` balloons + 8-layer DXF + honest DFM gating + `18/18` SHA-256 verified ZIP |
+
+---
+
+## 🧠 How It Works
+
+```mermaid
+flowchart LR
+    A["Drawing / Prompt\n(PNG · PDF · DXF · Text)"] --> B["Anti-Guess Audit\nZoom-Crop + Rational Closure"]
+    B --> C{"Dual CAD Kernel"}
+    C -->|"Cross-Platform Zero-COM"| D["OpenCASCADE / Gmsh\n(STEP · B-Rep · COTS · 128-Part Asm)"]
+    C -->|"Windows + SolidWorks"| E["Guarded Native SW\n(Single-PID · Reopen SHA · In-Place Edit)"]
+    D --> F["Independent Verification\nB-Rep Metrology · Ray Intervals · 360° Clash"]
+    E --> F
+    F --> G["Factory Deliverables\n3D Cutaway PNG/GLB/3MF · A3 PDF/DXF · DFM · C3D10 FEA · SHA-256 ZIP"]
+```
+
+### Experience Layer (`plugin/`)
+- **7 Always-On Engineering Red Lines** ([plugin/rules/AGENTS.md](plugin/rules/AGENTS.md)): zero silent guessing, zoom-crop before claiming missing, independent verification, editable mates only, honest material/tolerance provenance, guarded native CAD hygiene.
+- **3 Progressive-Disclosure Skills + 13 Verified Playbooks (`S3–S15`)**:
+  - [`cad-drawing-reconstruction`](plugin/skills/cad-drawing-reconstruction/SKILL.md) — v3 contract, R1–R12 pitfalls, cast lids, shells & ribs, swept elbows, 3D lofts, oblique valve bodies, helical springs/3D threads/shafts, 6-face cast enclosures, and spiral volute casings.
+  - [`cad-editable-assembly`](plugin/skills/cad-editable-assembly/SKILL.md) — single-sheet multi-part assemblies, coupled geared sweeps, and eccentric-slider ternary pumps.
+  - [`cad-gb-standards-and-verify`](plugin/skills/cad-gb-standards-and-verify/SKILL.md) — multi-bend sheet metal & laser-cut DXF, drafted injection-molded housings & 3D die-lock undercut audits, and C3D10 FEA + 3D SIMP topology light-weighting.
+
+### MCP Profiles & Tool Reference
+
+| Profile | Server Name | Scope | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.6.1` | **33 tools · 10 resources · 5 prompts** (unified `--workspace-dir` across all 33 tools: all 24 zero-COM OpenCASCADE/CAE tools incl. 3D shaded multi-view & hatched cutaway preview + `.glb`/`.3mf` export `occ_render_step_preview`, cross-platform anti-guess reconstruction audit loop `occ_build_and_audit_reconstruction`, asymmetric chamfer, `loft`/`sweep`/`cut_sweep` pattern, lossless multi-body `occ_slice_section`, `helical` screw joint + exact 3D B-rep `min_clearance_mm`, zero-unpack assembly A3 drawings, 12 GB/ISO COTS & involute spur gear families, normal/internal hydraulic pressure C3D10 FEA & 3D SIMP + all 9 guarded SolidWorks & drawing-crop tools incl. transactional in-place part editing & fillet finishing `solidworks_edit_part`) | Windows / macOS / Linux *(SolidWorks native steps on Windows)* |
-| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **24 zero-COM tools · 5 resources · 3 prompts** (OpenCASCADE 3D CAD, zero-COM 3D shaded cutaway preview + `.glb`/`.3mf` export `occ_render_step_preview`, cross-platform anti-guess drawing audit + independent STEP reopen ray/B-rep verification `occ_build_and_audit_reconstruction`, arbitrary-plane B-rep section slicer `occ_slice_section`, direct B-rep face/edge edit, multi-part clash, 3D GCS mechanisms, 3D SIMP topology opt, vector DXF/PDF reader, GB/T 1800.2 A3 PDF+DXF drawings, 5-process DFM, COTS hardware, C3D10 FEA, factory pack) | Windows / macOS / Linux |
-| `--profile solidworks` *(alias `--solidworks-agent`)* | `aimr-solidworks-agent` | **9 tools · 5 resources · 2 prompts** (`cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` w/ `async_mode`, `solidworks_read_reconstruction_result`, `solidworks_edit_part` w/ `preflight`/`inspect`/`apply`, `solidworks_assemble_editable`, `solidworks_reconstruction_guide`) | Windows + SolidWorks 2020–2025 *(offline tools cross-platform)* |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.6.1` | **33 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
+| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **24 zero-COM tools · 5 resources · 3 prompts** (pure open-source CAD/CAE/drawings) | Windows / macOS / Linux |
+| `--profile solidworks` | `aimr-solidworks-agent` | **9 tools · 5 resources · 2 prompts** (drawing crop, guarded SW build, in-place edit, editable assembly) | Windows + SolidWorks 2020–2025 |
 
-```bash
-# Inspect tools/resources/prompts for any profile
-python -B -X utf8 tools/mcp_server.py --profile full --list-tools
+<details>
+<summary><b>View All 33 MCP Tools (Click to Expand)</b></summary>
 
-# Run zero-COM live stdio MCP protocol smoke verification
-python -B -X utf8 tools/mcp_smoke_client.py
-```
+#### Cross-Platform Zero-COM Kernel (24 Tools)
+- **Parametric CAD & Editing**: `occ_validate_and_autofix`, `occ_build_part` (extrude, revolve, `loft`, `sweep`, `cut_sweep`, shell, draft, helix, asymmetric chamfer, sheet-metal bend/flat DXF), `occ_inspect_step_topology`, `occ_direct_edit_step`, `import_external_step`, `generate_cots_standard_part` (12 GB/ISO fastener, bearing & involute spur gear families)
+- **Metrology, Visual Preview & Audit**: `occ_measure_and_accept_step`, `occ_slice_section`, `occ_render_step_preview` (pixel-exact Z-buffer + GB/T 4457.5 hatched 3D cutaway PNG + `.glb` + `.3mf`), `occ_build_and_audit_reconstruction`
+- **Assemblies & Mechanisms**: `occ_assemble_and_check_clash` (up to 128 instances, mates, thread classification, `helical` & coupled geared 360° dynamic clash sweeps, exact `min_clearance_mm`), `solve_mechanism_gcs`, `build_mechanism_simulation`
+- **Drawings, DFM, FEA & Packaging**: `vector_read_drawing`, `render_gb_drawing` (GB/T 14689 A3 PDF + 8-layer AutoCAD DXF, grouped BOM & up to 28 balloons), `dfm_audit_part` (5 industrial processes + aliases), `run_fea_c3d10` (static + modal + `face`/`internal_cavities`/`radial_bore` pressure), `list_topology_presets`, `run_topology_optimization_3d` (3D SIMP), `build_factory_release_pack`
+- **Legacy / GB Knowledge Base**: `check_instruction`, `build_part`, `edit_model`, `ask_gb`
 
----
+#### Guarded SolidWorks Native Suite (9 Tools)
+- `cad_crop_drawing_region`, `solidworks_init_reconstruction_draft`, `solidworks_preflight_reconstruction`, `solidworks_get_native_host`, `solidworks_build_reconstruction` (`async_mode`), `solidworks_read_reconstruction_result`, `solidworks_edit_part` (`preflight` / `inspect` / `apply` / `status` + `async_mode` in-place cut/dim/fillet/chamfer), `solidworks_assemble_editable`, `solidworks_reconstruction_guide`
 
-## Optional: Standalone Desktop Workbench (Legacy / Visual UI Mode)
-
-AIMR also includes its complete open-source local Web/Desktop Workbench (`v4.8.0` — embedded zero-CDN WebGL 3D viewport with real-time sectioning, face/edge direct edit, 3D clash highlight, 6-DOF mechanism animation, 3D SIMP topology optimization, and local Ollama / LM Studio model discovery):
-
-```powershell
-# Install full workbench dependencies (includes FastAPI/Uvicorn)
-py -3.13 -m pip install -r requirements-workbench.txt
-
-# Launch local desktop workbench (http://127.0.0.1:8621)
-py -3.13 tools/desktop_shell.py
-# or: py -3.13 run_web.py
-```
-
-See **[README_WORKBENCH.md](README_WORKBENCH.md)** for full desktop workbench instructions and release installer details.
+</details>
 
 ---
 
-## Configuration, Security & Privacy / 安全与环境变量
+## 🔒 Security, Privacy & CI
+
+- **100% Local-First & Zero Telemetry**: Runs purely on your machine; never sends CAD files or telemetry to external servers.
+- **Strict Workspace Sandbox**: Rejects `..` traversal, symlink escapes, Windows reserved names, and sensitive files (`.env`, `settings.bin`, `*.key`, `*.pem`, `*.pfx`, `*.p12`, `*.bin`).
+- **Guarded Native SolidWorks COM**: Single-PID live host check, isolated worker processes (`--_assembly-worker`, `--_edit-worker`), `preflight_sha256` binding, and mandatory read-only reopen verification.
+- **Cross-Platform CI**: Every release is verified on both **Ubuntu** and **Windows** via GitHub Actions ([plugin-ci.yml](.github/workflows/plugin-ci.yml) & [ci.yml](.github/workflows/ci.yml)).
+
+<details>
+<summary><b>Environment Variables & Optional Standalone Desktop Workbench (v4.8.0)</b></summary>
 
 | Environment Variable | Purpose |
 | :--- | :--- |
-| `AIMR_USER_WORKSPACE` | Authorized user project directory for external drawing reads, crops, drafts, and CAD deliverables (isolated from repository internals). |
-| `AIMR_OFFLINE=1` | Disables network update checks for strict offline operation. |
-| `AIMR_SW_TLB` | Optional explicit path to SolidWorks `sldworks.tlb` (auto-discovers SW 2020–2025 by default). |
+| `AIMR_USER_WORKSPACE` | Authorized project directory for drawing reads, crops, drafts, and CAD deliverables. |
+| `AIMR_OFFLINE=1` | Enforces strict offline operation (disables update checks). |
+| `AIMR_SW_TLB` | Optional explicit path to SolidWorks `sldworks.tlb` (auto-discovers SW 2020–2025). |
 | `AIMR_SW_TEMPLATE_DIR` | Optional explicit path to SolidWorks template directory. |
-| `AIMR_WEB_PORT` | Optional loopback port for the legacy local web workbench (`127.0.0.1` only, default `8621`). |
+| `AIMR_WEB_PORT` | Optional loopback port for the standalone local workbench (`127.0.0.1`, default `8621`). |
 
-- **Local-First & Zero Telemetry**: The plugin runs 100% locally and makes zero remote telemetry or third-party AI API calls.
-- **Strict Sandbox**: All MCP file boundaries reject `..` traversal, symlink escapes, Windows reserved names, and sensitive files (`.env`, `settings.bin`, `*.key`, `*.pem`, `*.pfx`, `*.p12`, `*.bin`).
-- **Windows SolidWorks COM Note**: Native SolidWorks attachment (`GetActiveObject`) requires the MCP server and SolidWorks to run in the same interactive Windows desktop session and privilege level; headless/CI shells or Linux/macOS environments should use `--profile open`.
+**Optional Standalone Desktop Workbench (`v4.8.0`)**: AIMR also ships a local zero-CDN WebGL desktop workbench with real-time sectioning, face/edge direct editing, 3D clash highlighting, 6-DOF mechanism animation, 3D SIMP topology optimization, and local **Ollama** / **LM Studio** discovery. See **[README_WORKBENCH.md](README_WORKBENCH.md)**.
 
----
-
-## Verification & CI / 工程验证与持续集成
-
-GitHub Actions automatically runs cross-platform zero-COM CI on both **Ubuntu** and **Windows** ([.github/workflows/plugin-ci.yml](.github/workflows/plugin-ci.yml) & [.github/workflows/ci.yml](.github/workflows/ci.yml)):
-
-```bash
-# 1. Plugin packaging, cross-agent installer & PII/secret hygiene tests
-python -B -X utf8 -m unittest tests.test_agent_plugin_packaging tests.test_solidworks_agent_mcp tests.test_workbench_mcp_v2 -v
-
-# 2. Live stdio MCP protocol smoke test (zero COM)
-python -B -X utf8 tools/mcp_smoke_client.py
-
-# 3. Full zero-COM Python & Node workbench regression suite
-python -B -X utf8 -m unittest discover -s tests -p "test_workbench_*.py"
-node --test tests/test_workbench_*.cjs
+```powershell
+py -3.13 -m pip install -r requirements-workbench.txt
+py -3.13 tools/desktop_shell.py   # or: py -3.13 run_web.py
 ```
 
+</details>
+
 ---
 
-## Documentation Index / 文档索引
+## 🗺️ Roadmap
 
-- [Agent Plugin Quickstart & Cross-Agent Guide (plugin/README.md)](plugin/README.md)
-- [SolidWorks Agent MCP Contract & Verification Guide (docs/SolidWorks Agent 插件.md)](docs/SolidWorks%20Agent%20插件.md)
-- [Drawing Reconstruction Protocol (docs/工程图通用重建协议.md)](docs/工程图通用重建协议.md)
-- [Legacy Desktop Workbench Guide (README_WORKBENCH.md)](README_WORKBENCH.md)
+- [x] Dual-core MCP server (`33` tools · `10` resources · `5` prompts) across Antigravity, Claude Code, Codex, Cursor & Windsurf
+- [x] Zero-COM 3D shaded cutaway renderer (`PNG` + `.glb` + `.3mf`) & cross-platform anti-guess reconstruction audit
+- [x] Guarded in-place SolidWorks editing & fillet/chamfer finishing (`solidworks_edit_part`)
+- [x] 128-instance 3D assemblies with 360° coupled gear-mesh sweeps & grouped GB/T A3 BOM drawings
+- [ ] Dual-bearing cylindrical support & pure torque boundary conditions in `run_fea_c3d10`
+- [ ] Expanded COTS transmission catalog (helical/bevel gears, timing pulleys, shaft couplings)
+- [ ] STEP AP242 PMI / GD&T semantic annotation export
+
+---
+
+## 📚 Documentation & Community
+
+- [简体中文完整首页 (README_CN.md)](README_CN.md) · [Plugin Quickstart (plugin/README.md)](plugin/README.md)
+- [SolidWorks Agent Contract (docs/SolidWorks Agent 插件.md)](docs/SolidWorks%20Agent%20插件.md) · [Drawing Protocol (docs/工程图通用重建协议.md)](docs/工程图通用重建协议.md)
 - [Changelog (CHANGELOG.md)](CHANGELOG.md) · [Contributing (CONTRIBUTING.md)](CONTRIBUTING.md) · [Security (SECURITY.md)](SECURITY.md)
 
----
-
-## License
+## 📄 License
 
 Licensed under **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** — compatible with OpenCASCADE / Gmsh and free for open-source distribution.
+
+---
+
+<p align="center">
+  If <b>aimr-cad</b> saves you hours of CAD debugging or sparks a new AI-engineering workflow, consider giving it a ⭐ on GitHub!
+</p>

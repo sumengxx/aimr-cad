@@ -46,7 +46,7 @@ _SAFE_SLDPRT_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.sldprt$", re.I
 _SHA_RE = re.compile(r"^[a-f0-9]{64}$")
 
 SUPPORTED_EDIT_OPS = ("edit_cut_depth", "edit_dimension", "add_fillet", "add_chamfer")
-SUPPORTED_EDIT_MODES = ("preflight", "inspect", "apply")
+SUPPORTED_EDIT_MODES = ("preflight", "inspect", "apply", "status")
 
 EDIT_GUIDE = """原生 SolidWorks 受守卫在位局部编辑（不重跑全树、保留下游装配配合引用）：
 1. 准备 `edit_plan.json`（含 `schema_version=1`、`source_part: {path, sha256}`、`operations: [...]`），可先用 `operations: []` 跑 `mode="preflight"` 再调用 `mode="inspect"` 只读读取真实特征树、尺寸参数名（如 `D1@Sketch1`）与完整锐边坐标 `points_mm`。
@@ -55,7 +55,7 @@ EDIT_GUIDE = """原生 SolidWorks 受守卫在位局部编辑（不重跑全树�
    - `edit_dimension`：`dimension_name`（如 `D1@Extrude1`）、`expected_before_mm`、`value_mm`（核对原值后原地改参，失败自动回滚）；
    - `add_fillet`：`feature_name`、`radius_mm`、`scope`（`all_sharp` / `selected_edges` / `surface_edges`），可选 `fallback_per_edge=true` 逐边容错并诚实汇报失败边；
    - `add_chamfer`：`feature_name`、`distance_mm`（可选 `angle_deg` 或 `distance2_mm`）、`scope`（`selected_edges` / `surface_edges`）。
-3. 调用 `solidworks_edit_part(mode="preflight", plan_path=...)` 拿到 `preflight_sha256`，经 `solidworks_get_native_host` 核对单活体 PID 与守卫清零后，提交 `mode="apply"`，检查 `edit_verified == true`、`read_only_reopen_verified == true` 与 `source_unchanged == true`。
+3. 调用 `solidworks_edit_part(mode="preflight", plan_path=...)` 拿到 `preflight_sha256`，经 `solidworks_get_native_host` 核对单活体 PID 与守卫清零后，提交 `mode="apply"`（多步编辑或复杂圆角建议设 `async_mode=true`，随后用 `mode="status", run_id=...` 轮询结果，避免客户端同步超时），核对 `edit_verified == true`、`read_only_reopen_verified == true` 与 `source_unchanged == true`。
 """
 
 

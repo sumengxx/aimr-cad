@@ -789,7 +789,8 @@ def _build_v2(norm: dict, session=None, out_dir=None, visible=True,
                                        mode=a_mode,
                                        reverse=f.get("reverse", False),
                                        merge=f.get("merge", True),
-                                       draft_angle=f.get("draft_angle", 0.0)))
+                                       draft_angle=f.get("draft_angle", 0.0),
+                                       origin=f.get("origin")))
             api.set_feature_name(feat, fid)
             if a_mode != "cut" and a_bounds is not None:
                 bounds_list.append(a_bounds)

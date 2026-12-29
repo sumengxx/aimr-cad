@@ -2273,10 +2273,92 @@ def helix_sweep(model, plane: str, start_offset_mm: float, cx_mm: float, cy_mm: 
     return feat
 
 
-def create_angled_plane_at(model, base_plane: str, plane_offset_mm: float,
-                           tilt_axis: str, angle_deg: float) -> str:
-    """Create a datum plane rotated by angle_deg around tilt_axis on (base_plane + plane_offset_mm)."""
-    import math
+def _angled_target_frame(base_plane: str, plane_offset_mm: float,
+                         tilt_axis: str, tilt_angle_deg: float,
+                         origin=None):
+    """Exact Rodrigues frame matching `occ_builder._build_angled_solids` (mm)."""
+    bp = str(base_plane).lower()
+    if bp == "front":
+        u0, v0, n0 = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+    elif bp == "right":
+        u0, v0, n0 = (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)
+    elif bp == "top":
+        u0, v0, n0 = (1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)
+    else:
+        raise ValueError(f"Unsupported base_plane: {base_plane!r}")
+
+    ax_map = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+    ax = ax_map.get(str(tilt_axis).lower())
+    if ax is None:
+        raise ValueError(f"Unsupported tilt_axis: {tilt_axis!r}")
+
+    def _rot(vec, ang_rad):
+        c, s = math.cos(ang_rad), math.sin(ang_rad)
+        dot = vec[0] * ax[0] + vec[1] * ax[1] + vec[2] * ax[2]
+        cx = ax[1] * vec[2] - ax[2] * vec[1]
+        cy = ax[2] * vec[0] - ax[0] * vec[2]
+        cz = ax[0] * vec[1] - ax[1] * vec[0]
+        return (
+            vec[0] * c + cx * s + ax[0] * dot * (1.0 - c),
+            vec[1] * c + cy * s + ax[1] * dot * (1.0 - c),
+            vec[2] * c + cz * s + ax[2] * dot * (1.0 - c),
+        )
+
+    th = math.radians(float(tilt_angle_deg))
+    u_rot = _rot(u0, th)
+    v_rot = _rot(v0, th)
+    n_rot = _rot(n0, th)
+    n_neg = _rot(n0, -th)
+
+    poff = float(plane_offset_mm or 0.0)
+    if isinstance(origin, (list, tuple)) and len(origin) == 3:
+        ox, oy, oz = float(origin[0]), float(origin[1]), float(origin[2])
+        target_origin = (ox + n_rot[0] * poff, oy + n_rot[1] * poff, oz + n_rot[2] * poff)
+    else:
+        target_origin = (n0[0] * poff, n0[1] * poff, n0[2] * poff)
+
+    cos_tilt = n0[0] * n_rot[0] + n0[1] * n_rot[1] + n0[2] * n_rot[2]
+    if abs(cos_tilt) < 1e-6:
+        raise RuntimeError(f"斜基准面倾角过大（cos={cos_tilt:g}）")
+    d_plane = (target_origin[0] * n_rot[0]
+               + target_origin[1] * n_rot[1]
+               + target_origin[2] * n_rot[2])
+    base_offset_mm = d_plane / cos_tilt
+    return target_origin, u_rot, v_rot, n_rot, n_neg, base_offset_mm
+
+
+def _draw_profile_with_mapper(sk, profile: dict, mapper):
+    """Draw any closed 2D profile using an exact (u_mm, v_mm) -> (sx_m, sy_m, sz_m) mapper."""
+    if profile["type"] == "path":
+        _draw_path(sk, profile, mapper)
+        return
+    with _exact_sketch(sk):
+        if profile["type"] == "circle":
+            cx, cy, _ = mapper(float(profile["cx"]), float(profile["cy"]))
+            sk.CreateCircleByRadius(cx, cy, 0.0, mm_to_m(float(profile["r"])))
+            return
+        if profile["type"] == "rect":
+            x, y, w, h = profile["x"], profile["y"], profile["w"], profile["h"]
+            pts = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+        else:
+            pts = [(float(p[0]), float(p[1])) for p in profile["points"]]
+        mapped = [mapper(u, v) for u, v in pts]
+        n = len(mapped)
+        for i in range(n):
+            x1, y1, _ = mapped[i]
+            x2, y2, _ = mapped[(i + 1) % n]
+            sk.CreateLine(x1, y1, 0.0, x2, y2, 0.0)
+
+
+def _create_and_open_angled_sketch(model, base_plane: str, plane_offset_mm: float,
+                                   tilt_axis: str, angle_deg: float, origin=None):
+    """Create a normal-verified angled datum plane and open an active sketch on it.
+
+    Verifies SolidWorks' CreatePlaneAtAngle2 rotation side against the exact Rodrigues
+    normal `n_rot` (matching `occ_builder._build_angled_solids`) and returns the live
+    sketch transform so callers project exact world coordinates regardless of SW's
+    arbitrary sketch origin/UV flip.
+    """
     partner_map = {
         ("front", "x"): "top", ("front", "y"): "right",
         ("top", "x"): "front", ("top", "z"): "right",
@@ -2285,14 +2367,19 @@ def create_angled_plane_at(model, base_plane: str, plane_offset_mm: float,
     key = (str(base_plane).lower(), str(tilt_axis).lower())
     if key not in partner_map:
         raise RuntimeError(f"斜基准面不支持组合 base_plane={base_plane}, tilt_axis={tilt_axis}")
-    off = float(plane_offset_mm or 0.0)
-    if abs(off) > 1e-6:
-        base = create_offset_plane(model, key[0], off)
+
+    target_origin, u_rot, v_rot, n_rot, n_neg, base_offset_mm = _angled_target_frame(
+        key[0], plane_offset_mm, key[1], angle_deg, origin=origin,
+    )
+    if abs(base_offset_mm) > 1e-6:
+        base = create_offset_plane(model, key[0], base_offset_mm)
     else:
         base = _plane_name(model, key[0])
     partner = _plane_name(model, partner_map[key])
     ext = cast(model.Extension, "IModelDocExtension")
     doc2 = cast(model, "IModelDoc2")
+    sk = cast(model.SketchManager, "ISketchManager")
+
     clear_selection(model)
     if not ext.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, None, 0):
         raise RuntimeError(f"斜基准面：选择 {base} 失败")
@@ -2301,42 +2388,118 @@ def create_angled_plane_at(model, base_plane: str, plane_offset_mm: float,
     if doc2.InsertAxis2(True) is None:
         raise RuntimeError("斜基准面：InsertAxis2 创建交线轴失败")
     axis = last_axis_name(model)
-    clear_selection(model)
-    if not ext.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, None, 0):
-        raise RuntimeError(f"斜基准面：再次选择 {base} 失败")
-    if not ext.SelectByID2(axis, "AXIS", 0, 0, 0, True, 0, None, 0):
-        raise RuntimeError(f"斜基准面：选择参考轴 {axis} 失败")
-    plane = cast(model, "IModelDoc").CreatePlaneAtAngle2(math.radians(float(angle_deg)), False)
-    if plane is None:
-        raise RuntimeError(f"CreatePlaneAtAngle2 返回空（{key[0]}+{off:g}mm, {key[1]} {angle_deg:g}°）")
-    return last_plane_name(model)
+
+    abs_rad = abs(math.radians(float(angle_deg)))
+    signed_rad = math.radians(float(angle_deg))
+    candidates = [(abs_rad, False), (abs_rad, True)]
+    if signed_rad < 0.0:
+        candidates.append((signed_rad, False))
+
+    observed_normals = []
+    for ang_rad, flip_dir in candidates:
+        clear_selection(model)
+        if not ext.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, None, 0):
+            raise RuntimeError(f"斜基准面：再次选择 {base} 失败")
+        if not ext.SelectByID2(axis, "AXIS", 0, 0, 0, True, 0, None, 0):
+            raise RuntimeError(f"斜基准面：选择参考轴 {axis} 失败")
+        prev_plane = last_plane_name(model)
+        plane = cast(model, "IModelDoc").CreatePlaneAtAngle2(ang_rad, bool(flip_dir))
+        if plane is None:
+            continue
+        plane_name = last_plane_name(model)
+        if not plane_name or plane_name == prev_plane:
+            continue
+
+        clear_selection(model)
+        if not ext.SelectByID2(plane_name, "PLANE", 0, 0, 0, False, 0, None, 0):
+            continue
+        sk.InsertSketch(True)
+        sketch = cast(model.GetActiveSketch2(), "ISketch")
+        xform = _sketch_xform(sketch) if sketch is not None else None
+        if xform is None:
+            sk.InsertSketch(True)
+            raise RuntimeError(f"斜基准面 {plane_name} 缺少草图变换，无法保证坐标对齐")
+
+        sw_n = refmod.sketch_normal(xform)
+        align_ok = abs(sw_n[0] * n_rot[0] + sw_n[1] * n_rot[1] + sw_n[2] * n_rot[2])
+        align_wrong = abs(sw_n[0] * n_neg[0] + sw_n[1] * n_neg[1] + sw_n[2] * n_neg[2])
+        origin_in_sk = _sketch_pt(xform, target_origin)
+        plane_err_mm = abs(origin_in_sk[2]) * 1000.0
+        observed_normals.append((flip_dir, sw_n, round(align_ok, 6), round(plane_err_mm, 4)))
+
+        if (1.0 - align_ok) < 1e-4 and align_ok >= align_wrong - 1e-9 and plane_err_mm < 0.05:
+            return plane_name, sketch, xform, sw_n, target_origin, u_rot, v_rot, n_rot
+
+        # Wrong tilt side: close & remove the empty probe sketch + candidate plane before retrying.
+        sk.InsertSketch(True)
+        bad_sk = last_sketch_name(model)
+        try:
+            clear_selection(model)
+            if bad_sk:
+                ext.SelectByID2(bad_sk, "SKETCH", 0, 0, 0, False, 0, None, 0)
+            ext.SelectByID2(plane_name, "PLANE", 0, 0, 0, bool(bad_sk), 0, None, 0)
+            ext.DeleteSelection2(0)
+        except Exception:
+            pass
+
+    raise RuntimeError(
+        f"CreatePlaneAtAngle2 法向校验失败（{key[0]}+{float(plane_offset_mm or 0.0):g}mm, "
+        f"{key[1]}={angle_deg:g}°, target_n={tuple(round(v, 5) for v in n_rot)}, "
+        f"observed={observed_normals}）"
+    )
+
+
+def create_angled_plane_at(model, base_plane: str, plane_offset_mm: float,
+                           tilt_axis: str, angle_deg: float, origin=None) -> str:
+    """Create a normal-verified datum plane rotated by angle_deg around tilt_axis."""
+    plane_name, _, _, _, _, _, _, _ = _create_and_open_angled_sketch(
+        model, base_plane, plane_offset_mm, tilt_axis, angle_deg, origin=origin,
+    )
+    sk = cast(model.SketchManager, "ISketchManager")
+    sk.InsertSketch(True)
+    probe_sk = last_sketch_name(model)
+    if probe_sk:
+        try:
+            clear_selection(model)
+            ext = cast(model.Extension, "IModelDocExtension")
+            if ext.SelectByID2(probe_sk, "SKETCH", 0, 0, 0, False, 0, None, 0):
+                ext.DeleteSelection2(0)
+        except Exception:
+            pass
+    return plane_name
 
 
 def angled_feature(model, base_plane: str, plane_offset_mm: float, tilt_axis: str,
                    tilt_angle: float, profile: dict, depth_mm: float | None, *,
                    mode: str = "extrude", reverse: bool = False,
-                   merge: bool = True, draft_angle: float = 0.0):
-    """Extrude or cut any closed profile on an arbitrary offset + angled datum plane."""
-    import math
-    plane_name = create_angled_plane_at(model, base_plane, plane_offset_mm, tilt_axis, tilt_angle)
-    clear_selection(model)
-    ext = cast(model.Extension, "IModelDocExtension")
-    if not ext.SelectByID2(plane_name, "PLANE", 0, 0, 0, False, 0, None, 0):
-        raise RuntimeError(f"斜基准面特征：选择 {plane_name} 失败")
+                   merge: bool = True, draft_angle: float = 0.0, origin=None):
+    """Extrude or cut any closed profile on an offset + angled datum plane (exact OCC parity)."""
     sk = cast(model.SketchManager, "ISketchManager")
-    sk.InsertSketch(True)
-    sketch = cast(model.GetActiveSketch2(), "ISketch")
-    xform = _sketch_xform(sketch) if sketch is not None else None
+    _, _, xform, sw_n, target_origin, u_rot, v_rot, n_rot = _create_and_open_angled_sketch(
+        model, base_plane, plane_offset_mm, tilt_axis, tilt_angle, origin=origin,
+    )
+
+    def _map_uv(u: float, v: float):
+        wx = target_origin[0] + u * u_rot[0] + v * v_rot[0]
+        wy = target_origin[1] + u * u_rot[1] + v * v_rot[1]
+        wz = target_origin[2] + u * u_rot[2] + v * v_rot[2]
+        return _sketch_pt(xform, (wx, wy, wz))
+
     try:
-        _draw_profile(sk, profile)
+        _draw_profile_with_mapper(sk, profile, _map_uv)
     finally:
         sk.InsertSketch(True)
 
     fm = cast(model.FeatureManager, "IFeatureManager")
     draft_rad = math.radians(float(draft_angle or 0.0))
+    n_dot = sw_n[0] * n_rot[0] + sw_n[1] * n_rot[1] + sw_n[2] * n_rot[2]
+
     if mode == "cut":
+        # OCC cuts along (+1 if reverse else -1) * n_rot; SW FeatureCut3(Dir=False) cuts along -sw_n.
+        want_sgn = 1.0 if reverse else -1.0
+        cut_dir = (want_sgn * n_dot) > 0.0
         feat = fm.FeatureCut3(
-            True, False, bool(reverse),
+            True, False, bool(cut_dir),
             1 if depth_mm is None else 0, 0,
             0.0 if depth_mm is None else mm_to_m(float(depth_mm)), 0.0,
             abs(draft_rad) > 1e-9, False, False, False,
@@ -2350,8 +2513,11 @@ def angled_feature(model, base_plane: str, plane_offset_mm: float, tilt_axis: st
         rebuild(model)
         return feat, None
 
+    # OCC extrudes along (-1 if reverse else +1) * n_rot; SW FeatureExtrusion3(Dir=False) extrudes along +sw_n.
+    want_sgn = -1.0 if reverse else 1.0
+    ext_dir = (want_sgn * n_dot) < 0.0
     feat = fm.FeatureExtrusion3(
-        True, False, bool(reverse),
+        True, False, bool(ext_dir),
         0, 0,
         mm_to_m(float(depth_mm)), 0.0,
         abs(draft_rad) > 1e-9, False,
@@ -2363,19 +2529,17 @@ def angled_feature(model, base_plane: str, plane_offset_mm: float, tilt_axis: st
     )
     if feat is None:
         raise RuntimeError(f"斜基准面拉伸失败（{base_plane} {tilt_axis}={tilt_angle:g}°）")
-    bounds = None
-    if xform is not None:
-        n = refmod.sketch_normal(xform)
-        sgn = -1.0 if reverse else 1.0
-        d = sgn * mm_to_m(float(depth_mm))
-        xs, ys, zs = [], [], []
-        for (u, v) in refmod.profile_points_mm(profile):
-            pm = refmod.sketch_to_model(xform, (mm_to_m(u), mm_to_m(v), 0.0))
-            for k in (0, 1):
-                xs.append((pm[0] + n[0] * d * k) * 1000.0)
-                ys.append((pm[1] + n[1] * d * k) * 1000.0)
-                zs.append((pm[2] + n[2] * d * k) * 1000.0)
-        bounds = (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+    d = want_sgn * float(depth_mm)
+    xs, ys, zs = [], [], []
+    for (u, v) in refmod.profile_points_mm(profile):
+        wx = target_origin[0] + u * u_rot[0] + v * v_rot[0]
+        wy = target_origin[1] + u * u_rot[1] + v * v_rot[1]
+        wz = target_origin[2] + u * u_rot[2] + v * v_rot[2]
+        for k in (0, 1):
+            xs.append(wx + n_rot[0] * d * k)
+            ys.append(wy + n_rot[1] * d * k)
+            zs.append(wz + n_rot[2] * d * k)
+    bounds = (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)) if xs else None
     rebuild(model)
     return feat, bounds
 

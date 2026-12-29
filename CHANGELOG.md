@@ -4,6 +4,22 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.6.2] - 2026-12-29 — 原生 SolidWorks 斜基准面跨内核一致度根治 + `solidworks_edit_part` 后台异步模式 + 中英文旗舰首页文档升级
+
+### Fixed & Improved — 基于高难多壁厚穹顶斜孔零件实机闭环验证落地的 3 项核心升级
+- **原生 SolidWorks `op: "angled"` 跨内核 Rodrigues 精确对齐（`src/core/api_functions.py`, `src/core/builder.py`）**：
+  - 修复偏置斜基准面（`create_angled_plane_at` / `angled_feature`）在 SolidWorks 与 OpenCASCADE 之间的三大坐标/方向分歧：自动按 Rodrigues 目标法向校验 `CreatePlaneAtAngle2` 正负旋转侧（剔除错误侧候选平面与空草图）、通过 `ModelToSketchXform` 精确投影世界坐标消除 SolidWorks 草图原点投影偏移、按 `dot(sw_normal, target_normal)` 自动对齐 `FeatureCut3` / `FeatureExtrusion3` 方向并支持可选 3D `origin`；
+  - 经 17 特征复杂不等壁厚穹顶壳体（含 4/6/10 mm 壁厚、内回转切球腔、双 60° 径向槽与 30° 斜沉孔）实机 SolidWorks 2024 验收：`12/12` 关键检查 + 只读重开全绿，与 OpenCASCADE 体积偏差仅 **`0.0014%`（14 ppm）**。
+- **`solidworks_edit_part` 新增 `async_mode=true` 后台异步执行与 `mode="status"` 零 COM 验收回读（`src/core/solidworks_agent_mcp.py`, `src/core/solidworks_native_edit.py`）**：
+  - 支持将多步在位改参 + 全采样圆角验证 + STEP 导出 + 只读重开托管至后台隔离进程，并支持以 `mode="status", run_id=...` 轮询进度或从客户端同步超时中直接无损恢复验收结果；
+  - 经 SolidWorks 2024 实机验证三连变更（`edit_cut_depth` 原位改斜沉孔深 + 4 边 `R3.0` 圆角 12 采样点主曲率复核 + 2 边 `C2.0` 倒角 + 原生 STEP 导出与只读重开全绿，`source_unchanged = true`）。
+- **旗舰中英文双语仓库首页与实拍图床上线（`README.md`, `README_CN.md`, `assets/showcase/`）**：
+  - 重构国际高星开源风格 `README.md` 与完整中文镜像 `README_CN.md`，内置 49 实例工业齿轮减速器 3D 剖切图与 GB/T 14689 A3 装配总图、Mermaid 双核架构图、10 秒零配置试玩提示词与折叠式 33 工具总览。
+- **跨平台零 COM 回归测试接入双平台 CI（`tests/test_v162_angled_parity_and_async_edit.py`, `.github/workflows/plugin-ci.yml`）**：
+  - 覆盖全部 6 组 `(base_plane, tilt_axis)` Rodrigues 校验、错误侧平面淘汰、偏移草图原点反投影、反转法向切除方向对齐以及 `solidworks_edit_part` 异步全生命周期与超时恢复。
+
+---
+
 ## [Plugin 1.6.1] - 2026-12-28 — 工业装配体压测 4 项修复与体验强化（DFM 别名对齐 / A3 装配图 BOM 合行与 28 球标 / 3D 预览自适应长标题 / 128 实例装配上限）
 
 ### Fixed & Improved — 基于 49 实例单级斜/直齿轮减速器全链路压测落地的 4 项修复

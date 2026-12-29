@@ -1,7 +1,7 @@
 {
   "name": "aimr-cad",
   "displayName": "AIMR Mechanical CAD Agent Plugin",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Industrial mechanical CAD, anti-guess drawing reconstruction, editable SolidWorks & OpenCASCADE modeling, independent B-rep metrology, GB/T standards, DFM, drawings, and C3D10 FEA for AI agents.",
   "author": {
     "name": "AIMR Contributors",
