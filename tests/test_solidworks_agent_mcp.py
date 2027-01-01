@@ -181,7 +181,7 @@ class PluginProfileTests(unittest.TestCase):
         full = mcp_server.FullProfile(open_profile, profile)
         expected_tools = open_profile.get_tool_definitions() + profile.get_tool_definitions()
         self.assertEqual(full.get_tool_definitions(), expected_tools)
-        self.assertEqual(len(expected_tools), 33)
+        self.assertEqual(len(expected_tools), 37)
         messages = [dict(id=1, method="initialize"),
                     dict(id=2, method="resources/read", params=dict(uri="aimr://spec/schema-v2")),
                     dict(id=3, method="resources/read", params=dict(uri="aimr://solidworks/v3-batch-contract")),
@@ -211,8 +211,8 @@ class PluginProfileTests(unittest.TestCase):
             path = Path(directory).resolve()
             command = [sys.executable, "-B", "-X", "utf8", str(ROOT / "tools/mcp_server.py")]
             for name, count, server in (
-                ("open", 24, "ai-modeling-robot"), ("solidworks", 9, "aimr-solidworks-agent"),
-                ("full", 33, "aimr-cad-plugin"),
+                ("open", 28, "ai-modeling-robot"), ("solidworks", 9, "aimr-solidworks-agent"),
+                ("full", 37, "aimr-cad-plugin"),
             ):
                 with self.subTest(profile=name):
                     env = dict(os.environ, AIMR_USER_WORKSPACE=str(path))

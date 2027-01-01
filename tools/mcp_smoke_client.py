@@ -45,6 +45,10 @@ V2_TOOLS = {
     "occ_slice_section",
     "occ_render_step_preview",
     "occ_build_and_audit_reconstruction",
+    "occ_compare_steps",
+    "analyze_tolerance_and_joint",
+    "export_interactive_3d_html",
+    "estimate_cnc_manufacturing",
 }
 
 

@@ -25,17 +25,21 @@ Query these built-in MCP resources before choosing materials, fits, fasteners, o
 - Do NOT hand-model standard hex bolts, socket head cap screws, double-end studs (`double_end_stud`), nuts, washers, dowel pins (`dowel_pin`), flat keys, rolling bearings, shaft/bore retaining rings (`shaft_circlip` / `bore_circlip`), O-rings (`o_ring`), or standard involute spur gears (`spur_gear` with optional GB/T 1096 `keyway`).
 - Call `generate_cots_standard_part` to generate exact GB/ISO catalog dimensions, mating groove specs, mass, and optional 3D `.STEP` solid.
 
-## 3. Zero-COM Modeling, Direct B-Rep Edit & Independent Acceptance
-- Parametric build: `occ_validate_and_autofix` → `occ_build_part` → `occ_measure_and_accept_step`.
+## 3. Zero-COM Modeling, Direct B-Rep Edit, 3D Diff & Tolerance/Joint Calculators
+- Parametric build: `occ_validate_and_autofix` → `occ_build_part` → `occ_measure_and_accept_step` (supports 3D multi-bend spatial hollow pipes via `op: "sweep"` + `wall_thickness` + `path: {"points": [[x,y,z], ...], "bend_radius": R}`, plus hybrid blank / COTS machining & instant mold cavities via `op: "import_step"` with `mode: "add"|"cut"|"intersect"`, `pos_mm`, `rot_deg`, `scale`).
 - Modifying an existing `.STEP`: `import_external_step` → `occ_inspect_step_topology` (inspect `F1..Fn` faces & `E1..Em` edges) → `occ_direct_edit_step` (`hole_on_face`, `extrude_on_face`, `fillet_edges`, `chamfer_edges`, `resize_cylindrical_hole`).
+- Exact 3D B-Rep CAD Diff ("Git Diff for 3D CAD"): call `occ_compare_steps(step_a, step_b)` to verify Rev A vs Rev B ECOs or SolidWorks-vs-OpenCASCADE parity with exact 3D Boolean `added`/`removed` volumes, volumetric IoU, bidirectional surface Hausdorff deviation, and a 4-view Red/Green/Grey diff PNG.
+- Standard fits, tolerance stack-ups & bolted joints: call `analyze_tolerance_and_joint` (`mode="iso_fit"` for ISO 286 / GB/T 1800.2 hole/shaft fits, `mode="tolerance_stackup"` for Worst-Case + RSS + 100k Monte-Carlo `Cp/Cpk/DPMO` + sensitivity ranking, and `mode="bolted_joint"` for VDI 2230 / ISO 898-1 preload, torque, yield, separation, slip, and bearing pressure checks).
 
-## 4. Manufacturability (DFM), Drawings & Factory Release
+## 4. Manufacturability (DFM), CNC Costing, Interactive 3D Viewer & Drawings
 - Call `dfm_audit_part` before releasing any part to catch thin walls, unreachable deep pockets, sharp internal corners, missing bend reliefs, or unconfirmed material/heat-treatment provenance.
+- Call `estimate_cnc_manufacturing` to run B-rep driven CNC process planning (`2-Axis Turning`, `3-Axis Milling`, `3+2 Indexed / 5-Axis`), stock billet & Buy-to-Fly analysis, cycle-time breakdown, multi-quantity planning quotes (`1/10/100/1000`, USD/CNY), and geometry-backed DFC levers (always communicate clearly that quotes are planning-grade estimates, not binding shop quotes).
+- Call `export_interactive_3d_html` to export ANY `.STEP/.STP`, `.assembly.mesh.json`, or `.mechanism.mesh.json` into a single 100% offline zero-CDN WebGL `.html` viewer (60 FPS orbit/zoom, real-time X/Y/Z clipping plane, exploded-view slider, 6-DOF mechanism animation playback, part tree, PNG snapshot).
 - Call `render_gb_drawing` to generate a zero-overlap **GB/T 14689 A3 vector PDF** (with real OpenCASCADE `A-A` clipped 45° section hatch + GD&T + roughness) AND an editable **8-layer AutoCAD R12 `.dxf`**.
 - Call `build_factory_release_pack` to package `01_Native_CAD`–`06_DFM_Receipt` + UTF-8-BOM EBOM/MBOM + SHA-256 verification manifest.
 
-## 5. Independent 3D Structural FEA & Lightweighting
-- Static + Modal verification (`sw_solver_calls = 0`): call `run_fea_c3d10` (in-memory Gmsh + SciPy quadratic `C3D10` solver with equilibrium residual check `< 1e-4`, consistent-mass modal frequencies, and exact quadratic T6 normal surface/hydraulic pressure loads via `pressure_mpa` + `pressure_region="face" | "internal_cavities" | "radial_bore"`).
+## 5. Independent 3D Multi-Physics Visual FEA & Lightweighting
+- Static + Modal + Thermo-Elastic verification (`sw_solver_calls = 0`): call `run_fea_c3d10` (in-memory Gmsh + SciPy quadratic `C3D10` solver with conformal zero-negative-Jacobian untangling, `fixed_faces` / cylindrical `fixed_bores` mounting constraints, distributed force, pure `torque_nm`, quadratic T6 normal/cavity `pressure_mpa`, uniform `delta_temp_c` thermal stress, optional 2-level `verify_convergence=true`, and 2×2 Z-buffered Von Mises stress + exaggerated deformed-shape PNG via `render_stress_png=true`).
 - Lightweighting: call `list_topology_presets` / `run_topology_optimization_3d` (3D `HEX8` SIMP with binary 0/1 FEA re-verification and watertight OpenCASCADE `.STEP` export).
 
 ## 6. Manufacturing & Process Playbooks (Load On Demand)

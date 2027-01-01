@@ -31,6 +31,7 @@ from uuid import uuid4
 try:
     from core import (
         app_paths,
+        cnc_cost_planner,
         cots_standard_parts,
         engineering_materials,
         factory_release_pack,
@@ -40,14 +41,17 @@ try:
         occ_audit_reconstruct,
         occ_builder,
         occ_direct_edit,
+        occ_html_viewer,
         occ_kinematics_gcs,
         occ_mechanism_sim,
         occ_section_slice,
+        occ_step_diff,
         occ_step_preview,
         occ_topology_opt,
         parametric_equations,
         schema,
         step_importer,
+        tolerance_and_joint_calc,
         vector_drawing_parser,
         workbench_fea_engine,
     )
@@ -57,6 +61,7 @@ try:
 except ImportError:
     from src.core import (
         app_paths,
+        cnc_cost_planner,
         cots_standard_parts,
         engineering_materials,
         factory_release_pack,
@@ -66,14 +71,17 @@ except ImportError:
         occ_audit_reconstruct,
         occ_builder,
         occ_direct_edit,
+        occ_html_viewer,
         occ_kinematics_gcs,
         occ_mechanism_sim,
         occ_section_slice,
+        occ_step_diff,
         occ_step_preview,
         occ_topology_opt,
         parametric_equations,
         schema,
         step_importer,
+        tolerance_and_joint_calc,
         vector_drawing_parser,
         workbench_fea_engine,
     )
@@ -239,6 +247,16 @@ def resolve_safe_out_dir(
     return cand
 
 
+_MATERIAL_CTE_PER_C: dict[str, float] = {
+    "Q235B": 1.20e-5,
+    "45_QT": 1.15e-5,
+    "40Cr_QT": 1.18e-5,
+    "304": 1.73e-5,
+    "6061_T6": 2.36e-5,
+    "HT250": 1.05e-5,
+}
+
+
 def _resolve_fea_material(
     material: str | None,
     *,
@@ -246,6 +264,7 @@ def _resolve_fea_material(
     nu: float | None = None,
     yield_mpa: float | None = None,
     density_kg_m3: float | None = None,
+    cte_per_c: float | None = None,
 ) -> dict[str, Any]:
     raw = str(material or "45_QT").strip()
     key_norm = raw.casefold().replace(" ", "")
@@ -262,6 +281,7 @@ def _resolve_fea_material(
         nu_val = float(nu) if nu is not None else float(base["nu"])
         y_val = float(yield_mpa) if yield_mpa is not None else float(base["yield_mpa"])
         rho_val = float(density_kg_m3) if density_kg_m3 is not None else float(base["density_kg_m3"])
+        cte_val = float(cte_per_c) if cte_per_c is not None else float(_MATERIAL_CTE_PER_C.get(base["id"], 1.2e-5))
         return {
             "material_id": base["id"],
             "name": base["name"],
@@ -270,7 +290,8 @@ def _resolve_fea_material(
             "nu": nu_val,
             "yield_mpa": y_val,
             "density_kg_m3": rho_val,
-            "source": "aimr_handbook_override" if any(v is not None for v in (e_mpa, nu, yield_mpa, density_kg_m3)) else "aimr_handbook",
+            "cte_per_c": cte_val,
+            "source": "aimr_handbook_override" if any(v is not None for v in (e_mpa, nu, yield_mpa, density_kg_m3, cte_per_c)) else "aimr_handbook",
         }
 
     if e_mpa is not None and nu is not None:
@@ -282,6 +303,7 @@ def _resolve_fea_material(
             "nu": float(nu),
             "yield_mpa": float(yield_mpa) if yield_mpa is not None else 235.0,
             "density_kg_m3": float(density_kg_m3) if density_kg_m3 is not None else 7850.0,
+            "cte_per_c": float(cte_per_c) if cte_per_c is not None else 1.2e-5,
             "source": "user_custom",
         }
 
@@ -560,10 +582,10 @@ def get_tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "run_fea_c3d10",
             "description": (
-                "纯开源 3D 二阶十节点四面体（C3D10，Gmsh + SciPy 稀疏直接求解器 + 一致质量模态特征值）结构有限元分析："
-                "对任意 .STEP/.STL 实体施加固定面、集中/分布载荷向量（load_vector_n）及/或精确二次面单元一致法向压力载荷"
-                "（pressure_mpa：支持外表面 face、自动识别压力容器/阀体内腔 internal_cavities、指定圆柱孔壁 radial_bore），"
-                "返回最大位移、工程 Von Mises 应力（P99.5）、安全系数、力学平衡误差与前 k 阶固有频率（Hz）。纯开源零 COM。"
+                "纯开源 3D 二阶十节点四面体（C3D10，Gmsh + SciPy 稀疏直接求解器 + 一致质量模态特征值 + 热弹耦合）多物理场有限元分析："
+                "支持单/多固定面（fixed_face / fixed_faces）与真实圆柱安装孔壁固支（fixed_bores），"
+                "支持分布力（load_vector_n）、纯扭矩（torque_nm）、均布表面/内腔液压/孔壁径向压（pressure_mpa）与温升热应力（delta_temp_c），"
+                "可选两级网格收敛验证（verify_convergence）并一键输出 2×2 高清 Von Mises 应力云图与放大变形图 PNG（render_stress_png）。纯开源零 COM。"
             ),
             "inputSchema": {
                 "type": "object",
@@ -573,19 +595,63 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "fixed_face": {
                         "type": "string",
                         "enum": list(_VALID_FEA_FACES),
-                        "description": "固定约束面（默认 x_min）",
+                        "description": "固定约束面（默认 x_min；若指定 fixed_faces 或 fixed_bores 且未传 fixed_face 则按指定约束生效）",
+                    },
+                    "fixed_faces": {
+                        "type": "array",
+                        "items": {"type": "string", "enum": list(_VALID_FEA_FACES)},
+                        "description": "可选：同时固支多个包围盒外表面（如 ['x_min', 'x_max'] 用于两端固支受热膨胀或桥架梁分析）",
+                    },
+                    "fixed_bores": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["axis", "center", "radius_mm"],
+                            "properties": {
+                                "axis": {"type": "string", "enum": ["x", "y", "z"]},
+                                "center": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                                "radius_mm": {"type": "number"},
+                                "tol_mm": {"type": "number"},
+                                "axial_range_mm": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                            },
+                        },
+                        "description": "可选：在真实圆柱安装孔/销孔/轴承孔内壁施加固定约束（可传多个孔，替代或叠加外表面固支）",
                     },
                     "load_face": {
                         "type": "string",
                         "enum": list(_VALID_FEA_FACES),
-                        "description": "施加载荷面（施加面载荷时须与 fixed_face 不同，默认 x_max）",
+                        "description": "施加载荷面（施加面力或扭矩时须与固定面不同，默认 x_max）",
                     },
                     "load_vector_n": {
                         "type": "array",
                         "items": {"type": "number"},
                         "minItems": 3,
                         "maxItems": 3,
-                        "description": "施加总力向量 [Fx, Fy, Fz]（单位 N；未传 pressure_mpa 时默认 [0, 0, -500]，传了 pressure_mpa 时默认 [0, 0, 0]）",
+                        "description": "施加总力向量 [Fx, Fy, Fz]（单位 N；未传 pressure_mpa/torque_nm/delta_temp_c 时默认 [0, 0, -500]，否则默认 [0, 0, 0]）",
+                    },
+                    "torque_nm": {
+                        "type": "number",
+                        "description": "可选：在 load_face 上施加零净漂移面积加权纯扭矩（N·m，右手定则绕 torque_axis）",
+                    },
+                    "torque_axis": {
+                        "type": "string",
+                        "enum": ["x", "y", "z"],
+                        "description": "torque_nm 旋转轴方向（默认按 load_face 法向自动推断，如 x_max -> x）",
+                    },
+                    "torque_origin": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": "可选：扭矩作用轴中心点 [x, y, z]（省略时默认取 load_face 节点质心）",
+                    },
+                    "delta_temp_c": {
+                        "type": "number",
+                        "description": "可选：均匀温升 ΔT（°C，正值升温膨胀、负值降温收缩；精确热弹耦合 F_th=∫B^T D ε_0 dV 且应力恢复 σ=D(ε-ε_0)）",
+                    },
+                    "cte_per_c": {
+                        "type": "number",
+                        "description": "可选：自定义线膨胀系数 α（1/°C，省略时按材料牌号自动查国标默认值）",
                     },
                     "pressure_mpa": {
                         "type": "number",
@@ -625,6 +691,10 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "h_max_mm": {"type": "number", "description": "可选：最大单元尺寸（mm），省略时按包围盒自动选择安全网格"},
                     "n_modes": {"type": "integer", "description": "计算前 k 阶固有频率（0~5，默认 1）"},
                     "max_dofs": {"type": "integer", "description": "自由度内存保护上限（默认 24000，硬顶 60000）"},
+                    "verify_convergence": {"type": "boolean", "description": "是否自动运行粗/细两级网格收敛验证（默认 false）"},
+                    "render_stress_png": {"type": "boolean", "description": "是否渲染 2×2 高清 Von Mises 应力云图 + 放大变形视图 PNG（默认 false）"},
+                    "out_dir": {"type": "string", "description": "render_stress_png=true 时的输出目录（仅限 output/ 或授权工作区，可选）"},
+                    "deform_scale": {"type": "number", "description": "可选：变形图人工放大倍数（省略时自动按模型对角线 7.5% 缩放）"},
                 },
             },
         },
@@ -799,6 +869,122 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            "name": "occ_compare_steps",
+            "description": (
+                "纯开源 3D B-rep 几何差异比对引擎（3D CAD 版 Git Diff）：对任意两份 .STEP/.STP 实体（如 Rev A vs Rev B 工程变更 ECO、"
+                "SolidWorks vs OpenCASCADE 跨内核一致度核查、供应商来图复核）执行精确 OpenCASCADE 3D 布尔差集（新增 B\\A、切除 A\\B、公共 A∩B 体积与 3D IoU）、"
+                "精确双向曲面 Hausdorff / P99 / RMS 偏差测量，并一键渲染红/绿/灰 4 视角 3D 差异对比图 PNG。纯开源零 COM。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_a", "step_b"],
+                "properties": {
+                    "step_a": {"type": "string", "description": "基准/旧版 .STEP/.STP 路径（Rev A）"},
+                    "step_b": {"type": "string", "description": "目标/新版 .STEP/.STP 路径（Rev B）"},
+                    "align_centroids": {"type": "boolean", "description": "比对前是否将两件质心平移对齐（默认 false，按绝对世界坐标比对）"},
+                    "render_diff_png": {"type": "boolean", "description": "是否渲染 4 视角红（切除）/绿（新增）/灰（不变）3D 差异对比 PNG（默认 true）"},
+                    "out_dir": {"type": "string", "description": "输出目录（仅限 output/ 或授权工作区，可选）"},
+                    "output_name": {"type": "string", "description": "输出 PNG 文件前缀（可选）"},
+                    "tol_mm": {"type": "number", "description": "几何等效判定公差阈值（mm，默认 0.05）"},
+                },
+            },
+        },
+        {
+            "name": "analyze_tolerance_and_joint",
+            "description": (
+                "机械设计标准计算引擎（纯开源零 COM）：支持三大工程模式 — "
+                "(1) mode='iso_fit'：ISO 286-2 / GB/T 1800.2-2020 孔轴公差带与配合查询（如 Ø45 H7/k6，返回上下偏差 µm、最大最小间隙/过盈及配合性质）；"
+                "(2) mode='tolerance_stackup'：混合对称/非对称/ISO公差带一维与向量尺寸链公差叠加分析（极值法 Worst-Case + 方和根 RSS 3σ + 10万次蒙特卡洛 Cp/Cpk/DPMO + 方差灵敏度排名）；"
+                "(3) mode='bolted_joint'：VDI 2230 / ISO 898-1 螺栓联接预紧力、拧紧力矩、拉扭复合屈服安全系数、结合面防分离与防滑移校核及支承面压应力校核。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["mode"],
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "enum": ["iso_fit", "tolerance_stackup", "bolted_joint"],
+                        "description": "计算模式：iso_fit / tolerance_stackup / bolted_joint",
+                    },
+                    "nominal_mm": {"type": "number", "description": "mode='iso_fit' 时的公称直径/尺寸（mm，1..500）"},
+                    "fit_code": {"type": "string", "description": "mode='iso_fit' 时的配合代号（如 'H7/g6', 'H7/k6', 'H7/p6'）或单个公差带（如 'H7'）"},
+                    "stack_name": {"type": "string", "description": "mode='tolerance_stackup' 时的尺寸链名称（可选）"},
+                    "contributors": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "mode='tolerance_stackup' 时的组成环数组 [{name, nominal_mm, sign(+1/-1)或coeff, tol_mm 或 plus_mm/minus_mm 或 iso_code, distribution?}]",
+                    },
+                    "target_min_mm": {"type": "number", "description": "mode='tolerance_stackup' 时的封闭环下限要求（mm，可选）"},
+                    "target_max_mm": {"type": "number", "description": "mode='tolerance_stackup' 时的封闭环上限要求（mm，可选）"},
+                    "n_samples": {"type": "integer", "description": "蒙特卡洛抽样次数（默认 100000）"},
+                    "bolt_size": {"type": "string", "description": "mode='bolted_joint' 时的公制粗牙规格（M3~M36，如 'M10'）"},
+                    "property_class": {"type": "string", "description": "螺栓性能等级（4.8/5.8/6.8/8.8/10.9/12.9/A2-70/A4-80，默认 '8.8'）"},
+                    "n_bolts": {"type": "integer", "description": "联接螺栓总数（默认 1）"},
+                    "axial_load_n": {"type": "number", "description": "总工作轴向拉力（N，默认 0）"},
+                    "shear_load_n": {"type": "number", "description": "总工作横向剪力（N，默认 0）"},
+                    "tightening_torque_nm": {"type": "number", "description": "可选：显式指定拧紧力矩（N·m，省略时按 utilization 自动计算推荐力矩）"},
+                    "utilization": {"type": "number", "description": "屈服利用率（0.1~0.95，默认 0.70，未指定 tightening_torque_nm 时生效）"},
+                    "mu_thread": {"type": "number", "description": "螺纹副摩擦系数 μ_G（默认 0.14）"},
+                    "mu_bearing": {"type": "number", "description": "螺头支承面摩擦系数 μ_K（默认 0.14）"},
+                    "mu_joint": {"type": "number", "description": "被联接件结合面摩擦系数 μ_T（默认 0.15）"},
+                    "n_interfaces": {"type": "integer", "description": "抗滑移结合面数量（默认 1）"},
+                    "alpha_a": {"type": "number", "description": "拧紧力矩分散系数 α_A（默认 1.4 扭矩扳手）"},
+                    "load_factor_phi": {"type": "number", "description": "外载分配系数 Φ（默认 0.25）"},
+                    "clamped_bearing_limit_mpa": {"type": "number", "description": "被联接件支承面许用压应力（MPa，默认 280）"},
+                },
+            },
+        },
+        {
+            "name": "export_interactive_3d_html",
+            "description": (
+                "单文件 100% 离线零 CDN WebGL 交互式 3D 工程浏览器导出（零 SolidWorks COM）："
+                "支持任意 .STEP/.STP（单零件或多体装配体）、.assembly.mesh.json 或 .mechanism.mesh.json（含 6-DOF 机构运动动画播放/暂停/来回/帧拖动）；"
+                "内置 60FPS 3D 旋转缩放、金属三点光 + B-rep 边线、X/Y/Z 实时片元着色器剖切面、装配体爆炸图滑块、零件树显隐与一键 PNG 截图。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["source_path"],
+                "properties": {
+                    "source_path": {"type": "string", "description": "受控目录内的 .step/.stp、.assembly.mesh.json 或 .mechanism.mesh.json 路径"},
+                    "out_dir": {"type": "string", "description": "输出目录（默认 output/mcp_runs/html_viewers/）"},
+                    "output_name": {"type": "string", "description": "输出 HTML 文件名（不含 .html 后缀，可选）"},
+                    "title": {"type": "string", "description": "网页与标题栏显示名称（可选）"},
+                    "part_names": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "可选：多体 STEP 的零件名称列表（按实体顺序覆盖默认 Body_01 等名称）",
+                    },
+                },
+            },
+        },
+        {
+            "name": "estimate_cnc_manufacturing",
+            "description": (
+                "基于真实 OpenCASCADE B-rep 几何的 CNC 工艺规划、装夹分类、切削工时与多批量成本核算器（零 SolidWorks COM）："
+                "自动统计平面/圆柱/圆锥/自由曲面占比、斜孔轴向与最小内圆角，自动判定 2 轴车削 / 车铣复合 / 3 轴铣 / 3+2 定轴 / 5 轴联动，"
+                "给出毛坯规格、材料去除率 Buy-to-Fly、粗/精/钻孔工时拆分、1/10/100/1000 件阶梯预估单价（USD/CNY）及面向成本设计（DFC）降本建议。"
+                "注：输出为工程规划级估算，不作为加工厂正式约束报价。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_path"],
+                "properties": {
+                    "step_path": {"type": "string", "description": "受控目录内的待核算 .step/.stp 零件路径"},
+                    "material": {"type": "string", "description": "材料牌号（6061_T6 / 45_QT / Q235B / 40Cr_QT / 304 / HT250 / Ti6Al4V / C360_Brass / POM 等，默认 6061_T6）"},
+                    "quantities": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "批量阶梯数组（默认 [1, 10, 100, 1000]）",
+                    },
+                    "tolerance_tier": {"type": "string", "description": "公差等级档位：standard (±0.10mm) / precision (±0.025mm) / tight (±0.010mm)，默认 standard"},
+                    "hourly_rate_usd": {"type": "number", "description": "可选：自定义机时费率（USD/小时），省略则按设备类别自动选用参考费率"},
+                    "currency": {"type": "string", "description": "币种：USD 或 CNY（默认 USD）"},
+                    "fx_cny_per_usd": {"type": "number", "description": "汇率 CNY/USD（currency='CNY' 时生效，默认 7.2）"},
+                    "stock_allowance_mm": {"type": "number", "description": "单边毛坯余量（mm，默认 5.0）"},
+                },
+            },
+        },
         # --- Legacy Wave-3 Tools (100% Backward-Compatible) ---
         {
             "name": "check_instruction",
@@ -923,6 +1109,14 @@ def _tool_occ_build_part(args: dict[str, Any], *, project_root: Path) -> dict[st
         if isinstance(fix_res, dict) and isinstance(fix_res.get("instruction"), dict):
             instr = fix_res["instruction"]
             autofix_log = list(fix_res.get("fixes") or [])
+
+    # Sandbox-resolve any op=='import_step' external STEP paths before invoking OpenCASCADE
+    for feat in instr.get("features") or []:
+        if isinstance(feat, dict) and str(feat.get("op") or "").strip().lower() == "import_step":
+            raw_sp = str(feat.get("step_path") or "").strip()
+            if raw_sp:
+                safe_sp = resolve_safe_read_path(raw_sp, project_root=project_root, must_exist=True)
+                feat["step_path"] = str(safe_sp)
 
     safe_out = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/parts")
     report = occ_builder.build_part_occ(
@@ -1455,6 +1649,12 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
     if geom_path.suffix.casefold() not in {".step", ".stp", ".stl"}:
         return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP/.STL 几何文件：{geom_path.name}"}, is_error=True)
 
+    fixed_faces_raw = args.get("fixed_faces")
+    fixed_bores_raw = args.get("fixed_bores")
+    has_fixed_faces_list = isinstance(fixed_faces_raw, list) and len(fixed_faces_raw) > 0
+    has_fixed_bores = isinstance(fixed_bores_raw, list) and len(fixed_bores_raw) > 0
+
+    fixed_face_explicit = args.get("fixed_face") is not None
     fixed_face = str(args.get("fixed_face") or "x_min").strip().lower()
     load_face = str(args.get("load_face") or "x_max").strip().lower()
     if fixed_face not in _VALID_FEA_FACES:
@@ -1462,11 +1662,66 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
     if load_face not in _VALID_FEA_FACES:
         return make_json_result({"ok": False, "error": f"无效 load_face：{load_face!r}"}, is_error=True)
 
+    fixed_faces: list[str] = []
+    if has_fixed_faces_list:
+        for ff in fixed_faces_raw:
+            ff_s = str(ff).strip().lower()
+            if ff_s not in _VALID_FEA_FACES:
+                return make_json_result({"ok": False, "error": f"fixed_faces 包含无效面：{ff!r}"}, is_error=True)
+            if ff_s not in fixed_faces:
+                fixed_faces.append(ff_s)
+    if fixed_face_explicit or (not has_fixed_faces_list and not has_fixed_bores):
+        if fixed_face not in fixed_faces:
+            fixed_faces.append(fixed_face)
+
+    fixed_bores: list[dict[str, Any]] = []
+    if has_fixed_bores:
+        for bi, bspec in enumerate(fixed_bores_raw):
+            if not isinstance(bspec, dict):
+                return make_json_result({"ok": False, "error": f"fixed_bores[{bi}] 必须为对象"}, is_error=True)
+            b_ax = str(bspec.get("axis") or "z").strip().lower()
+            if b_ax not in {"x", "y", "z"}:
+                return make_json_result({"ok": False, "error": f"fixed_bores[{bi}].axis 仅支持 x/y/z"}, is_error=True)
+            b_ctr = bspec.get("center")
+            if not isinstance(b_ctr, (list, tuple)) or len(b_ctr) != 3:
+                return make_json_result({"ok": False, "error": f"fixed_bores[{bi}].center 必须为 [x, y, z]"}, is_error=True)
+            b_rad = float(bspec.get("radius_mm") or 0.0)
+            if not math.isfinite(b_rad) or b_rad <= 0.0:
+                return make_json_result({"ok": False, "error": f"fixed_bores[{bi}].radius_mm 必须为正数"}, is_error=True)
+            fixed_bores.append({
+                "axis": b_ax,
+                "center": [float(v) for v in b_ctr],
+                "radius_mm": b_rad,
+                "tol_mm": float(bspec["tol_mm"]) if bspec.get("tol_mm") is not None else None,
+                "axial_range_mm": tuple(float(v) for v in bspec["axial_range_mm"]) if isinstance(bspec.get("axial_range_mm"), (list, tuple)) and len(bspec["axial_range_mm"]) == 2 else None,
+            })
+
     pressure_raw = args.get("pressure_mpa")
     pressure_mpa = float(pressure_raw) if pressure_raw is not None else 0.0
     if not math.isfinite(pressure_mpa):
         return make_json_result({"ok": False, "error": "pressure_mpa 必须为有限数值"}, is_error=True)
     has_pressure = abs(pressure_mpa) > 1e-12
+
+    torque_raw = args.get("torque_nm")
+    torque_nm = float(torque_raw) if torque_raw is not None else 0.0
+    if not math.isfinite(torque_nm):
+        return make_json_result({"ok": False, "error": "torque_nm 必须为有限数值"}, is_error=True)
+    has_torque = abs(torque_nm) > 1e-12
+    torque_axis_str = str(args.get("torque_axis") or load_face.split("_")[0]).strip().lower()
+    if torque_axis_str not in {"x", "y", "z"}:
+        return make_json_result({"ok": False, "error": f"无效 torque_axis：{torque_axis_str!r}（仅支持 x / y / z）"}, is_error=True)
+    torque_origin_raw = args.get("torque_origin")
+    torque_origin: list[float] | None = None
+    if torque_origin_raw is not None:
+        if not isinstance(torque_origin_raw, (list, tuple)) or len(torque_origin_raw) != 3:
+            return make_json_result({"ok": False, "error": "torque_origin 必须为长度 3 的数组 [x, y, z]"}, is_error=True)
+        torque_origin = [float(v) for v in torque_origin_raw]
+
+    delta_temp_raw = args.get("delta_temp_c")
+    delta_temp_c = float(delta_temp_raw) if delta_temp_raw is not None else 0.0
+    if not math.isfinite(delta_temp_c):
+        return make_json_result({"ok": False, "error": "delta_temp_c 必须为有限数值"}, is_error=True)
+    has_thermal = abs(delta_temp_c) > 1e-12
 
     pressure_region = str(args.get("pressure_region") or "face").strip().lower()
     if pressure_region not in {"face", "internal_cavities", "radial_bore"}:
@@ -1492,11 +1747,11 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
     if bore_radius_mm is not None and (not math.isfinite(bore_radius_mm) or bore_radius_mm <= 0.0):
         return make_json_result({"ok": False, "error": "bore_radius_mm 必须为正数"}, is_error=True)
 
-    # When caller supplies pressure_mpa without explicit load_vector_n, avoid injecting a hidden -500 N point load.
+    has_alt_load = has_pressure or has_torque or has_thermal
     if "load_vector_n" in args and args["load_vector_n"] is not None:
         load_raw = args["load_vector_n"]
     else:
-        load_raw = [0.0, 0.0, 0.0] if has_pressure else [0.0, 0.0, -500.0]
+        load_raw = [0.0, 0.0, 0.0] if has_alt_load else [0.0, 0.0, -500.0]
     if not isinstance(load_raw, (list, tuple)) or len(load_raw) != 3:
         return make_json_result({"ok": False, "error": "load_vector_n 必须是长度为 3 的数值数组 [Fx, Fy, Fz]"}, is_error=True)
     load_vec = np.array([float(load_raw[0]), float(load_raw[1]), float(load_raw[2])], dtype=np.float64)
@@ -1504,15 +1759,15 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         return make_json_result({"ok": False, "error": "load_vector_n 包含非有限数值"}, is_error=True)
     has_force_vec = float(np.linalg.norm(load_vec)) > 1e-9
 
-    if (has_force_vec or (not has_pressure)) and fixed_face == load_face:
-        return make_json_result({"ok": False, "error": "fixed_face 与 load_face 不能为同一个面"}, is_error=True)
-    if has_pressure and pressure_region == "face" and pressure_face == fixed_face:
-        return make_json_result({"ok": False, "error": "pressure_face 与 fixed_face 不能为同一个面"}, is_error=True)
+    if (has_force_vec or has_torque or (not has_alt_load)) and (load_face in fixed_faces):
+        return make_json_result({"ok": False, "error": "fixed_face/fixed_faces 与 load_face 不能为同一个面"}, is_error=True)
+    if has_pressure and pressure_region == "face" and (pressure_face in fixed_faces):
+        return make_json_result({"ok": False, "error": "pressure_face 与 fixed_face/fixed_faces 不能为同一个面"}, is_error=True)
 
     n_modes = max(0, min(5, int(args.get("n_modes", 1))))
-    if not has_force_vec and not has_pressure and n_modes == 0:
+    if not has_force_vec and not has_alt_load and n_modes == 0:
         return make_json_result(
-            {"ok": False, "error": "静力学载荷为零时，请设置非零 load_vector_n、pressure_mpa 或 n_modes >= 1"},
+            {"ok": False, "error": "静力学载荷为零时，请设置非零 load_vector_n、torque_nm、pressure_mpa、delta_temp_c 或 n_modes >= 1"},
             is_error=True,
         )
 
@@ -1522,7 +1777,12 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         nu=float(args["nu"]) if args.get("nu") is not None else None,
         yield_mpa=float(args["yield_mpa"]) if args.get("yield_mpa") is not None else None,
         density_kg_m3=float(args["density_kg_m3"]) if args.get("density_kg_m3") is not None else None,
+        cte_per_c=float(args["cte_per_c"]) if args.get("cte_per_c") is not None else None,
     )
+
+    render_stress_png = bool(args.get("render_stress_png", False))
+    verify_convergence = bool(args.get("verify_convergence", False))
+    deform_scale = float(args["deform_scale"]) if args.get("deform_scale") is not None else None
 
     max_dofs = max(3000, min(_MAX_FEA_DOFS_HARD_CAP, int(args.get("max_dofs") or 24000)))
     if args.get("h_max_mm") is not None:
@@ -1537,103 +1797,215 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         min_d = max(min(dims), 1.0)
         h_max = round(max(min_d / 2.2, diag / 12.0, 2.0), 3)
 
-    mesh = None
-    curvature_schedule = (12, 10, 8, 0)
-    last_err: Exception | None = None
-    for attempt, curv_pts in enumerate(curvature_schedule):
-        try:
-            mesh = workbench_fea_engine.mesh_geometry_in_memory(
-                geom_path,
-                h_max_mm=h_max,
-                extract_surface_tris=False,
-                curvature_pts=curv_pts,
+    def _mesh_and_solve(h_target: float, *, want_surf: bool, run_modes: int) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, np.ndarray, np.ndarray, float]:
+        mesh_loc = None
+        h_cur = float(h_target)
+        curvature_schedule = (12, 10, 8, 0)
+        last_err: Exception | None = None
+        for attempt, curv_pts in enumerate(curvature_schedule):
+            try:
+                mesh_loc = workbench_fea_engine.mesh_geometry_in_memory(
+                    geom_path,
+                    h_max_mm=h_cur,
+                    extract_surface_tris=want_surf,
+                    curvature_pts=curv_pts,
+                )
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                if attempt < len(curvature_schedule) - 1:
+                    h_cur = round(h_cur * 1.15, 3)
+                    continue
+                raise
+            dofs_est = 3 * int(mesh_loc["nodes"].shape[0])
+            if dofs_est <= max_dofs:
+                break
+            scale = ((dofs_est / float(max_dofs)) ** (1.0 / 3.0)) * 1.18
+            h_cur = round(h_cur * max(scale, 1.25), 3)
+            if attempt == len(curvature_schedule) - 1:
+                raise RuntimeError(f"网格自由度 {dofs_est} 仍超出保护上限 {max_dofs}，请增大 h_max_mm 或 max_dofs")
+        if mesh_loc is None and last_err is not None:
+            raise last_err
+        assert mesh_loc is not None
+        nodes_l = mesh_loc["nodes"]
+        tets_l = mesh_loc["tets"]
+        surf_l = mesh_loc.get("surface_tris")
+
+        fixed_parts: list[np.ndarray] = []
+        for ff_name in fixed_faces:
+            fixed_parts.append(_select_face_nodes(nodes_l, ff_name))
+        for bspec in fixed_bores:
+            bn = workbench_fea_engine.select_bore_wall_nodes(
+                nodes_l,
+                tets_l,
+                axis=bspec["axis"],
+                center=bspec["center"],
+                radius_mm=bspec["radius_mm"],
+                tol_mm=bspec["tol_mm"],
+                axial_range_mm=bspec["axial_range_mm"],
             )
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-            if attempt < len(curvature_schedule) - 1:
-                h_max = round(h_max * 1.15, 3)
-                continue
-            raise
-        dofs_est = 3 * int(mesh["nodes"].shape[0])
-        if dofs_est <= max_dofs:
-            break
-        scale = ((dofs_est / float(max_dofs)) ** (1.0 / 3.0)) * 1.18
-        h_max = round(h_max * max(scale, 1.25), 3)
-        if attempt == len(curvature_schedule) - 1:
-            return make_json_result(
-                {
-                    "ok": False,
-                    "engine": "aimr_fea_c3d10_pure_oss",
-                    "sw_solver_calls": 0,
-                    "error": f"网格自由度 {dofs_est} 仍超出保护上限 {max_dofs}，请增大 h_max_mm 或 max_dofs",
-                },
-                is_error=True,
+            if len(bn) < 3:
+                raise ValueError(
+                    f"fixed_bores 未匹配到足够孔壁节点（axis={bspec['axis']}, center={bspec['center']}, R={bspec['radius_mm']} mm，仅命中 {len(bn)} 个节点）"
+                )
+            fixed_parts.append(bn)
+        fixed_l = np.unique(np.concatenate(fixed_parts)) if fixed_parts else np.array([], dtype=np.int64)
+
+        need_load_face = has_force_vec or has_torque or (not has_alt_load)
+        load_l = _select_face_nodes(nodes_l, load_face, exclude_indices=fixed_l) if need_load_face else np.array([], dtype=np.int64)
+
+        fvec_l = np.zeros(3 * len(nodes_l), dtype=np.float64)
+        if len(load_l) > 0 and has_force_vec:
+            fvec_l = fvec_l + workbench_fea_engine._apply_distributed_force(
+                nodes_l,
+                load_l,
+                (float(load_vec[0]), float(load_vec[1]), float(load_vec[2])),
+                surface_tris=surf_l,
             )
-    if mesh is None and last_err is not None:
-        raise last_err
+        if len(load_l) > 0 and has_torque:
+            t_orig = tuple(torque_origin) if torque_origin is not None else tuple(float(v) for v in np.mean(nodes_l[load_l], axis=0))
+            t_ax_map = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+            fvec_l = fvec_l + workbench_fea_engine._apply_distributed_torque(
+                nodes_l,
+                load_l,
+                torque_nm,
+                t_orig,
+                t_ax_map[torque_axis_str],
+                surface_tris=surf_l,
+            )
 
-    assert mesh is not None
-    nodes = mesh["nodes"]
-    tets = mesh["tets"]
-    fixed_nodes = _select_face_nodes(nodes, fixed_face)
-    load_nodes = _select_face_nodes(nodes, load_face, exclude_indices=fixed_nodes) if (has_force_vec or not has_pressure) else np.array([], dtype=np.int64)
-
-    force_vec = np.zeros(3 * len(nodes), dtype=np.float64)
-    if len(load_nodes) > 0 and has_force_vec:
-        f_per_node = load_vec / float(len(load_nodes))
-        force_vec[3 * load_nodes] = f_per_node[0]
-        force_vec[3 * load_nodes + 1] = f_per_node[1]
-        force_vec[3 * load_nodes + 2] = f_per_node[2]
-
-    pressure_meta: dict[str, Any] | None = None
-    if has_pressure:
-        try:
-            p_force_vec, pressure_meta = workbench_fea_engine.apply_surface_pressure(
-                nodes,
-                tets,
+        p_meta_l: dict[str, Any] | None = None
+        if has_pressure:
+            p_fvec, p_meta_l = workbench_fea_engine.apply_surface_pressure(
+                nodes_l,
+                tets_l,
                 pressure_mpa,
                 pressure_region=pressure_region,
                 pressure_face=pressure_face,
                 bore_axis=bore_axis,
                 bore_center=bore_center,
                 bore_radius_mm=bore_radius_mm,
-                fixed_nodes=fixed_nodes,
+                fixed_nodes=fixed_l,
             )
-        except ValueError as exc:
-            return make_json_result(
-                {
-                    "ok": False,
-                    "engine": "aimr_fea_c3d10_pure_oss",
-                    "sw_solver_calls": 0,
-                    "error": str(exc),
-                },
-                is_error=True,
-            )
-        force_vec = force_vec + p_force_vec
+            fvec_l = fvec_l + p_fvec
 
-    solved = workbench_fea_engine.solve_tet10_elasticity(
-        nodes,
-        tets,
-        e_mpa=float(mat["E_mpa"]),
-        nu=float(mat["nu"]),
-        fixed_nodes=fixed_nodes,
-        force_vec=force_vec,
-        density_kg_m3=float(mat["density_kg_m3"]) if n_modes > 0 else None,
-        n_modes=n_modes,
-    )
+        solved_l = workbench_fea_engine.solve_tet10_elasticity(
+            nodes_l,
+            tets_l,
+            e_mpa=float(mat["E_mpa"]),
+            nu=float(mat["nu"]),
+            fixed_nodes=fixed_l,
+            force_vec=fvec_l,
+            density_kg_m3=float(mat["density_kg_m3"]) if run_modes > 0 else None,
+            n_modes=run_modes,
+            delta_temp_c=delta_temp_c,
+            cte_per_c=float(mat["cte_per_c"]),
+        )
+        return mesh_loc, solved_l, p_meta_l, fixed_l, load_l, h_cur
+
+    try:
+        mesh, solved, pressure_meta, fixed_nodes, load_nodes, h_max = _mesh_and_solve(
+            h_max, want_surf=(render_stress_png or has_torque or has_force_vec), run_modes=n_modes
+        )
+    except (ValueError, RuntimeError) as exc:
+        return make_json_result(
+            {
+                "ok": False,
+                "engine": "aimr_fea_c3d10_pure_oss",
+                "sw_solver_calls": 0,
+                "error": str(exc),
+            },
+            is_error=True,
+        )
+
+    convergence_meta: dict[str, Any] | None = None
+    if verify_convergence:
+        try:
+            h_coarse = round(h_max * 1.38, 3)
+            _m_c, s_c, _pm_c, _fn_c, _ln_c, h_c_used = _mesh_and_solve(h_coarse, want_surf=False, run_modes=0)
+            d_fine = float(solved.get("max_displacement_exact_mm") or 0.0)
+            d_coarse = float(s_c.get("max_displacement_exact_mm") or 0.0)
+            vm_fine = float(solved.get("engineering_vm_exact_mpa") or 0.0)
+            vm_coarse = float(s_c.get("engineering_vm_exact_mpa") or 0.0)
+            d_pct = abs(d_fine - d_coarse) / max(abs(d_fine), 1e-9) * 100.0 if max(abs(d_fine), abs(d_coarse)) > 1e-9 else 0.0
+            vm_pct = abs(vm_fine - vm_coarse) / max(abs(vm_fine), 1e-6) * 100.0 if max(abs(vm_fine), abs(vm_coarse)) > 1e-6 else 0.0
+            eq_ok = float(solved.get("equilibrium_rel_err") or 1.0) <= workbench_fea_engine.EQUILIBRIUM_TOL
+            conv_ok = (d_pct <= 2.0) and (vm_pct <= 2.0) and eq_ok and int(solved["dofs"]) > int(s_c["dofs"])
+            convergence_meta = {
+                "coarse_h_max_mm": h_c_used,
+                "coarse_dofs": int(s_c["dofs"]),
+                "coarse_max_disp_mm": round(d_coarse, 5),
+                "coarse_eng_vm_mpa": round(vm_coarse, 3),
+                "fine_h_max_mm": h_max,
+                "fine_dofs": int(solved["dofs"]),
+                "disp_delta_pct": round(d_pct, 2),
+                "vm_delta_pct": round(vm_pct, 2),
+                "mesh_converged": bool(conv_ok),
+            }
+        except Exception as exc:  # noqa: BLE001
+            convergence_meta = {"mesh_converged": False, "error": str(exc)}
 
     eng_vm = float(solved.get("engineering_vm_mpa") or 0.0)
     yield_mpa = float(mat["yield_mpa"])
     safety_factor = round(yield_mpa / eng_vm, 3) if eng_vm > 1e-6 else None
 
+    stress_png_path: str | None = None
+    if render_stress_png and mesh.get("surface_tris") is not None and len(mesh["surface_tris"]) > 0:
+        if args.get("out_dir"):
+            out_dir_p = resolve_safe_out_dir(args["out_dir"], project_root=project_root, default_subdir="mcp_runs/fea_reports")
+        else:
+            out_dir_p = geom_path.parent
+        out_png = out_dir_p / f"{geom_path.stem}_fea_stress_3d.png"
+        f1_hz = None
+        if isinstance(solved.get("modal_analysis"), dict):
+            f1_hz = solved["modal_analysis"].get("first_natural_freq_hz")
+        load_tags: list[str] = []
+        if has_force_vec:
+            load_tags.append(f"F={np.linalg.norm(load_vec):.0f}N")
+        if has_torque:
+            load_tags.append(f"T={torque_nm:g}N·m")
+        if has_pressure:
+            load_tags.append(f"P={pressure_mpa:g}MPa")
+        if has_thermal:
+            load_tags.append(f"ΔT={delta_temp_c:+g}°C")
+        title_str = f"{geom_path.stem} — C3D10 FEA ({mat['material_id']} · {' + '.join(load_tags) or 'Modal'})"
+        workbench_fea_engine.render_fea_stress_views(
+            mesh["nodes"],
+            mesh["surface_tris"],
+            solved["_node_vm"],
+            out_png,
+            title=title_str,
+            yield_mpa=yield_mpa,
+            eng_vm_mpa=eng_vm,
+            max_disp_mm=float(solved.get("max_displacement_exact_mm") or 0.0),
+            safety_factor=float(safety_factor or 0.0),
+            mesh_converged=(convergence_meta["mesh_converged"] if convergence_meta is not None else None),
+            first_freq_hz=f1_hz,
+            u_xyz=solved.get("_u_xyz"),
+            deform_scale=deform_scale,
+        )
+        stress_png_path = str(out_png)
+
     compact = {k: v for k, v in solved.items() if not k.startswith("_")}
     bc_payload: dict[str, Any] = {
-        "fixed_face": fixed_face,
+        "fixed_face": fixed_faces[0] if len(fixed_faces) == 1 and not fixed_bores else None,
+        "fixed_faces": fixed_faces,
+        "fixed_bores": fixed_bores,
         "fixed_node_count": int(len(fixed_nodes)),
-        "load_face": load_face if (has_force_vec or not has_pressure) else None,
+        "load_face": load_face if (has_force_vec or has_torque or not has_alt_load) else None,
         "load_node_count": int(len(load_nodes)),
         "load_vector_n": [round(float(x), 3) for x in load_vec],
     }
+    if has_torque:
+        bc_payload["torque_load"] = {
+            "torque_nm": round(torque_nm, 3),
+            "torque_axis": torque_axis_str,
+            "torque_origin": torque_origin,
+        }
+    if has_thermal:
+        bc_payload["thermal_load"] = {
+            "delta_temp_c": round(delta_temp_c, 3),
+            "cte_per_c": float(mat["cte_per_c"]),
+        }
     if pressure_meta is not None:
         bc_payload["pressure_load"] = pressure_meta
     return make_json_result(
@@ -1650,6 +2022,8 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
             "yield_mpa": yield_mpa,
             "strength_pass": (safety_factor is None) or (safety_factor >= 1.5),
             "high_order_untangle": mesh.get("high_order_untangle"),
+            "convergence": convergence_meta,
+            "stress_png_path": stress_png_path,
             "results": compact,
         }
     )
@@ -1928,6 +2302,122 @@ def _tool_legacy_ask_gb(args: dict[str, Any], *, project_root: Path) -> dict[str
     return make_text_result(ctx or "（知识库无命中）")
 
 
+def _tool_occ_compare_steps(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    raw_a = str(args.get("step_a") or "").strip()
+    raw_b = str(args.get("step_b") or "").strip()
+    if not raw_a or not raw_b:
+        return make_json_result({"ok": False, "error": "参数 step_a 和 step_b 均不能为空"}, is_error=True)
+    pa = resolve_safe_read_path(raw_a, project_root=project_root, must_exist=True)
+    pb = resolve_safe_read_path(raw_b, project_root=project_root, must_exist=True)
+    for pp in (pa, pb):
+        if pp.suffix.casefold() not in {".step", ".stp"}:
+            return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{pp.name}"}, is_error=True)
+    safe_out = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/step_diffs") if args.get("out_dir") else pb.parent
+    res = occ_step_diff.compare_step_files(
+        pa,
+        pb,
+        align_centroids=bool(args.get("align_centroids", False)),
+        render_diff_png=bool(args.get("render_diff_png", True)),
+        out_dir=safe_out,
+        output_name=str(args.get("output_name") or "").strip() or None,
+        tol_mm=float(args.get("tol_mm") or 0.05),
+    )
+    return make_json_result(res)
+
+
+def _tool_analyze_tolerance_and_joint(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    mode = str(args.get("mode") or "").strip().lower()
+    try:
+        if mode == "iso_fit":
+            nom = float(args["nominal_mm"])
+            code = str(args.get("fit_code") or "").strip()
+            if "/" in code:
+                res = tolerance_and_joint_calc.lookup_iso286_fit(nom, code)
+            else:
+                res = tolerance_and_joint_calc.lookup_iso286_zone(nom, code)
+            res["ok"] = True
+            return make_json_result(res)
+        if mode == "tolerance_stackup":
+            res = tolerance_and_joint_calc.analyze_tolerance_stackup(
+                args.get("contributors") or [],
+                target_min_mm=float(args["target_min_mm"]) if args.get("target_min_mm") is not None else None,
+                target_max_mm=float(args["target_max_mm"]) if args.get("target_max_mm") is not None else None,
+                n_samples=int(args.get("n_samples") or 100_000),
+                stack_name=str(args.get("stack_name") or "Tolerance Stack-Up"),
+            )
+            return make_json_result(res)
+        if mode == "bolted_joint":
+            res = tolerance_and_joint_calc.analyze_bolted_joint(
+                bolt_size=str(args.get("bolt_size") or ""),
+                property_class=str(args.get("property_class") or "8.8"),
+                n_bolts=int(args.get("n_bolts") or 1),
+                axial_load_n=float(args.get("axial_load_n") or 0.0),
+                shear_load_n=float(args.get("shear_load_n") or 0.0),
+                mu_thread=float(args.get("mu_thread") or 0.14),
+                mu_bearing=float(args.get("mu_bearing") or 0.14),
+                mu_joint=float(args.get("mu_joint") or 0.15),
+                n_interfaces=int(args.get("n_interfaces") or 1),
+                tightening_torque_nm=float(args["tightening_torque_nm"]) if args.get("tightening_torque_nm") is not None else None,
+                utilization=float(args.get("utilization") or 0.70),
+                alpha_a=float(args.get("alpha_a") or 1.4),
+                load_factor_phi=float(args.get("load_factor_phi") or 0.25),
+                clamped_bearing_limit_mpa=float(args.get("clamped_bearing_limit_mpa") or 280.0),
+            )
+            return make_json_result(res)
+        return make_json_result({"ok": False, "error": f"不支持的 mode：{mode!r}（仅支持 iso_fit / tolerance_stackup / bolted_joint）"}, is_error=True)
+    except (KeyError, TypeError, ValueError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_export_interactive_3d_html(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    src_path = resolve_safe_read_path(args.get("source_path", ""), project_root=project_root, must_exist=True)
+    if src_path.suffix.casefold() not in {".step", ".stp", ".json"}:
+        return make_json_result(
+            {"ok": False, "error": f"仅支持 .step/.stp 或 .mesh.json 输入，收到：{src_path.name}"},
+            is_error=True,
+        )
+    safe_out = resolve_safe_out_dir(
+        args.get("out_dir"),
+        project_root=project_root,
+        default_subdir="mcp_runs/html_viewers",
+    )
+    raw_names = args.get("part_names")
+    part_names = [str(x) for x in raw_names] if isinstance(raw_names, list) else None
+    try:
+        res = occ_html_viewer.export_interactive_3d_html(
+            src_path,
+            out_dir=safe_out,
+            output_name=str(args.get("output_name") or "").strip() or None,
+            title=str(args.get("title") or "").strip() or None,
+            part_names=part_names,
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_estimate_cnc_manufacturing(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    step_path = resolve_safe_read_path(args.get("step_path", ""), project_root=project_root, must_exist=True)
+    if step_path.suffix.casefold() not in {".step", ".stp"}:
+        return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{step_path.name}"}, is_error=True)
+    raw_qtys = args.get("quantities")
+    quantities = [int(q) for q in raw_qtys] if isinstance(raw_qtys, list) and raw_qtys else None
+    try:
+        res = cnc_cost_planner.estimate_cnc_manufacturing(
+            step_path,
+            material=str(args.get("material") or "6061_T6"),
+            quantities=quantities,
+            tolerance_tier=str(args.get("tolerance_tier") or "standard"),
+            hourly_rate_usd=float(args["hourly_rate_usd"]) if args.get("hourly_rate_usd") is not None else None,
+            currency=str(args.get("currency") or "USD"),
+            fx_cny_per_usd=float(args.get("fx_cny_per_usd") or 7.2),
+            stock_allowance_mm=float(args.get("stock_allowance_mm") or 5.0),
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
 _TOOL_HANDLERS = {
     "occ_validate_and_autofix": _tool_occ_validate_and_autofix,
     "occ_build_part": _tool_occ_build_part,
@@ -1949,6 +2439,10 @@ _TOOL_HANDLERS = {
     "occ_slice_section": _tool_occ_slice_section,
     "occ_render_step_preview": _tool_occ_render_step_preview,
     "occ_build_and_audit_reconstruction": _tool_occ_build_and_audit_reconstruction,
+    "occ_compare_steps": _tool_occ_compare_steps,
+    "analyze_tolerance_and_joint": _tool_analyze_tolerance_and_joint,
+    "export_interactive_3d_html": _tool_export_interactive_3d_html,
+    "estimate_cnc_manufacturing": _tool_estimate_cnc_manufacturing,
     # Legacy Wave-3 tools
     "check_instruction": _tool_legacy_check_instruction,
     "build_part": _tool_legacy_build_part,
@@ -2035,6 +2529,7 @@ def _build_schema_v2_spec() -> dict[str, Any]:
             "cosmetic_thread",
             "subtract_body",
             "intersect_body",
+            "import_step",
         ],
         "reference_modes": [
             "plane: 'front' | 'top' | 'right' (with optional start_offset in mm)",

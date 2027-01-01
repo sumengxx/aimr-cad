@@ -500,8 +500,10 @@ def solve_tet10_elasticity(
     chunk_size: int = 1800,
     density_kg_m3: float | None = None,
     n_modes: int = 0,
+    delta_temp_c: float = 0.0,
+    cte_per_c: float = 1.2e-5,
 ) -> dict[str, Any]:
-    """Assemble and directly solve 3D linear elasticity (and optional 3D modal frequencies) on C3D10.
+    """Assemble and directly solve 3D linear thermo-elasticity (and optional 3D modal frequencies) on C3D10.
 
     Args:
         nodes: (N, 3) coordinates in mm.
@@ -509,9 +511,11 @@ def solve_tet10_elasticity(
         e_mpa: Young's modulus in MPa (N/mm^2).
         nu: Poisson's ratio.
         fixed_nodes: 1D int array of fixed Dirichlet node indices (u_x=u_y=u_z=0).
-        force_vec: (3*N,) global nodal force vector in N.
+        force_vec: (3*N,) global nodal mechanical force vector in N.
         density_kg_m3: Optional material density (kg/m^3) for consistent mass modal analysis.
         n_modes: Number of lowest natural frequencies to solve reusing splu(K_ff) (0 = skip modal).
+        delta_temp_c: Uniform temperature rise delta_T in degC (0.0 = isothermal).
+        cte_per_c: Linear coefficient of thermal expansion alpha (1/degC).
     """
     from scipy import sparse  # type: ignore
     from scipy.sparse.linalg import splu  # type: ignore
@@ -529,6 +533,12 @@ def solve_tet10_elasticity(
         raise ValueError(f"固定约束节点过少（仅 {len(fixed_nodes)} 个，至少需要 3 个非共线节点消除刚体位移）")
 
     D = _elasticity_matrix_3d(float(e_mpa), float(nu))
+    has_thermal = abs(float(delta_temp_c)) > 1e-12 and abs(float(cte_per_c)) > 1e-15
+    eps_th_scalar = float(cte_per_c) * float(delta_temp_c) if has_thermal else 0.0
+    eps0 = np.array([eps_th_scalar, eps_th_scalar, eps_th_scalar, 0.0, 0.0, 0.0], dtype=np.float64)
+    sig0 = D @ eps0 if has_thermal else np.zeros(6, dtype=np.float64)
+    f_thermal = np.zeros(n_dofs, dtype=np.float64)
+
     rows_chunks: list[np.ndarray] = []
     cols_chunks: list[np.ndarray] = []
     vals_chunks: list[np.ndarray] = []
@@ -546,6 +556,7 @@ def solve_tet10_elasticity(
         C = sub.shape[0]
         X = nodes[sub]  # (C, 10, 3)
         Ke = np.zeros((C, 30, 30), dtype=np.float64)
+        fe_th = np.zeros((C, 30), dtype=np.float64) if has_thermal else None
 
         for gp in range(4):
             dN_xi = _TET10_DN_GAUSS[gp]  # (3, 10)
@@ -574,6 +585,9 @@ def solve_tet10_elasticity(
             w_det = _TET_GAUSS_W * detJ  # (C,)
             total_vol += float(np.sum(w_det))
             Ke += np.einsum("cji,cjk,c->cik", B, DB, w_det)
+            if fe_th is not None:
+                # Consistent thermal equivalent nodal load: int B^T (D eps_0) dV
+                fe_th += np.einsum("cji,j,c->ci", B, sig0, w_det)
 
         edofs = np.empty((C, 30), dtype=np.int64)
         edofs[:, 0::3] = 3 * sub
@@ -582,6 +596,8 @@ def solve_tet10_elasticity(
         rows_chunks.append(edofs[:, loc_i].ravel())
         cols_chunks.append(edofs[:, loc_j].ravel())
         vals_chunks.append(Ke.ravel())
+        if fe_th is not None:
+            np.add.at(f_thermal, edofs, fe_th)
 
     K = sparse.coo_matrix(
         (np.concatenate(vals_chunks), (np.concatenate(rows_chunks), np.concatenate(cols_chunks))),
@@ -595,8 +611,9 @@ def solve_tet10_elasticity(
     fixed_mask[fixed_dofs] = True
     free_dofs = np.flatnonzero(~fixed_mask)
 
+    total_rhs = force_vec + f_thermal
     K_ff = K[free_dofs, :][:, free_dofs].tocsc()
-    F_f = force_vec[free_dofs]
+    F_f = total_rhs[free_dofs]
 
     u = np.zeros(n_dofs, dtype=np.float64)
     try:
@@ -618,9 +635,9 @@ def solve_tet10_elasticity(
         del M_full, M_ff
     del lu
 
-    # Exact global force equilibrium verification: R = K u - F at fixed DOFs
-    R_full = K @ u - force_vec
-    F_xyz = force_vec.reshape(n_nodes, 3)
+    # Exact global force equilibrium verification: R = K u - (F_mech + F_th) at fixed DOFs
+    R_full = K @ u - total_rhs
+    F_xyz = total_rhs.reshape(n_nodes, 3)
     R_xyz = R_full.reshape(n_nodes, 3)
     f_sum = np.sum(F_xyz, axis=0)
     r_sum = np.sum(R_xyz[fixed_nodes_u], axis=0)
@@ -629,7 +646,7 @@ def solve_tet10_elasticity(
     if f_norm > max(1e-6, 1e-4 * f_abs_sum):
         eq_err = float(np.linalg.norm(f_sum + r_sum) / f_norm)
     else:
-        # Pure torque or self-equilibrating internal pressure cavity:
+        # Pure torque, thermal expansion, or self-equilibrating internal pressure cavity:
         c0 = np.mean(nodes, axis=0)
         m_app = np.sum(np.cross(nodes - c0, F_xyz), axis=0)
         m_rea = np.sum(np.cross(nodes[fixed_nodes_u] - c0, R_xyz[fixed_nodes_u]), axis=0)
@@ -638,7 +655,7 @@ def solve_tet10_elasticity(
         if m_norm > max(1e-6, 1e-4 * m_abs_sum):
             eq_err = float(np.linalg.norm(m_app + m_rea) / m_norm)
         else:
-            # Self-equilibrating symmetric pressure load: resultant residual normalized by total nodal load magnitude
+            # Self-equilibrating symmetric pressure/thermal load: normalize by total nodal load magnitude
             eq_err = float(np.linalg.norm(f_sum + r_sum) / max(f_abs_sum, 1.0))
 
     # Resultant balance alone can hide cancelling errors at individual free nodes.
@@ -683,6 +700,8 @@ def solve_tet10_elasticity(
 
             eps = np.einsum("cij,cj->ci", B, ue)  # (C, 6)
             sig = np.einsum("ij,cj->ci", D, eps)  # (C, 6)
+            if has_thermal:
+                sig = sig - sig0[None, :]
             sx, sy, sz, txy, tyz, tzx = sig[:, 0], sig[:, 1], sig[:, 2], sig[:, 3], sig[:, 4], sig[:, 5]
             vm = np.sqrt(
                 0.5 * ((sx - sy)**2 + (sy - sz)**2 + (sz - sx)**2)
@@ -729,6 +748,14 @@ def solve_tet10_elasticity(
     # eliminates single-element sharp corner math singularities without discontinuous metric switching).
     eng_vm = vol_p995_vm
 
+    thermal_info: dict[str, Any] | None = None
+    if has_thermal:
+        thermal_info = {
+            "delta_temp_c": round(float(delta_temp_c), 3),
+            "cte_per_c": float(cte_per_c),
+            "free_thermal_strain": round(eps_th_scalar, 8),
+        }
+
     return {
         "nodes": n_nodes,
         "elements": n_elems,
@@ -746,7 +773,7 @@ def solve_tet10_elasticity(
         "equilibrium_rel_err": max(eq_err, free_residual),
         "free_dof_residual": free_residual,
         "resultant_residual": eq_err,
-        "compliance_nmm": float(force_vec @ u),
+        "compliance_nmm": float(total_rhs @ u),
         "max_displacement_exact_mm": max_disp_mm,
         "engineering_vm_exact_mpa": eng_vm,
         "nodal_peak_vm_mpa": float(np.max(node_vm)),
@@ -754,6 +781,7 @@ def solve_tet10_elasticity(
         "reaction_force_sum_n": [round(float(x), 3) for x in r_sum],
         "solve_s": round(time.perf_counter() - t0, 3),
         "modal_analysis": modal_info,
+        "thermal_analysis": thermal_info,
         "_node_vm": node_vm,
         "_u_xyz": u_xyz,
     }
@@ -1679,6 +1707,61 @@ def build_case_boundary_conditions(
 # 4. Crisp 2x2 Z-Buffer 3D Von Mises Stress Contour Renderer
 # ---------------------------------------------------------------------------
 
+def select_bore_wall_nodes(
+    nodes: np.ndarray,
+    tets: np.ndarray,
+    *,
+    axis: str = "z",
+    center: tuple[float, float, float] | list[float],
+    radius_mm: float,
+    tol_mm: float | None = None,
+    axial_range_mm: tuple[float, float] | None = None,
+) -> np.ndarray:
+    """Select boundary mesh nodes lying on an internal cylindrical bore wall (for realistic pin/bolt clamping)."""
+    ax_idx = {"x": 0, "y": 1, "z": 2}.get(str(axis or "z").lower(), 2)
+    ax_vec = np.zeros(3, dtype=np.float64)
+    ax_vec[ax_idx] = 1.0
+    c = np.asarray(center, dtype=np.float64).reshape(3)
+    r_target = float(radius_mm)
+    tol = float(tol_mm) if tol_mm is not None else max(0.35, 0.12 * r_target)
+
+    bt6 = _extract_boundary_t6_faces(nodes, tets)
+    if len(bt6) == 0:
+        return np.array([], dtype=np.int64)
+    p0 = nodes[bt6[:, 0]]
+    p1 = nodes[bt6[:, 1]]
+    p2 = nodes[bt6[:, 2]]
+    cents = (p0 + p1 + p2) / 3.0
+    fn = np.cross(p1 - p0, p2 - p0)
+    fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+
+    rel = cents - c[None, :]
+    ax_proj = rel @ ax_vec
+    rad_vec = rel - ax_proj[:, None] * ax_vec[None, :]
+    rad_dist = np.linalg.norm(rad_vec, axis=1)
+    rad_dir = rad_vec / np.maximum(rad_dist[:, None], 1e-12)
+
+    # Bore wall faces have outward normal pointing INWARD toward bore axis (dot(fn, rad_dir) < -0.5)
+    # and radial distance matching r_target within tolerance.
+    mask = (np.abs(rad_dist - r_target) <= tol) & (np.einsum("ij,ij->i", fn, rad_dir) < -0.45)
+    if axial_range_mm is not None and len(axial_range_mm) == 2:
+        lo, hi = min(float(axial_range_mm[0]), float(axial_range_mm[1])), max(float(axial_range_mm[0]), float(axial_range_mm[1]))
+        mask &= (cents[:, ax_idx] >= lo - tol) & (cents[:, ax_idx] <= hi + tol)
+    if np.any(mask):
+        return np.unique(bt6[mask].ravel())
+
+    # Fallback: boundary nodes directly at radius r_target +/- tol (handles coarse faceted holes)
+    b_nodes = np.unique(bt6.ravel())
+    n_rel = nodes[b_nodes] - c[None, :]
+    n_ax = n_rel @ ax_vec
+    n_rad = np.linalg.norm(n_rel - n_ax[:, None] * ax_vec[None, :], axis=1)
+    n_mask = np.abs(n_rad - r_target) <= max(tol * 1.5, 0.5)
+    if axial_range_mm is not None and len(axial_range_mm) == 2:
+        lo, hi = min(float(axial_range_mm[0]), float(axial_range_mm[1])), max(float(axial_range_mm[0]), float(axial_range_mm[1]))
+        n_mask &= (nodes[b_nodes, ax_idx] >= lo - tol) & (nodes[b_nodes, ax_idx] <= hi + tol)
+    return np.unique(b_nodes[n_mask])
+
+
 def render_fea_stress_views(
     nodes: np.ndarray,
     surface_tris: np.ndarray,
@@ -1690,10 +1773,12 @@ def render_fea_stress_views(
     eng_vm_mpa: float = 0.0,
     max_disp_mm: float = 0.0,
     safety_factor: float = 0.0,
-    mesh_converged: bool = False,
+    mesh_converged: bool | None = False,
     first_freq_hz: float | None = None,
+    u_xyz: np.ndarray | None = None,
+    deform_scale: float | None = None,
 ) -> Path:
-    """Render a crisp 2x2 Z-buffer shaded 3D Von Mises stress contour sheet (< 180 KB PNG)."""
+    """Render a crisp 2x2 Z-buffer shaded 3D Von Mises stress + optional deformed-shape contour sheet."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1707,18 +1792,33 @@ def render_fea_stress_views(
     tris_xyz = nodes[surface_tris]  # (T, 3, 3)
     tri_vm = np.mean(node_vm[surface_tris], axis=1)  # (T,)
     c0 = 0.5 * (np.min(nodes, axis=0) + np.max(nodes, axis=0))
+    diag = float(np.linalg.norm(np.max(nodes, axis=0) - np.min(nodes, axis=0)))
     pts_c = tris_xyz - c0[None, None, :]
+
+    # Optional exaggerated deformed-shape geometry for 4th viewport
+    def_pts_c = None
+    eff_scale = 0.0
+    if u_xyz is not None and len(u_xyz) == len(nodes) and max_disp_mm > 1e-9:
+        if deform_scale is not None and float(deform_scale) > 0.0:
+            eff_scale = float(deform_scale)
+        else:
+            eff_scale = max(1.0, (0.075 * max(diag, 1.0)) / max_disp_mm)
+        nodes_def = nodes + eff_scale * np.asarray(u_xyz, dtype=np.float64)
+        def_pts_c = nodes_def[surface_tris] - c0[None, None, :]
 
     # Cap colorbar at max(eng_vm_mpa * 1.15, p99_tri, 1.0) so local single-corner spikes don't wash out the whole plot
     p995_tri = float(np.percentile(tri_vm, 99.5)) if len(tri_vm) else 1.0
     vmax = max(float(eng_vm_mpa) * 1.1, p995_tri, 1.0)
     cmap = plt.get_cmap("turbo")
 
-    e1 = pts_c[:, 1] - pts_c[:, 0]
-    e2 = pts_c[:, 2] - pts_c[:, 0]
-    normals = np.cross(e1, e2)
-    nlen = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = normals / np.maximum(nlen, 1e-12)
+    def _compute_normals(arr: np.ndarray) -> np.ndarray:
+        e1 = arr[:, 1] - arr[:, 0]
+        e2 = arr[:, 2] - arr[:, 0]
+        n = np.cross(e1, e2)
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+    normals = _compute_normals(pts_c)
+    def_normals = _compute_normals(def_pts_c) if def_pts_c is not None else normals
 
     def _rot_mat(az_deg: float, el_deg: float) -> np.ndarray:
         az, el = math.radians(az_deg), math.radians(el_deg)
@@ -1728,11 +1828,16 @@ def render_fea_stress_views(
         r_x = np.array([[1.0, 0.0, 0.0], [0.0, ce, -se], [0.0, se, ce]])
         return r_x @ r_z
 
+    iso_r = _rot_mat(35.0, -58.0)
     views = [
-        ("Isometric 3D (Von Mises MPa)", _rot_mat(35.0, -58.0)),
-        ("Front (X-Y)", np.eye(3)),
-        ("Top (X-Z)", np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])),
-        ("Right (Z-Y)", np.array([[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])),
+        ("Isometric 3D (Von Mises MPa)", iso_r, False),
+        ("Front (X-Y)", np.eye(3), False),
+        ("Top (X-Z)", np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]]), False),
+        (
+            f"Deformed ISO (×{eff_scale:.0f} Exaggerated)" if def_pts_c is not None else "Right (Z-Y)",
+            iso_r if def_pts_c is not None else np.array([[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]),
+            def_pts_c is not None,
+        ),
     ]
 
     fig, axes = plt.subplots(2, 2, figsize=(10.5, 7.8), dpi=125, facecolor="#0f172a")
@@ -1743,9 +1848,11 @@ def render_fea_stress_views(
     light_dir = np.array([0.35, 0.55, 0.76], dtype=np.float64)
     light_dir /= np.linalg.norm(light_dir)
 
-    for ax, (vlabel, R) in zip(axes.ravel(), views):
-        p_cam = np.einsum("ij,tkj->tki", R, pts_c)
-        n_cam = np.einsum("ij,tj->ti", R, normals)
+    for ax, (vlabel, R, use_def) in zip(axes.ravel(), views):
+        src_pts = def_pts_c if (use_def and def_pts_c is not None) else pts_c
+        src_n = def_normals if (use_def and def_pts_c is not None) else normals
+        p_cam = np.einsum("ij,tkj->tki", R, src_pts)
+        n_cam = np.einsum("ij,tj->ti", R, src_n)
         # Backface illumination (abs dot so both sides shaded cleanly)
         shade = 0.35 + 0.65 * np.abs(n_cam @ light_dir)
         norm_s = np.clip(tri_vm / vmax, 0.0, 1.0)
@@ -1803,10 +1910,16 @@ def render_fea_stress_views(
         for sp in ax.spines.values():
             sp.set_edgecolor("#334155")
 
-    conv_tag = "网格收敛 PASS (≤2%)" if mesh_converged else "网格未收敛 (UNVERIFIED)"
+    if mesh_converged is None:
+        conv_tag = "C3D10 单级精确求解"
+    elif mesh_converged:
+        conv_tag = "网格收敛 PASS (≤2%)"
+    else:
+        conv_tag = "网格未收敛 (UNVERIFIED)"
     freq_tag = f" · 一阶模态 f1={first_freq_hz:.1f} Hz" if first_freq_hz is not None else ""
+    sf_txt = f"SF={safety_factor:.2f}" if (safety_factor and safety_factor > 0) else "SF=∞"
     fig.suptitle(
-        f"{title}\n工程应力 {eng_vm_mpa:.2f} MPa · 屈服 {yield_mpa:g} MPa · SF={safety_factor:.2f} · 最大位移 {max_disp_mm:.4f} mm{freq_tag} · {conv_tag}",
+        f"{title}\n工程应力 {eng_vm_mpa:.2f} MPa · 屈服 {yield_mpa:g} MPa · {sf_txt} · 最大位移 {max_disp_mm:.4f} mm{freq_tag} · {conv_tag}",
         color="#f8fafc",
         fontsize=11,
         fontweight="bold",

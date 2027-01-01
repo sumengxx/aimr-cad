@@ -33,6 +33,7 @@ SchemaError。默认 `strict=True`，现有入口行为不变。
 """
 
 import math
+from pathlib import Path
 from . import parametric_equations as param_eq
 from . import profile_geometry as paths
 from .drawing_requirements import normalize_id as normalize_requirements_id
@@ -518,7 +519,7 @@ def _validate_v1(instr, *, strict=True):
 V2_OPS = {"extrude", "cut", "hole", "fillet", "chamfer", "pattern",
           "revolve", "sphere", "cut_sweep", "cut_revolve", "cosmetic_thread",
           "shell", "mirror", "sweep", "loft", "rib", "helix", "angled",
-          "sheet_metal_base", "shaft_undercut", "subtract_body", "intersect_body"}
+          "sheet_metal_base", "shaft_undercut", "subtract_body", "intersect_body", "import_step"}
 
 
 def _parse_ref(errors, raw, field):
@@ -804,6 +805,51 @@ def _norm_v2_feature(errors, i, f, strict):
             out["oriented"] = True
         if "ruled" in f:
             out["ruled"] = bool(f.get("ruled"))
+        return out
+
+    if op == "import_step":
+        raw_sp = str(f.get("step_path") or "").strip()
+        if not raw_sp:
+            _err(errors, f"features[{i}] import_step 必须提供非空 step_path（.step/.stp）")
+            return None
+        if ".." in Path(raw_sp).parts:
+            _err(errors, f"features[{i}].step_path 禁止路径穿越 '..'：{raw_sp!r}")
+            return None
+        if Path(raw_sp).suffix.lower() not in (".step", ".stp"):
+            _err(errors, f"features[{i}].step_path 仅支持 .step/.stp 文件，收到 {raw_sp!r}")
+            return None
+        mode = str(f.get("mode") or "add").strip().lower()
+        if mode not in ("add", "cut", "intersect"):
+            _err(errors, f"features[{i}].mode 仅支持 add / cut / intersect，收到 {mode!r}")
+            return None
+        pos_raw = f.get("pos_mm")
+        if pos_raw is None:
+            pos_mm = [0.0, 0.0, 0.0]
+        elif isinstance(pos_raw, (list, tuple)) and len(pos_raw) == 3 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in pos_raw):
+            pos_mm = [float(v) for v in pos_raw]
+        else:
+            _err(errors, f"features[{i}].pos_mm 必须是长度为 3 的有限数值数组 [x, y, z]")
+            return None
+        rot_raw = f.get("rot_deg")
+        if rot_raw is None:
+            rot_deg = [0.0, 0.0, 0.0]
+        elif isinstance(rot_raw, (list, tuple)) and len(rot_raw) == 3 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in rot_raw):
+            rot_deg = [float(v) for v in rot_raw]
+        else:
+            _err(errors, f"features[{i}].rot_deg 必须是长度为 3 的有限数值数组 [rx, ry, rz]")
+            return None
+        scale_val = f.get("scale", 1.0)
+        scale_num = _num(errors, scale_val, f"features[{i}].scale", min_val=0)
+        if scale_num is None:
+            return None
+        out.update(
+            step_path=raw_sp,
+            mode=mode,
+            pos_mm=pos_mm,
+            rot_deg=rot_deg,
+            scale=scale_num,
+            merge=bool(f.get("merge", True)),
+        )
         return out
 
     if op in ("subtract_body", "intersect_body"):
@@ -1833,12 +1879,12 @@ def _validate_v2(instr, *, strict=True):
         fop = feat["op"]
         if fop in ("extrude", "revolve", "sphere", "sweep", "sheet_metal_base"):
             return True
-        if fop in ("loft", "helix", "angled") and str(feat.get("mode") or "add").lower() != "cut":
+        if fop in ("loft", "helix", "angled", "import_step") and str(feat.get("mode") or "add").lower() not in ("cut", "intersect"):
             return True
         return False
 
     if norm and not any(_is_base_solid(f) for f in norm):
-        _err(errors, "features 至少需要一个基础实体特征（extrude/revolve/sphere/sweep/loft/helix/angled/sheet_metal_base）")
+        _err(errors, "features 至少需要一个基础实体特征（extrude/revolve/sphere/sweep/loft/helix/angled/sheet_metal_base/import_step）")
 
     # 引用必须指向**前面已经出现**的特征（顺序执行，不能前向引用）
     seen = {}

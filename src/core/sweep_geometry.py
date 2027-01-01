@@ -37,8 +37,99 @@ def segments(path):
         else:item.update(arc_geometry(start,raw['mid'],end))
         yield item;start=end
 
+def _polyline_3d_to_segments(value):
+    """Expand a 3D multi-bend polyline `{points: [[x,y,z],...], bend_radius: R | bend_radii: [...]}`
+    into exact C1-tangent 3D line + three-point circular arc segments."""
+    raw_pts = value.get('points')
+    if not isinstance(raw_pts, list) or len(raw_pts) < 2 or len(raw_pts) > 65:
+        raise ValueError('3D sweep polyline requires 2..65 XYZ points')
+    pts = [point(p) for p in raw_pts]
+    n_pts = len(pts)
+    if n_pts == 2:
+        if math.dist(pts[0], pts[1]) < TOL:
+            raise ValueError('3D sweep polyline endpoints must be distinct')
+        return dict(start=pts[0], segments=[dict(type='line', to=pts[1])])
+
+    n_corners = n_pts - 2
+    if 'bend_radii' in value and value['bend_radii'] is not None:
+        rr = value['bend_radii']
+        if not isinstance(rr, list) or len(rr) != n_corners:
+            raise ValueError(f'bend_radii length ({len(rr) if isinstance(rr, list) else type(rr).__name__}) must equal internal corner count ({n_corners})')
+        radii = [float(r) for r in rr]
+    elif 'bend_radius' in value and value['bend_radius'] is not None:
+        radii = [float(value['bend_radius'])] * n_corners
+    else:
+        raise ValueError('3D sweep polyline with >= 3 points requires bend_radius or bend_radii')
+    if any(not math.isfinite(r) or r < 0.0 for r in radii):
+        raise ValueError('3D sweep bend_radius values must be finite and >= 0')
+
+    dirs, lens = [], []
+    for a, b in zip(pts[:-1], pts[1:]):
+        ln = math.dist(a, b)
+        if ln < TOL:
+            raise ValueError('3D sweep polyline contains zero-length segment')
+        dirs.append(unit(sub(b, a)))
+        lens.append(ln)
+
+    setbacks = [0.0] * n_pts
+    corners = [None] * n_pts
+    for i in range(1, n_pts - 1):
+        u_in = dirs[i - 1]
+        u_out = dirs[i]
+        cos_th = max(-1.0, min(1.0, dot(u_in, u_out)))
+        theta = math.acos(cos_th)
+        r = radii[i - 1]
+        if theta < 1e-5 or r <= 1e-6:
+            if theta >= 1e-5 and r <= 1e-6:
+                raise ValueError(f'3D sweep corner {i} turns {math.degrees(theta):.1f} deg and requires bend_radius > 0 for C1 tangency')
+            continue
+        if theta > math.pi - 1e-3:
+            raise ValueError(f'3D sweep corner {i} reverses ~180 deg; split into two 90 deg bends')
+        sb = r * math.tan(0.5 * theta)
+        setbacks[i] = sb
+        bis = unit(sub(u_out, u_in))
+        t_in = [pts[i][k] - sb * u_in[k] for k in range(3)]
+        t_out = [pts[i][k] + sb * u_out[k] for k in range(3)]
+        c_dist = r / math.cos(0.5 * theta)
+        mid_off = c_dist - r
+        mid = [pts[i][k] + mid_off * bis[k] for k in range(3)]
+        corners[i] = (t_in, mid, t_out)
+
+    for leg_idx, ln in enumerate(lens):
+        used_len = setbacks[leg_idx] + setbacks[leg_idx + 1]
+        if used_len > ln + 1e-5:
+            raise ValueError(
+                f'3D sweep leg {leg_idx} length ({ln:.3f} mm) is shorter than adjacent bend setbacks '
+                f'({setbacks[leg_idx]:.3f} + {setbacks[leg_idx+1]:.3f} = {used_len:.3f} mm); reduce bend_radius'
+            )
+
+    segs = []
+    cur = pts[0]
+    for i in range(1, n_pts - 1):
+        c_data = corners[i]
+        if c_data is None:
+            if math.dist(cur, pts[i]) > 1e-5:
+                segs.append(dict(type='line', to=pts[i]))
+                cur = pts[i]
+            continue
+        t_in, mid, t_out = c_data
+        if math.dist(cur, t_in) > 1e-5:
+            segs.append(dict(type='line', to=t_in))
+        segs.append(dict(type='arc', mid=mid, to=t_out))
+        cur = t_out
+    if math.dist(cur, pts[-1]) > 1e-5:
+        segs.append(dict(type='line', to=pts[-1]))
+    return dict(start=pts[0], segments=segs)
+
+
 def normalize_path(value):
-    if not isinstance(value,dict) or set(value)!={'start','segments'}:raise ValueError('Sweep path requires start and segments')
+    if isinstance(value, dict) and 'points' in value:
+        allowed_poly = {'points', 'bend_radius', 'bend_radii'}
+        extra = set(value) - allowed_poly
+        if extra:
+            raise ValueError(f'3D sweep polyline has unsupported keys: {sorted(extra)}')
+        value = _polyline_3d_to_segments(value)
+    if not isinstance(value,dict) or set(value)!={'start','segments'}:raise ValueError('Sweep path requires start and segments (or 3D points + bend_radius)')
     start=point(value['start']);raw=value['segments']
     if not isinstance(raw,list) or not 1<=len(raw)<=128:raise ValueError('Sweep requires 1..128 path segments')
     clean=[]

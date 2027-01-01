@@ -40,6 +40,7 @@ OP_LAYER = {
     "helix": 1,
     "angled": 1,
     "sheet_metal_base": 1,
+    "import_step": 1,
     "cut": 2,
     "cut_sweep": 2,
     "cut_revolve": 2,
@@ -77,7 +78,7 @@ def feature_layer(f: dict, by_id: dict) -> int:
         if srcs:
             return max(feature_layer(sf, by_id) for sf in srcs)
         return LAYER_CUT
-    if op in ("helix", "angled", "loft") and str(f.get("mode") or "").lower() == "cut":
+    if op in ("helix", "angled", "loft", "import_step") and str(f.get("mode") or "").lower() in ("cut", "intersect"):
         return LAYER_CUT
     return OP_LAYER.get(op, LAYER_HOLE)
 
@@ -158,7 +159,7 @@ def plan_execution_order(features: list) -> tuple:
         # keep preceding features before them AND keep subsequent features (e.g. internal ribs,
         # capsules, bosses added inside a shelled housing) strictly after them!
         _BARRIER_OPS = (
-            "extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base",
+            "extrude", "revolve", "sphere", "sweep", "loft", "sheet_metal_base", "import_step",
             "rib", "helix", "angled", "cut", "cut_sweep", "cut_revolve",
             "shaft_undercut", "subtract_body", "intersect_body", "hole",
             "pattern", "mirror", "shell",

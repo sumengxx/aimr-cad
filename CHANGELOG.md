@@ -4,6 +4,31 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.7.0] - 2027-01-02 — 37 MCP 工具里程碑：多物理场可视化 C3D10 FEA / 3D CAD 精确差异对比 / ISO 公差链与 VDI 2230 螺栓校核 / 空间多弯空心管扫掠 / 零 CDN 交互式 3D HTML 浏览器 / B-rep CNC 工艺与阶梯成本核算 / `op: "import_step"` 混合毛坯与一键模具型腔
+
+### Added — 7 项跨平台零 COM 工程硬核能力（`--profile open` 24 → **28** 工具，`--profile full` 33 → **37** 工具）
+- **1. 多物理场可视化 3D C3D10 有限元升级（`run_fea_c3d10` v2，`src/core/workbench_fea_engine.py`, `src/core/mcp_cad_engine.py`）**：
+  - 新增多面固定 `fixed_faces`、真实圆柱孔壁简支/固支 `fixed_bores`（`select_bore_wall_nodes`）、分布纯扭矩 `torque_nm`（`_apply_distributed_torque`，静力平衡残差 `~5.96e-13`）、精确二阶 C3D10 热弹性应力耦合 `delta_temp_c` + `cte_per_c`（`F_th = ∫ B^T D ε_0 dV` 与 `σ = D(ε - ε_0)`，热压杆解析解吻合度 `241.3 vs 242.7 MPa`）；
+  - 新增 2 级网格收敛性自动复核 `verify_convergence=true`（实测夹爪双 Ø8 孔支承工况位移差 `0.47%`、应力差 `1.85%`），以及零 GPU / 零 COM 的 2×2 像素级 Z-Buffer Von Mises 彩色应力云图 + 放大变形对照 PNG 输出（`render_stress_png=true`）。
+- **2. 精确 3D B-rep CAD 版本对比工具（MCP 工具 #34 `occ_compare_steps`，`src/core/occ_step_diff.py`）**：
+  - "Git Diff for 3D CAD"：基于 OpenCASCADE 精确三维布尔运算计算 Rev A vs Rev B 的 `added` / `removed` / `common` 体积与 3D IoU，结合向量化双向精确点到三角形表面 Hausdorff / P99 / RMS 偏差与红/绿/灰四视图可视化差异 PNG（实测 Model Mania 2025 Phase-1 → Phase-2 ECO：`C2×45°` 倒角 Hausdorff = `1.41421 mm = √2` 理论真值，`IoU = 99.834%`）。
+- **3. 机械公差配合、公差叠加与 VDI 2230 螺栓联接计算器（MCP 工具 #35 `analyze_tolerance_and_joint`，`src/core/tolerance_and_joint_calc.py`）**：
+  - `mode="iso_fit"`：精确 ISO 286-2 / GB/T 1800.2-2020 孔轴配合查表（如 `Ø45 H7/k6 → [-18, +23] μm`）；
+  - `mode="tolerance_stackup"`：极值法 Worst-Case + RSS 3σ + 100,000 次蒙特卡洛统计（`Cp / Cpk / DPMO`）与各环节方差敏感度排名；
+  - `mode="bolted_joint"`：VDI 2230 / ISO 898-1 紧固件校核（`M3–M36`、`4.8–12.9 / A2-70 / A4-80`），覆盖推荐拧紧力矩、预紧力、屈服、结合面防分离、防滑移及支承面压应力全项安全系数。
+- **4. 3D 空间多弯空心管自动切弧扫掠（`src/core/sweep_geometry.py`）**：
+  - Schema v2 `op: "sweep"` 支持空间三维折线快捷语法 `path: {"points": [[x,y,z], ...], "bend_radius": R}` + `wall_thickness`，自动展开为 $C^1$ 相切三维直线 + 三点圆弧路径（实测 4 弯空间空心液压管 + 4 孔法兰单实体 0 警告，体积误差 `< 0.5%`）。
+- **5. 单文件 100% 离线零 CDN WebGL 3D 交互浏览器导出（MCP 工具 #36 `export_interactive_3d_html`，`src/core/occ_html_viewer.py`）**：
+  - 一键将任意 `.STEP/.STP`（单件或多体装配）、`.assembly.mesh.json` 或 `.mechanism.mesh.json` 导出为单个自包含离线 `.html`（内联纯 WebGL 着色器 + Base64 浮点网格，零外部网络请求），内置 60FPS 旋转缩放、X/Y/Z 实时片元着色器剖切面、装配爆炸图滑块、6-DOF 机构动画播放/暂停/来回/帧拖动、零件树显隐与一键 PNG 截图（已实测 6-DOF 夹爪 12 帧运动动画 `927 KB` 与 33 实例抓手装配体 `48,106` 三角面，`node --check` 零语法错误）。
+- **6. 基于真实 B-rep 的 CNC 工艺规划与阶梯成本核算器（MCP 工具 #37 `estimate_cnc_manufacturing`，`src/core/cnc_cost_planner.py`）**：
+  - 直接解析 `.STEP` 曲面类型占比、主曲率最小内圆角、斜孔轴向与真倾斜面（自动豁免 2.5D 垂直轮廓侧壁防误判 5 轴），自动分类 `2-Axis CNC Turning` / `3-Axis Milling` / `3+2 Indexed / 5-Axis`、装夹数、毛坯规格、Buy-to-Fly 去料比、粗/精/钻孔工时、1/10/100/1000 件工程规划级单价（USD/CNY）与几何驱动 DFC 降本建议。
+- **7. Schema v2 特征 #23 `op: "import_step"` — 外购件/毛坯二次机加 & 一键模具型腔布尔（`src/core/schema.py`, `src/core/feature_layering.py`, `src/core/compiler.py`, `src/core/occ_builder.py`）**：
+  - 支持在参数化特征树内直接导入受控 `.STEP` 实体并应用 `scale` / `rot_deg` / `pos_mm` 与 `mode: "add" | "cut" | "intersect"`，双重路径穿越沙箱校验（已实测 `03_Jaw.step` 二次加凸台打孔与一键注塑下模型腔布尔减，单实体体积守恒误差 **`0.00 mm³`**）。
+- **双平台自动化回归测试扩展（`.github/workflows/plugin-ci.yml`）**：
+  - 新增 `tests/test_v170_multiphysics_diff_tolerance_and_3d_pipe.py` 与 `tests/test_v170_wave2_html_cnc_and_import_step.py` 纳入 Ubuntu + Windows 跨平台 CI 矩阵，并同步更新 `cad-gb-standards-and-verify` 技能手册与 `aimr://spec/schema-v2` 资源目录。
+
+---
+
 ## [Plugin 1.6.3] - 2027-01-02 — OCC 擦边圆角防爆与孤儿面回滚 / C3D10 二阶曲面网格负雅可比清零 / A3 装配图 BOM 计数修复
 
 ### Fixed & Improved — 基于三类极限新题型盲测（3D 正交相交分叉 U 型接头、四口 90° 扫掠铸钢阀体、33 实例双闭环平行连杆夹爪）沉淀的 3 项内核加固

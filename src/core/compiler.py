@@ -449,9 +449,9 @@ def datum_cut_envelopes(ordered: list, issues: list) -> list:
     checks = []
     for feature in ordered:
         op, fid = feature['op'], feature['id']
-        if op in ('extrude', 'revolve', 'sphere', 'sweep', 'loft', 'mirror', 'sheet_metal_base'):
+        if op in ('extrude', 'revolve', 'sphere', 'sweep', 'loft', 'mirror', 'sheet_metal_base', 'import_step'):
             if (fid not in all_states or feature.get('reverse') or feature.get('tilt_angle')
-                    or feature.get('draft_angle') or op in ('sweep', 'loft', 'mirror', 'sheet_metal_base')
+                    or feature.get('draft_angle') or op in ('sweep', 'loft', 'mirror', 'sheet_metal_base', 'import_step')
                     or (op == 'revolve' and (feature.get('plane', 'front') != 'front'
                         or float(feature.get('angle', 360)) != 360))):
                 unknown_growth = True
@@ -960,7 +960,7 @@ def compile_plan(norm: dict, *, intent: dict | None = None) -> dict:
     cut_envelopes = datum_cut_envelopes(ordered, issues)
 
     # R12.2: L1 multi-body merge continuity audit — catch floating/disjoint `merge: true` bodies before CAD build!
-    additive_ops = {"extrude", "revolve", "sphere", "sweep", "loft", "mirror", "angled", "sheet_metal_base"}
+    additive_ops = {"extrude", "revolve", "sphere", "sweep", "loft", "mirror", "angled", "sheet_metal_base", "import_step"}
     seen_body_boxes: list[tuple[str, tuple[float, float, float, float, float, float]]] = []
     for f in ordered:
         op_m = str(f.get("op") or "").lower()

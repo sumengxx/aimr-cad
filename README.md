@@ -10,8 +10,8 @@
 
 <p>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.3-0f6a52.svg" alt="Release v1.6.3"></a>
-  <a href="#-mcp-profiles--tool-reference"><img src="https://img.shields.io/badge/MCP-33%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 33 Tools"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.7.0-0f6a52.svg" alt="Release v1.7.0"></a>
+  <a href="#-mcp-profiles--tool-reference"><img src="https://img.shields.io/badge/MCP-37%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 37 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
 </p>
@@ -67,7 +67,7 @@ General-purpose AI agents can write CAD scripts, yet routinely break on real mec
 | Guesses hidden dimensions or misses dense drawing callouts | Mandatory zoom-crop (`cad_crop_drawing_region`) + rational linear dimension closure (`AMBIGUOUS_DIMENSIONS` hard gate before CAD) |
 | Blindly trusts "no API error" as geometry proof | Independent B-rep metrology (bounds, cylinders, 3D ray material intervals, volume, threads) + read-only reopen SHA-256 verification |
 | Locks assembly components as `Fixed` and ignores clashes | Editable mates only (base fixed) + exact 3D Boolean static & 360° coupled dynamic clash sweeping (`up to 128 instances`) |
-| Windows-only brittle COM scripts, no CAE or drawings | **24 cross-platform zero-COM tools** (OpenCASCADE CAD, 3D cutaways/GLB/3MF, 5-process DFM, A3 PDF/DXF drawings, 12 COTS families, C3D10 FEA, 3D SIMP) **+ 9 guarded SolidWorks native tools** (incl. in-place `solidworks_edit_part`) |
+| Windows-only brittle COM scripts, no CAE or drawings | **28 cross-platform zero-COM tools** (OpenCASCADE CAD + `import_step` hybrid/mold cavity + 3D hollow pipes, 3D cutaways/GLB/3MF, **offline WebGL HTML viewer**, **3D STEP diff**, **ISO 286/VDI 2230 calculator**, **B-rep CNC costing**, 5-process DFM, A3 PDF/DXF drawings, 12 COTS families, **multi-physics visual C3D10 FEA**, 3D SIMP) **+ 9 guarded SolidWorks native tools** (incl. in-place `solidworks_edit_part`) |
 
 ---
 
@@ -186,18 +186,18 @@ flowchart LR
 
 | Profile | Server Name | Scope | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.6.1` | **33 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
-| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **24 zero-COM tools · 5 resources · 3 prompts** (pure open-source CAD/CAE/drawings) | Windows / macOS / Linux |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.7.0` | **37 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
+| `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **28 zero-COM tools · 5 resources · 3 prompts** (pure open-source CAD/CAE/drawings) | Windows / macOS / Linux |
 | `--profile solidworks` | `aimr-solidworks-agent` | **9 tools · 5 resources · 2 prompts** (drawing crop, guarded SW build, in-place edit, editable assembly) | Windows + SolidWorks 2020–2025 |
 
 <details>
-<summary><b>View All 33 MCP Tools (Click to Expand)</b></summary>
+<summary><b>View All 37 MCP Tools (Click to Expand)</b></summary>
 
-#### Cross-Platform Zero-COM Kernel (24 Tools)
-- **Parametric CAD & Editing**: `occ_validate_and_autofix`, `occ_build_part` (extrude, revolve, `loft`, `sweep`, `cut_sweep`, shell, draft, helix, asymmetric chamfer, sheet-metal bend/flat DXF), `occ_inspect_step_topology`, `occ_direct_edit_step`, `import_external_step`, `generate_cots_standard_part` (12 GB/ISO fastener, bearing & involute spur gear families)
-- **Metrology, Visual Preview & Audit**: `occ_measure_and_accept_step`, `occ_slice_section`, `occ_render_step_preview` (pixel-exact Z-buffer + GB/T 4457.5 hatched 3D cutaway PNG + `.glb` + `.3mf`), `occ_build_and_audit_reconstruction`
+#### Cross-Platform Zero-COM Kernel (28 Tools)
+- **Parametric CAD & Hybrid Editing**: `occ_validate_and_autofix`, `occ_build_part` (extrude, revolve, `loft`, 3D multi-bend hollow `sweep` & `cut_sweep`, shell, draft, helix, asymmetric chamfer, sheet-metal bend/flat DXF, **`import_step`** hybrid blank machining & instant mold cavities), `occ_inspect_step_topology`, `occ_direct_edit_step`, `import_external_step`, `generate_cots_standard_part` (12 GB/ISO fastener, bearing & involute spur gear families)
+- **Metrology, 3D Diff, Interactive HTML & Audit**: `occ_measure_and_accept_step`, `occ_compare_steps` ("Git Diff for 3D CAD": exact Boolean added/removed volume, IoU, bidirectional Hausdorff & 4-view diff PNG), `occ_slice_section`, `occ_render_step_preview` (pixel-exact Z-buffer + GB/T 4457.5 hatched 3D cutaway PNG + `.glb` + `.3mf`), `export_interactive_3d_html` (single-file zero-CDN WebGL viewer with X/Y/Z clip plane, explode & 6-DOF animation), `occ_build_and_audit_reconstruction`
 - **Assemblies & Mechanisms**: `occ_assemble_and_check_clash` (up to 128 instances, mates, thread classification, `helical` & coupled geared 360° dynamic clash sweeps, exact `min_clearance_mm`), `solve_mechanism_gcs`, `build_mechanism_simulation`
-- **Drawings, DFM, FEA & Packaging**: `vector_read_drawing`, `render_gb_drawing` (GB/T 14689 A3 PDF + 8-layer AutoCAD DXF, grouped BOM & up to 28 balloons), `dfm_audit_part` (5 industrial processes + aliases), `run_fea_c3d10` (static + modal + `face`/`internal_cavities`/`radial_bore` pressure), `list_topology_presets`, `run_topology_optimization_3d` (3D SIMP), `build_factory_release_pack`
+- **Drawings, DFM, CNC Costing, Fits/Bolts, FEA & Packaging**: `vector_read_drawing`, `render_gb_drawing` (GB/T 14689 A3 PDF + 8-layer AutoCAD DXF, grouped BOM & up to 28 balloons), `dfm_audit_part` (5 industrial processes + aliases), `estimate_cnc_manufacturing` (B-rep turning/3-axis/5-axis classification, billet & BTF, cycle time, 1/10/100/1000 planning quotes & DFC levers), `analyze_tolerance_and_joint` (ISO 286 fits, Worst-Case/RSS/100k Monte-Carlo stack-ups & VDI 2230 bolted joints), `run_fea_c3d10` (static + modal + `fixed_bores` + `torque_nm` + thermo-elastic `delta_temp_c` + hydraulic `pressure_mpa` + 2-level convergence + Von Mises stress PNG), `list_topology_presets`, `run_topology_optimization_3d` (3D SIMP), `build_factory_release_pack`
 - **Legacy / GB Knowledge Base**: `check_instruction`, `build_part`, `edit_model`, `ask_gb`
 
 #### Guarded SolidWorks Native Suite (9 Tools)
@@ -238,11 +238,11 @@ py -3.13 tools/desktop_shell.py   # or: py -3.13 run_web.py
 
 ## 🗺️ Roadmap
 
-- [x] Dual-core MCP server (`33` tools · `10` resources · `5` prompts) across Antigravity, Claude Code, Codex, Cursor & Windsurf
-- [x] Zero-COM 3D shaded cutaway renderer (`PNG` + `.glb` + `.3mf`) & cross-platform anti-guess reconstruction audit
+- [x] Dual-core MCP server (`37` tools · `10` resources · `5` prompts) across Antigravity, Claude Code, Codex, Cursor & Windsurf
+- [x] Zero-COM 3D shaded cutaway renderer (`PNG` + `.glb` + `.3mf`), standalone offline WebGL `.html` viewer & cross-platform anti-guess reconstruction audit
 - [x] Guarded in-place SolidWorks editing & fillet/chamfer finishing (`solidworks_edit_part`)
 - [x] 128-instance 3D assemblies with 360° coupled gear-mesh sweeps & grouped GB/T A3 BOM drawings
-- [ ] Dual-bearing cylindrical support & pure torque boundary conditions in `run_fea_c3d10`
+- [x] Multi-physics visual `run_fea_c3d10` (`fixed_bores`, `torque_nm`, thermo-elastic `delta_temp_c`, 2-level convergence & Von Mises PNG), 3D STEP diff (`occ_compare_steps`), ISO 286 / VDI 2230 calculator, B-rep CNC costing & `op: "import_step"`
 - [ ] Expanded COTS transmission catalog (helical/bevel gears, timing pulleys, shaft couplings)
 - [ ] STEP AP242 PMI / GD&T semantic annotation export
 

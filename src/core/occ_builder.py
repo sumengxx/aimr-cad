@@ -26,6 +26,7 @@ import json
 import math
 from pathlib import Path
 import re
+import tempfile
 import threading
 from typing import Any
 from uuid import uuid4
@@ -2852,6 +2853,94 @@ def build_part_occ(
                         protected_vols.difference_update(tool_entities)
                         body_vols.pop(str(tool_id), None)
                     built_ops.append(f"{fid}:{op}")
+
+                elif op == "import_step":
+                    raw_sp = str(f.get("step_path") or "").strip()
+                    p_raw = Path(raw_sp)
+                    if ".." in p_raw.parts:
+                        raise PermissionError(f"{fid}: step_path 禁止路径穿越 '..'：{raw_sp!r}")
+                    cand = p_raw if p_raw.is_absolute() else (root / p_raw)
+                    sp = cand.resolve()
+                    allowed_roots = [root, out_root, target_dir]
+                    user_ws = app_paths.get_user_workspace(root)
+                    if user_ws is not None:
+                        allowed_roots.append(user_ws)
+                    tmp_root = Path(tempfile.gettempdir()).resolve()
+                    if target_dir.is_relative_to(tmp_root):
+                        allowed_roots.append(tmp_root)
+                    if not any(sp == ar or sp.is_relative_to(ar) for ar in allowed_roots):
+                        raise PermissionError(f"{fid}: step_path 超出受控工作区范围：{raw_sp!r}")
+                    if not sp.is_file():
+                        raise FileNotFoundError(f"{fid}: import_step 文件不存在：{sp}")
+
+                    occ.synchronize()
+                    before_3d = set(gmsh.model.getEntities(3))
+                    imported = occ.importShapes(str(sp))
+                    occ.synchronize()
+                    imp_vols = [(d, t) for d, t in (imported or []) if d == 3]
+                    if not imp_vols:
+                        imp_vols = sorted(set(gmsh.model.getEntities(3)) - before_3d)
+                    if not imp_vols:
+                        raise RuntimeError(f"{fid}: STEP 文件未包含有效 3D 实体：{sp.name}")
+
+                    scale_val = float(f.get("scale", 1.0))
+                    if abs(scale_val - 1.0) > 1e-9:
+                        occ.dilate(imp_vols, 0.0, 0.0, 0.0, scale_val, scale_val, scale_val)
+                    rx, ry, rz = (float(c) for c in (f.get("rot_deg") or [0.0, 0.0, 0.0]))
+                    if abs(rx) > 1e-9:
+                        occ.rotate(imp_vols, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, math.radians(rx))
+                    if abs(ry) > 1e-9:
+                        occ.rotate(imp_vols, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, math.radians(ry))
+                    if abs(rz) > 1e-9:
+                        occ.rotate(imp_vols, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, math.radians(rz))
+                    tx, ty, tz = (float(c) for c in (f.get("pos_mm") or [0.0, 0.0, 0.0]))
+                    if abs(tx) > 1e-9 or abs(ty) > 1e-9 or abs(tz) > 1e-9:
+                        occ.translate(imp_vols, tx, ty, tz)
+                    occ.synchronize()
+
+                    bbs = [gmsh.model.getBoundingBox(3, t) for _, t in imp_vols]
+                    xmin = min(b[0] for b in bbs)
+                    ymin = min(b[1] for b in bbs)
+                    zmin = min(b[2] for b in bbs)
+                    xmax = max(b[3] for b in bbs)
+                    ymax = max(b[4] for b in bbs)
+                    zmax = max(b[5] for b in bbs)
+                    states[fid] = {
+                        "op": "import_step",
+                        "plane": "front",
+                        "bounds": [xmin, ymin, xmax, ymax],
+                        "z0": zmin,
+                        "z1": zmax,
+                    }
+
+                    imp_mode = str(f.get("mode") or "add").strip().lower()
+                    if imp_mode == "add":
+                        _fuse_into_solids(imp_vols, merge=bool(f.get("merge", True)), fid_tag=fid)
+                    else:
+                        if not solids:
+                            raise RuntimeError(f"{fid}: import_step(mode={imp_mode!r}) 前不存在基础实体")
+                        live_set = set(gmsh.model.getEntities(3))
+                        imp_set = set(imp_vols)
+                        obj_entities = [
+                            v for v in solids
+                            if v in live_set and v not in imp_set and v not in protected_vols
+                        ]
+                        if not obj_entities:
+                            raise RuntimeError(f"{fid}: import_step(mode={imp_mode!r}) 没有可作用的目标实体")
+                        untouched = [
+                            v for v in solids
+                            if v in live_set and v not in set(obj_entities) and v not in imp_set
+                        ]
+                        if imp_mode == "cut":
+                            out_b, _ = occ.cut(obj_entities, imp_vols, removeObject=True, removeTool=True)
+                        else:
+                            out_b, _ = occ.intersect(obj_entities, imp_vols, removeObject=True, removeTool=True)
+                        res_vols = [(d, t) for d, t in (out_b or []) if d == 3]
+                        if not res_vols:
+                            raise RuntimeError(f"{fid}: import_step(mode={imp_mode!r}) 布尔结果为空实体（请检查几何交集）")
+                        solids = untouched + res_vols
+                        body_vols[fid] = list(res_vols)
+                    built_ops.append(f"{fid}:import_step:{imp_mode}")
 
                 elif op == "shell":
                     occ.synchronize()
