@@ -1159,7 +1159,12 @@ def _tool_render_gb_drawing(args: dict[str, Any], *, project_root: Path) -> dict
                 "dxf_bytes": receipt.get("dxf_bytes"),
                 "dxf_verification": receipt.get("dxf_verification"),
                 "png_path": receipt.get("png_path"),
-                "bom_count": len(receipt.get("bom") or []),
+                "bom_count": int(
+                    receipt.get("bom_row_count")
+                    or len(receipt.get("bom_rows") or receipt.get("bom") or [])
+                ),
+                "total_part_instances": receipt.get("total_part_instances"),
+                "balloon_count": receipt.get("balloon_count"),
                 "layout": receipt.get("layout"),
             }
         )
@@ -1644,6 +1649,7 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
             "safety_factor": safety_factor,
             "yield_mpa": yield_mpa,
             "strength_pass": (safety_factor is None) or (safety_factor >= 1.5),
+            "high_order_untangle": mesh.get("high_order_untangle"),
             "results": compact,
         }
     )

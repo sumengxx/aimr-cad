@@ -4,6 +4,23 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.6.3] - 2027-01-02 — OCC 擦边圆角防爆与孤儿面回滚 / C3D10 二阶曲面网格负雅可比清零 / A3 装配图 BOM 计数修复
+
+### Fixed & Improved — 基于三类极限新题型盲测（3D 正交相交分叉 U 型接头、四口 90° 扫掠铸钢阀体、33 实例双闭环平行连杆夹爪）沉淀的 3 项内核加固
+- **OpenCASCADE B-rep 擦边圆角防爆守卫与 2D 孤儿面自动回滚（`src/core/occ_builder.py`）**：
+  - 在 `_commit_new_vols` 中新增 `exploded_fillet_bbox` 包围盒膨胀守卫：当贴边/尖角处的 OCC BSpline 圆角发生几何飞点（包围盒单轴膨胀超过 `max(0.5, 0.35 * r)`）时自动拒收该圆角，杜绝畸形曲面卡死后续网格划分；
+  - 新增 `_snapshot_occ_2d()` 与 `_rollback_new_vols()`：回滚被拒圆角时同步清理新产生的损坏 2D 孤儿面，避免 `Could not fix wire in surface` 污染后续 `occ.synchronize()` 与下游特征；
+  - 经四口 90° 扫掠铸钢供液阀体全圆角实测验证：`0` 警告导出 `11,780` STEP 实体，实测体积与图纸标称真值偏差仅 **`+0.050%`**。
+- **C3D10 二阶曲面四面体负雅可比保协调清零（`src/core/workbench_fea_engine.py`, `src/core/mcp_cad_engine.py`）**：
+  - 新增纯 NumPy 保协调局部中边松弛器 `_untangle_curved_tet10_nodes()`：在 `mesh_geometry_in_memory` 中同步检查 4 点刚度与 14 点 Keast 一致质量全部 18 个高斯积分点，仅对 `detJ <= 0` 或 `detJ < 0.05·det_lin` 的畸变曲面单元分步松弛共享中边节点（角点不动、共享边 100% $C^0$ 协调、健康曲面单元原封不动，耗时 <70 ms，彻底规避 Gmsh 原生 `HighOrder` 弹性优化器卡死风险）；
+  - 实测全 R2 倒圆分叉接头（`20 → 0`）与 6 MPa 内腔液压铸钢阀体（`44 → 0`）双双清零负雅可比且保持 `~1e-12` 级力学平衡误差；`run_fea_c3d10` 同步返回 `high_order_untangle` 审计摘要。
+- **GB/T 14689 A3 装配图 MCP 返回字段补齐（`src/core/mcp_cad_engine.py`）**：
+  - 修复 `render_gb_drawing(mode="assembly")` 返回 JSON 中 `bom_count` 恒为 `0` 的键名错读（改读 `bom_row_count` / `bom_rows`），并同步透出 `total_part_instances` 与 `balloon_count`（已通过 11 种 / 33 实例平行连杆夹爪全行程无干涉装配 + A3 爆炸图总装出图实测验收）。
+- **跨平台零 COM 回归测试接入双平台 CI（`tests/test_v163_fillet_guard_c3d10_untangle_and_asm_bom.py`, `.github/workflows/plugin-ci.yml`）**：
+  - 新增 4 项端到端回归测试覆盖全部三项内核加固并纳入 Ubuntu + Windows 自动化测试矩阵。
+
+---
+
 ## [Plugin 1.6.2] - 2026-12-29 — 原生 SolidWorks 斜基准面跨内核一致度根治 + `solidworks_edit_part` 后台异步模式 + 中英文旗舰首页文档升级
 
 ### Fixed & Improved — 基于高难多壁厚穹顶斜孔零件实机闭环验证落地的 3 项核心升级

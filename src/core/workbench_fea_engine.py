@@ -382,6 +382,113 @@ def _orient_tet10_positive(nodes: np.ndarray, tets: np.ndarray) -> np.ndarray:
     return t
 
 
+_TET10_MID_EDGE_PAIRS: tuple[tuple[int, int, int], ...] = (
+    (4, 0, 1),
+    (5, 1, 2),
+    (6, 2, 0),
+    (7, 0, 3),
+    (8, 2, 3),
+    (9, 3, 1),
+)
+_TET10_DN_ALL_QUAD = np.concatenate([_TET10_DN_GAUSS, _TET10_DN_G14], axis=0)  # (18, 3, 10)
+
+
+def _untangle_curved_tet10_nodes(
+    nodes: np.ndarray,
+    tets: np.ndarray,
+    *,
+    min_jac_ratio: float = 0.05,
+    chunk_size: int = 4000,
+) -> tuple[np.ndarray, dict[str, int]]:
+    """Conformal local mid-edge relaxation to eliminate curved C3D10 negative/near-singular Jacobians.
+
+    Gmsh snaps quadratic mid-edge nodes onto curved CAD B-rep surfaces (fillets, bores, elbows),
+    which can invert thin boundary tetrahedra on coarse meshes even when the 4-corner linear tet
+    is strictly positive. This routine checks all 4 stiffness + 14 Keast consistent-mass Gauss
+    points and relaxes ONLY the mid-edge nodes of inverted/distorted elements progressively toward
+    their exact straight edge midpoints (preserving 100% C0 nodal conformity across shared edges
+    and leaving all healthy curved elements untouched).
+    """
+    nodes_out = np.asarray(nodes, dtype=np.float64).copy()
+    t = _orient_tet10_positive(nodes_out, np.asarray(tets, dtype=np.int64))
+    n_elems = int(t.shape[0])
+    if n_elems == 0:
+        return nodes_out, {
+            "initial_neg_gp4": 0,
+            "final_neg_gp4": 0,
+            "adjusted_mid_nodes": 0,
+            "iterations": 0,
+        }
+
+    is_corner = np.zeros(len(nodes_out), dtype=bool)
+    is_corner[t[:, :4]] = True
+
+    def _scan_bad() -> tuple[np.ndarray, int]:
+        bad_mask = np.zeros(n_elems, dtype=bool)
+        neg_gp4 = 0
+        for start in range(0, n_elems, chunk_size):
+            end = min(start + chunk_size, n_elems)
+            sub = t[start:end]
+            X = nodes_out[sub]
+            v0 = X[:, 0]
+            det_lin = np.einsum("ij,ij->i", X[:, 1] - v0, np.cross(X[:, 2] - v0, X[:, 3] - v0))
+            thresh = np.maximum(1e-12, float(min_jac_ratio) * np.maximum(det_lin, 0.0))
+            sub_bad = np.zeros(len(sub), dtype=bool)
+            for gp in range(len(_TET10_DN_ALL_QUAD)):
+                J = np.einsum("ak,ckb->cab", _TET10_DN_ALL_QUAD[gp], X)
+                detJ = np.linalg.det(J)
+                if gp < 4:
+                    neg_gp4 += int(np.sum(detJ <= 1e-12))
+                sub_bad |= (detJ <= 1e-12) | (detJ < thresh)
+            bad_mask[start:end] = sub_bad
+        return bad_mask, neg_gp4
+
+    bad_mask, initial_neg_gp4 = _scan_bad()
+    if not np.any(bad_mask):
+        return nodes_out, {
+            "initial_neg_gp4": initial_neg_gp4,
+            "final_neg_gp4": initial_neg_gp4,
+            "adjusted_mid_nodes": 0,
+            "iterations": 0,
+        }
+
+    adjusted_nodes: set[int] = set()
+    iterations = 0
+    prev_bad_count = -1
+    for beta in (0.5, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0):
+        if not np.any(bad_mask):
+            break
+        cur_bad_count = int(np.sum(bad_mask))
+        if beta >= 1.0 and cur_bad_count == prev_bad_count:
+            break
+        prev_bad_count = cur_bad_count
+        iterations += 1
+        bad_t = t[bad_mask]
+        for m_loc, c0_loc, c1_loc in _TET10_MID_EDGE_PAIRS:
+            m_idx = bad_t[:, m_loc]
+            m_u, first_pos = np.unique(m_idx, return_index=True)
+            valid_m = ~is_corner[m_u]
+            if not np.any(valid_m):
+                continue
+            m_u = m_u[valid_m]
+            first_pos = first_pos[valid_m]
+            c0 = bad_t[first_pos, c0_loc]
+            c1 = bad_t[first_pos, c1_loc]
+            mid = 0.5 * (nodes_out[c0] + nodes_out[c1])
+            nodes_out[m_u] = (1.0 - beta) * nodes_out[m_u] + beta * mid
+            adjusted_nodes.update(int(x) for x in m_u)
+        bad_mask, final_neg_gp4 = _scan_bad()
+    else:
+        _, final_neg_gp4 = _scan_bad()
+
+    return nodes_out, {
+        "initial_neg_gp4": int(initial_neg_gp4),
+        "final_neg_gp4": int(final_neg_gp4),
+        "adjusted_mid_nodes": int(len(adjusted_nodes)),
+        "iterations": int(iterations),
+    }
+
+
 def solve_tet10_elasticity(
     nodes: np.ndarray,
     tets: np.ndarray,
@@ -830,6 +937,7 @@ def mesh_geometry_in_memory(
             remap[used] = np.arange(len(used), dtype=np.int64)
             nodes_compact = coords[used]
             tets_compact = remap[tet10_conn]
+            nodes_compact, ho_untangle = _untangle_curved_tet10_nodes(nodes_compact, tets_compact)
 
             surf_tris = None
             if extract_surface_tris:
@@ -858,6 +966,7 @@ def mesh_geometry_in_memory(
                 "tets": tets_compact,
                 "surface_tris": surf_tris,
                 "h_max_mm": float(h_max_mm),
+                "high_order_untangle": ho_untangle,
             }
         finally:
             try:

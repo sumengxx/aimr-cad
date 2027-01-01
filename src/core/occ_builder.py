@@ -2648,32 +2648,68 @@ def build_part_occ(
                             occ.synchronize()
                             old_vol_sum = sum(abs(float(occ.getMass(3, t))) for _, t in solids)
 
-                            def _commit_new_vols(new_v: list[tuple[int, int]]) -> bool:
-                                nonlocal solids, old_vol_sum
-                                occ.synchronize()
+                            def _solids_bbox(vols: list[tuple[int, int]]) -> tuple[float, float, float, float, float, float]:
+                                bbs = [gmsh.model.getBoundingBox(3, t) for _, t in vols]
+                                return (
+                                    min(b[0] for b in bbs),
+                                    min(b[1] for b in bbs),
+                                    min(b[2] for b in bbs),
+                                    max(b[3] for b in bbs),
+                                    max(b[4] for b in bbs),
+                                    max(b[5] for b in bbs),
+                                )
+
+                            old_bbox = _solids_bbox(solids)
+                            bbox_tol = max(0.5, 0.35 * val_mm)
+
+                            def _snapshot_occ_2d() -> set[tuple[int, int]]:
+                                return set(occ.getEntities(2))
+
+                            def _rollback_new_vols(new_v: list[tuple[int, int]], prev_2d: set[tuple[int, int]]) -> None:
+                                if new_v:
+                                    try:
+                                        occ.remove([v for v in new_v if v not in solids], recursive=False)
+                                    except Exception:
+                                        pass
+                                try:
+                                    orphan_2d = [e for e in occ.getEntities(2) if e not in prev_2d]
+                                    if orphan_2d:
+                                        occ.remove(orphan_2d, recursive=False)
+                                except Exception:
+                                    pass
+                                try:
+                                    occ.synchronize()
+                                except Exception:
+                                    pass
+
+                            def _commit_new_vols(new_v: list[tuple[int, int]], prev_2d: set[tuple[int, int]]) -> bool:
+                                nonlocal solids, old_vol_sum, old_bbox
                                 if not new_v or len(new_v) != len(solids):
-                                    if new_v:
-                                        try:
-                                            occ.remove([v for v in new_v if v not in solids], recursive=False)
-                                            occ.synchronize()
-                                        except Exception:
-                                            pass
+                                    _rollback_new_vols(new_v, prev_2d)
                                     return False
                                 try:
+                                    occ.synchronize()
                                     nv_vol = sum(abs(float(occ.getMass(3, t))) for _, t in new_v)
                                     # Reject corrupt/degenerate OCC fillet outputs before dropping the healthy solid
                                     if not (math.isfinite(nv_vol) and nv_vol > 1e-3 and (old_vol_sum <= 1e-3 or 0.5 * old_vol_sum < nv_vol < 1.5 * old_vol_sum)):
                                         raise ValueError("degenerate_fillet_volume")
+                                    # Reject exploded OCC BSpline fillet spikes that expand the bounding box
+                                    new_bbox = _solids_bbox(new_v)
+                                    if (
+                                        (old_bbox[0] - new_bbox[0]) > bbox_tol
+                                        or (old_bbox[1] - new_bbox[1]) > bbox_tol
+                                        or (old_bbox[2] - new_bbox[2]) > bbox_tol
+                                        or (new_bbox[3] - old_bbox[3]) > bbox_tol
+                                        or (new_bbox[4] - old_bbox[4]) > bbox_tol
+                                        or (new_bbox[5] - old_bbox[5]) > bbox_tol
+                                    ):
+                                        raise ValueError("exploded_fillet_bbox")
                                     # Verify every face of new_v has a valid non-null Gmsh type
                                     nf = gmsh.model.getBoundary(new_v, combined=False, oriented=False, recursive=False)
                                     if not nf:
                                         raise ValueError("empty_fillet_boundary")
                                 except Exception:
-                                    try:
-                                        occ.remove([v for v in new_v if v not in solids], recursive=False)
-                                        occ.synchronize()
-                                    except Exception:
-                                        pass
+                                    _rollback_new_vols(new_v, prev_2d)
                                     return False
                                 to_drop = [s for s in solids if s not in new_v]
                                 if to_drop:
@@ -2685,12 +2721,14 @@ def build_part_occ(
                                         pass
                                 solids = new_v
                                 old_vol_sum = nv_vol
+                                old_bbox = new_bbox
                                 occ.synchronize()
                                 return True
 
                             try:
+                                _prev_2d_batch = _snapshot_occ_2d()
                                 new_vols = _try_edge_op(cand_edges)
-                                if new_vols and _commit_new_vols(new_vols):
+                                if new_vols and _commit_new_vols(new_vols, _prev_2d_batch):
                                     diag_entry["applied"] = True
                                     diag_entry["applied_edges"] = len(cand_edges)
                                     diag_entry["reason"] = "ok"
@@ -2700,7 +2738,10 @@ def build_part_occ(
                             except Exception as batch_exc:
                                 # Per-edge graceful fallback for multi-edge curved/cast junctions:
                                 # apply each geometrically valid edge without letting one tangent seam abort the whole batch.
-                                occ.synchronize()
+                                try:
+                                    occ.synchronize()
+                                except Exception:
+                                    pass
                                 applied_cnt = 0
                                 if 1 < len(cand_edges) <= 24:
                                     # Snapshot edge midpoints before tags mutate across sequential fillet commits
@@ -2735,12 +2776,13 @@ def build_part_occ(
                                                 continue
                                         if best_e is None:
                                             continue
+                                        _prev_2d_single = _snapshot_occ_2d()
                                         try:
                                             nv_single = _try_edge_op([best_e])
-                                            if nv_single and _commit_new_vols(nv_single):
+                                            if nv_single and _commit_new_vols(nv_single, _prev_2d_single):
                                                 applied_cnt += 1
                                         except Exception:
-                                            occ.synchronize()
+                                            _rollback_new_vols([], _prev_2d_single)
                                             continue
                                 if applied_cnt > 0:
                                     diag_entry["applied"] = True

@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.2-0f6a52.svg" alt="Release v1.6.2"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.3-0f6a52.svg" alt="Release v1.6.3"></a>
   <a href="#-mcp-配置档与工具总览"><img src="https://img.shields.io/badge/MCP-33%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 33 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
