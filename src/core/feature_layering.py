@@ -54,6 +54,7 @@ OP_LAYER = {
     "fillet": 4,
     "chamfer": 4,
     "cosmetic_thread": 4,
+    "engrave_text": 4,
 }
 LAYER_BODY, LAYER_CUT, LAYER_HOLE, LAYER_DETAIL = 1, 2, 3, 4
 

@@ -519,7 +519,8 @@ def _validate_v1(instr, *, strict=True):
 V2_OPS = {"extrude", "cut", "hole", "fillet", "chamfer", "pattern",
           "revolve", "sphere", "cut_sweep", "cut_revolve", "cosmetic_thread",
           "shell", "mirror", "sweep", "loft", "rib", "helix", "angled",
-          "sheet_metal_base", "shaft_undercut", "subtract_body", "intersect_body", "import_step"}
+          "sheet_metal_base", "shaft_undercut", "subtract_body", "intersect_body", "import_step",
+          "engrave_text"}
 
 
 def _parse_ref(errors, raw, field):
@@ -622,7 +623,7 @@ def _norm_v2_feature(errors, i, f, strict):
         start = _num(errors, f.get("start_offset", 0), f"features[{i}].start_offset")
         if start is None:
             return None
-        if start < 0 and (op not in ("extrude", "hole", "rib", "helix", "angled", "subtract_body", "intersect_body", "sweep", "cut_sweep", "sphere") or f.get("tilt_angle") and op != "angled") and not (op == "cut" and f.get("from_plane") is True):
+        if start < 0 and (op not in ("extrude", "hole", "rib", "helix", "angled", "subtract_body", "intersect_body", "sweep", "cut_sweep", "sphere", "engrave_text") or f.get("tilt_angle") and op != "angled") and not (op == "cut" and f.get("from_plane") is True):
             _err(errors, f"features[{i}].start_offset 负值目前仅支持无倾斜的拉伸、孔、扫掠、球、加强筋、螺旋、斜面或 from_plane 切除特征，收到 {start}")
             return None
         out.update(plane=plane, start_offset=start)
@@ -1538,11 +1539,87 @@ def _norm_v2_feature(errors, i, f, strict):
         prof = _validate_profile(errors, f.get("profile"), f"features[{i}].profile")
         if prof is None:
             return None
+        raw_box = f.get("box_flanges")
+        if raw_box is not None:
+            if prof.get("type") != "rect":
+                _err(errors, f"features[{i}].box_flanges 要求 profile 为 rect 类型（外包络矩形）")
+                return None
+            if not isinstance(raw_box, dict) or not raw_box:
+                _err(errors, f"features[{i}].box_flanges 必须是非空对象（键为 north/south/east/west）")
+                return None
+            ossb = bend_r + thick
+            norm_box = {}
+            for side_k, side_v in raw_box.items():
+                sk = str(side_k).strip().lower()
+                if sk not in ("north", "south", "east", "west"):
+                    _err(errors, f"features[{i}].box_flanges 仅支持 north/south/east/west，收到 {side_k!r}")
+                    return None
+                raw_h = side_v.get("height") if isinstance(side_v, dict) else side_v
+                fh = _num(errors, raw_h, f"features[{i}].box_flanges.{sk}", min_val=ossb + 0.2)
+                if fh is None:
+                    return None
+                norm_box[sk] = fh
+            need_x = (ossb if "west" in norm_box else 0.0) + (ossb if "east" in norm_box else 0.0)
+            need_y = (ossb if "south" in norm_box else 0.0) + (ossb if "north" in norm_box else 0.0)
+            if prof["w"] <= need_x + 0.5 or prof["h"] <= need_y + 0.5:
+                _err(errors, f"features[{i}] 盒体底面尺寸 {prof['w']}x{prof['h']} mm 过小，不足以容纳折弯退让 {need_x:.1f}x{need_y:.1f} mm")
+                return None
+            c_gap = _num(errors, f.get("corner_gap", max(0.3, 0.25 * thick)), f"features[{i}].corner_gap", min_val=0.04)
+            c_rel = _num(errors, f.get("corner_relief_r", max(thick, 0.8 * bend_r)), f"features[{i}].corner_relief_r", min_val=0.1)
+            if c_gap is None or c_rel is None:
+                return None
+            out.update(
+                plane=plane, profile=prof, thickness=thick, bend_radius=bend_r,
+                k_factor=k_fac, relief_ratio=relief,
+                box_flanges=norm_box, corner_gap=c_gap, corner_relief_r=c_rel,
+                export_flat_dxf=bool(f.get("export_flat_dxf", True)),
+            )
+            return out
         out.update(
             plane=plane, profile=prof, thickness=thick, bend_radius=bend_r,
             k_factor=k_fac, relief_ratio=relief,
             reverse_thickness=bool(f.get("reverse_thickness", False)),
             export_flat_dxf=bool(f.get("export_flat_dxf", True)),
+        )
+        return out
+
+    if op == "engrave_text":
+        raw_txt = f.get("text")
+        if not isinstance(raw_txt, str) or not 1 <= len(raw_txt.strip()) <= 48:
+            _err(errors, f"features[{i}].text 必须是 1~48 字符的非空字符串")
+            return None
+        mode = str(f.get("mode", "engrave") or "engrave").strip().lower()
+        if mode not in ("engrave", "emboss", "cut", "add"):
+            _err(errors, f"features[{i}].mode 仅支持 engrave/emboss（或 cut/add），收到 {mode!r}")
+            return None
+        fh_raw = f.get("font_height") if f.get("font_height") is not None else f.get("height_mm", 8.0)
+        fh = _num(errors, fh_raw, f"features[{i}].font_height", min_val=0.5)
+        dep = _num(errors, f.get("depth", 0.6), f"features[{i}].depth", min_val=0.05)
+        cx = _num(errors, f.get("cx", 0.0), f"features[{i}].cx")
+        cy = _num(errors, f.get("cy", 0.0), f"features[{i}].cy")
+        ang = _num(errors, f.get("angle_deg", 0.0), f"features[{i}].angle_deg")
+        if None in (fh, dep, cx, cy, ang):
+            return None
+        sw = None
+        if f.get("stroke_width") is not None:
+            sw = _num(errors, f.get("stroke_width"), f"features[{i}].stroke_width", min_val=0.1)
+            if sw is None:
+                return None
+        al = str(f.get("align", "center") or "center").strip().lower()
+        if al not in ("center", "left", "right"):
+            _err(errors, f"features[{i}].align 仅支持 center/left/right，收到 {al!r}")
+            return None
+        out.update(
+            text=raw_txt.strip(),
+            mode=("engrave" if mode in ("engrave", "cut") else "emboss"),
+            font_height=fh,
+            depth=dep,
+            stroke_width=sw,
+            cx=cx,
+            cy=cy,
+            align=al,
+            angle_deg=ang,
+            reverse=bool(f.get("reverse", False)),
         )
         return out
 

@@ -9,20 +9,21 @@
 *让 Antigravity、Claude Code、Codex、Cursor、Windsurf 直接拥有严谨的机械工程大脑——防瞎猜读图审计、纯开源 OpenCASCADE 与受守卫 SolidWorks 双核建模、360° 联动防碰、零 COM 3D 剖切渲染（PNG / GLB / 3MF）、国标 A3 工程图（PDF + 8 图层 DXF）、5 工艺 DFM 与 3D 二阶 C3D10 有限元。**无需任何额外 AI API Key**。*
 
 <p>
+  <a href="https://sumengxx.github.io/aimr-cad/"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%203D%20%E4%BA%A4%E4%BA%92%E8%AF%95%E7%8E%A9-%E7%82%B9%E5%87%BB%E7%9B%B4%E8%BE%BE-10b981?style=flat-square&logo=webgl&logoColor=white" alt="在线 3D 交互试玩"></a>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.7.1-0f6a52.svg" alt="Release v1.7.1"></a>
-  <a href="#-mcp-配置档与工具总览"><img src="https://img.shields.io/badge/MCP-37%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 37 Tools"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.8.0-0f6a52.svg" alt="Release v1.8.0"></a>
+  <a href="#-mcp-配置档与工具总览"><img src="https://img.shields.io/badge/MCP-41%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 41 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
 </p>
 
 <p>
+  <b><a href="https://sumengxx.github.io/aimr-cad/">🚀 在线 3D 交互演示（免安装直接玩）</a></b> ·
   <a href="README.md">English</a> ·
   <b>简体中文</b> ·
   <a href="#-实测三维与工程图成果">实拍成果</a> ·
   <a href="#-快速安装">一键安装</a> ·
   <a href="#-装完-10-秒试玩">10 秒试玩</a> ·
-  <a href="#-工业级实测基准">工业实测</a> ·
   <a href="#-核心架构">架构原理</a>
 </p>
 
@@ -32,7 +33,9 @@
 
 ## ✨ 实测三维与工程图成果
 
-*以下所有三维剖切图与国标 A3 工程图均由 `aimr-cad` 内置跨平台零 COM 渲染引擎（`occ_render_step_preview`）与出图引擎（`render_gb_drawing`）直接从已验收 `.STEP` 实体生成——**无需启动 SolidWorks**。*
+> **👉 [点击进入浏览器在线 3D 交互试玩页（`sumengxx.github.io/aimr-cad`）](https://sumengxx.github.io/aimr-cad/)** —— **无需安装任何软件**，直接在浏览器里 360° 拖动、拉爆炸图、实时 X/Y/Z 剖切并播放 52 件直线滑台 / 33 件高压齿轮泵 / 40 件曲柄冲床的联动动画！
+
+*以下所有三维剖切图、多材料有限元云图、壁厚热力图与国标 A3 工程图均由 `aimr-cad` 内置跨平台零 COM 引擎直接从已验收 `.STEP` 实体生成——**无需启动 SolidWorks**。*
 
 | 49 实例单级直齿圆柱齿轮工业减速器（`Y=0` 齿轮啮合纵剖） | 自动生成的 GB/T 14689 A3 装配总图（矢量 PDF + 8 图层 DXF） |
 | :---: | :---: |
@@ -50,6 +53,18 @@
 | :---: | :---: |
 | ![AIMR-LMS200 52实例精密直线滑台3D纵剖](assets/showcase/trilogy_lms200_stage_52inst_cutaway.png) | ![AIMR-HGP16 C3D10热液耦合可视化有限元云图](assets/showcase/trilogy_hgp16_c3d10_thermohydraulic_fea.png) |
 | **52 实例（`7.00 kg`）· 12 圈真实螺旋滚道 · `140 mm` / 14 转螺旋联动 0 干涉** | **4 螺栓孔壁 `fixed_bores` 约束 + 腔体液压 + 热弹耦合 · `HT250→45_QT`（`SF=1.12`）· 0 负雅可比** |
+
+### `v1.8.0` 全新实测成果 *（多材料共形装配 FEA · 3D 射线壁厚热力图 · 零字体 3D 刻字凸字 · 四面带释放槽钣金盒）*
+
+| 多材料共形绑定装配体热弹 FEA（`40Cr` 钢 + `6061` 铝，`ΔT=+100°C`） | 3D 射线全表面壁厚热力图（`1.0 mm` 危险薄底红绿灯告警） |
+| :---: | :---: |
+| ![多材料装配体C3D10热弹有限元云图](assets/showcase/v180_multimaterial_assembly_fea_thermal.png) | ![3D射线全表面壁厚热力图](assets/showcase/v180_wall_thickness_heatmap_3d.png) |
+| **`occ.fragment` 共享节点 $C^0$ 绑定 · `0.75 s` · 残差 `2.5e-15` · 精准识别 `6061` 主控薄弱件** | **OCC 逐面严格外法向校验 · 精准标红 `1.00 mm` 薄底（超标面积 `22.4%`）** |
+
+| 零字体依赖 3D 矢量刻字与浮雕凸字（`op: "engrave_text"`） | 四面折弯钣金盒体与 1:1 十字形展开 DXF（`box_flanges`） |
+| :---: | :---: |
+| ![零字体3D矢量刻字与凸字铭牌](assets/showcase/v180_engrave_text_nameplate_3d.png) | ![四面折弯带释放槽钣金盒体](assets/showcase/v180_sheet_metal_4sided_box_3d.png) |
+| **水密单实体（`bodies=1`）· 阴刻 `AIMR-V1.8` + 阳刻凸起 `DN25 PN16`** | **精确 `100×80×25 mm` · 四面圆柱折弯 · `0.5 mm` 激光焊缝 + 4 处圆形止裂释放孔** |
 
 <details>
 <summary><b>查看更多实测 3D 剖切作品（24 实例止回阀总成 · 14 筋离心泵吸入盖 · 斜口铸铝阀体）</b></summary>
@@ -79,7 +94,7 @@
 | 密集多件图纸漏读细节、缺失尺寸靠瞎猜 | 强制分块放大裁切（`cad_crop_drawing_region`）+ 有理数尺寸链闭合预检，存在未确认关键尺寸直接阻断建模 |
 | 接口没报错就当做对，实际漏切、孔深不对 | 独立 B-rep 实测（外形、圆柱孔组、3D 射线材料区间、体积、螺纹）+ 原生件只读重开 SHA-256 哈希核验 |
 | 装配体把零件全锁死成 `Fixed`、忽略运动干涉 | 仅固定基准件并保留真实可编辑配合 + 精确 3D 布尔静态/360° 联动动态防碰（支持最高 **128** 实例） |
-| 只能在 Windows 跑脆弱 COM，缺出图与仿真 | **28 个跨平台零 COM 工具**（OpenCASCADE 建模 + `import_step` 混合毛坯/一键模具型腔 + 空间多弯空心管、3D 剖切/GLB/3MF、**零 CDN 交互式 3D HTML 浏览器**、**3D STEP 精确差异对比**、**ISO 286/VDI 2230 公差螺栓计算器**、**B-rep CNC 工艺成本核算**、5 工艺 DFM、国标 A3 PDF/DXF、12 类国标/齿轮标准件、**多物理场可视化 C3D10 有限元**、3D SIMP 拓扑优化）**+ 9 个受守卫 SolidWorks 原生工具**（含原地改参/补圆角 `solidworks_edit_part`） |
+| 只能在 Windows 跑脆弱 COM，缺出图与仿真 | **32 个跨平台零 COM 工具**（OpenCASCADE 建模 + `engrave_text` 3D 刻字凸字 + 四面钣金盒体展开 + `import_step` 混合毛坯/模具型腔 + 空间多弯空心管、**STEP 自动特征识别与多体拆解**、**3D 射线壁厚热力图**、**ISO 6336 齿轮/ISO 281 轴承/Goodman 疲劳/弹簧计算**、3D 剖切/GLB/3MF、零 CDN 交互式 3D HTML 浏览器、3D STEP 差异对比、ISO 286/VDI 2230、B-rep CNC 成本核算、5 工艺 DFM、国标 A3 PDF/DXF、12 类标准件、**单件与多材料装配体共形 C3D10 有限元**、3D SIMP 拓扑优化）**+ 9 个受守卫 SolidWorks 原生工具**（含原地改参/补圆角 `solidworks_edit_part`） |
 
 ---
 
@@ -198,18 +213,18 @@ flowchart LR
 
 | 启动模式 | 服务名 | 能力范围 | 运行平台 |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.7.1` | **37 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
-| `--profile open` *（默认）* | `ai-modeling-robot` `2.0.0` | **28 个纯开源零 COM 工具 · 5 个资源 · 3 个提示模板** | Windows / macOS / Linux |
+| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.8.0` | **41 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
+| `--profile open` *（默认）* | `ai-modeling-robot` `2.0.0` | **32 个纯开源零 COM 工具 · 5 个资源 · 3 个提示模板** | Windows / macOS / Linux |
 | `--profile solidworks` | `aimr-solidworks-agent` | **9 个原生受守卫工具 · 5 个资源 · 2 个提示模板**（图纸裁切、防瞎猜预检、单 PID 建模、原地改参补圆角、可编辑装配） | Windows + SolidWorks 2020–2025 |
 
 <details>
-<summary><b>展开查看全部 37 个 MCP 工具清单</b></summary>
+<summary><b>展开查看全部 41 个 MCP 工具清单</b></summary>
 
-#### 跨平台零 COM 内核（28 工具）
-- **参数化建模与混合编辑**：`occ_validate_and_autofix`、`occ_build_part`（拉伸/回转/放样 `loft`/空间多弯空心管扫掠 `sweep` & `cut_sweep`/抽壳/拔模/螺旋/非对称倒角/钣金折弯与 1:1 展开 DXF/**`import_step`** 毛坯二次机加与一键模具型腔）、`occ_inspect_step_topology`、`occ_direct_edit_step`、`import_external_step`、`generate_cots_standard_part`（12 类国标紧固件、滚动轴承与渐开线直齿轮）
-- **独立计量、3D 差异对比、离线 HTML 与审计**：`occ_measure_and_accept_step`、`occ_compare_steps`（3D CAD 版 Git Diff：精确布尔增减体积、IoU、双向表面 Hausdorff 偏差与红/绿/灰四视图 PNG）、`occ_slice_section`、`occ_render_step_preview`（像素级 Z-Buffer + GB/T 4457.5 交替剖面线 3D 剖切 PNG + `.glb` + `.3mf`）、`export_interactive_3d_html`（单文件 100% 离线零 CDN WebGL 浏览器，支持 X/Y/Z 实时剖切、爆炸图与 6-DOF 机构动画播放）、`occ_build_and_audit_reconstruction`
+#### 跨平台零 COM 内核（32 工具）
+- **参数化建模、3D 刻字、四面钣金盒与 STEP 自动特征识别**：`occ_validate_and_autofix`、`occ_build_part`（拉伸/回转/放样 `loft`/空间多弯空心管扫掠 `sweep` & `cut_sweep`/抽壳/拔模/螺旋/非对称倒角/**`engrave_text`** 零字体依赖 3D 刻字凸字/**`sheet_metal_base`** 多折弯与四面 **`box_flanges`** 带释放槽盒体 + 1:1 十字展开 DXF/**`import_step`** 毛坯二次机加与一键模具型腔）、`recognize_step_features`（外部 STEP 自动特征识别：沉头/锪锥孔、PCD 螺栓圆周阵列、阶梯轴尺寸表、多体接触矩阵与独立 STEP 拆解）、`occ_inspect_step_topology`、`occ_direct_edit_step`、`import_external_step`、`generate_cots_standard_part`（12 类国标紧固件、滚动轴承与渐开线直齿轮）
+- **独立计量、3D 壁厚热力图、3D 差异对比、离线 HTML 与审计**：`occ_measure_and_accept_step`、`analyze_wall_thickness`（3D 射线全表面壁厚扫描、Top-5 最薄热点坐标与 2×2 红绿灯壁厚热力图 PNG）、`occ_compare_steps`（3D CAD 版 Git Diff：精确布尔增减体积、IoU、双向表面 Hausdorff 偏差与红/绿/灰四视图 PNG）、`occ_slice_section`、`occ_render_step_preview`（像素级 Z-Buffer + GB/T 4457.5 交替剖面线 3D 剖切 PNG + `.glb` + `.3mf`）、`export_interactive_3d_html`（单文件 100% 离线零 CDN WebGL 浏览器，支持 X/Y/Z 实时剖切、爆炸图与 6-DOF 机构动画播放）、`occ_build_and_audit_reconstruction`
 - **多件装配与机构运动**：`occ_assemble_and_check_clash`（支持最高 128 实例、多轴配合、螺纹自动分类、螺旋副与齿轮联动 360° 扫掠、精确 `min_clearance_mm`）、`solve_mechanism_gcs`、`build_mechanism_simulation`
-- **国标工程图、DFM、CNC 成本、公差螺栓、FEA 与打包**：`vector_read_drawing`、`render_gb_drawing`（GB/T 14689 A3 矢量 PDF + 8 图层 AutoCAD DXF，自动合行 BOM + 28 项球标）、`dfm_audit_part`（5 大工业工艺规则库 + 别名兼容）、`estimate_cnc_manufacturing`（基于真实 B-rep 的车削/3 轴/5 轴分类、毛坯与 BTF、工时、1/10/100/1000 阶梯规划成本与 DFC 降本建议）、`analyze_tolerance_and_joint`（ISO 286 孔轴配合、极值/RSS/10 万次蒙特卡洛公差叠加与 VDI 2230 螺栓联接校核）、`run_fea_c3d10`（静力学 + 模态 + `fixed_bores` 圆柱孔支承 + `torque_nm` 纯扭矩 + `delta_temp_c` 热弹性应力 + 液压 + 2 级网格收敛复核 + Von Mises 彩色应力云图 PNG）、`list_topology_presets`、`run_topology_optimization_3d`（3D SIMP）、`build_factory_release_pack`
+- **国标工程图、DFM、CNC 成本、传动/疲劳/公差计算、多材料 FEA 与打包**：`vector_read_drawing`、`render_gb_drawing`（GB/T 14689 A3 矢量 PDF + 8 图层 AutoCAD DXF，自动合行 BOM + 28 项球标）、`dfm_audit_part`（5 大工业工艺规则库 + 别名兼容）、`estimate_cnc_manufacturing`（基于真实 B-rep 的车削/3 轴/5 轴分类、非块料工艺推荐、毛坯与 BTF、工时、1/10/100/1000 阶梯规划成本与 DFC 降本建议）、`analyze_tolerance_and_joint`（ISO 286 孔轴配合、极值/RSS/10 万次蒙特卡洛公差叠加与 VDI 2230 螺栓联接校核）、`analyze_drivetrain_and_fatigue`（ISO 6336 齿轮接触/弯曲强度、ISO 281 轴承 $L_{10h}$ 寿命、Marin/Neuber/Goodman/Basquin 疲劳寿命与螺旋压缩弹簧计算）、`run_fea_c3d10`（单件静力学/模态/热弹/扭矩/内压/`fixed_bores` + 2 级收敛 + 应力云图）、**`run_assembly_fea_c3d10`**（2~12 件多材料共形绑定装配体 C3D10 热弹+模态有限元，输出各件独立安全系数与云图 PNG）、`list_topology_presets`、`run_topology_optimization_3d`（3D SIMP）、`build_factory_release_pack`
 - **国标知识库与兼容接口**：`check_instruction`、`build_part`、`edit_model`、`ask_gb`
 
 #### 受守卫 SolidWorks 原生套件（9 工具）
@@ -250,11 +265,11 @@ py -3.13 tools/desktop_shell.py   # 或 py -3.13 run_web.py
 
 ## 🗺️ 路线图
 
-- [x] 双核 MCP 引擎（`37` 工具 · `10` 资源 · `5` 模板）适配 Antigravity / Claude Code / Codex / Cursor / Windsurf
+- [x] 双核 MCP 引擎（`41` 工具 · `10` 资源 · `5` 模板）适配 Antigravity / Claude Code / Codex / Cursor / Windsurf
 - [x] 跨平台零 COM 3D 剖切渲染（`PNG` + `.glb` + `.3mf`）、单文件离线 WebGL 3D 交互浏览器（`.html`）与纯开源防瞎猜重建审计闭环
 - [x] 受守卫 SolidWorks 在位改参与圆角/倒角收尾（`solidworks_edit_part`）
 - [x] 128 实例多件装配、360° 齿轮联动防碰与自动合行 GB/T A3 装配图
-- [x] 多物理场可视化 `run_fea_c3d10`（`fixed_bores` 圆柱孔支承、`torque_nm` 纯扭矩、`delta_temp_c` 热弹性应力、2 级收敛与 Von Mises 应力云图）、3D STEP 精确差异对比（`occ_compare_steps`）、ISO 286 / VDI 2230 公差螺栓计算器、B-rep CNC 成本核算与 `op: "import_step"`
+- [x] 单件与**多材料共形绑定装配体 C3D10 有限元**（`run_fea_c3d10`、`run_assembly_fea_c3d10`）、3D 壁厚热力图（`analyze_wall_thickness`）、ISO 6336/ISO 281/Goodman/弹簧计算（`analyze_drivetrain_and_fatigue`）、外部 STEP 自动特征识别与多体拆解（`recognize_step_features`）、零字体 3D 刻字凸字（`engrave_text`）与四面钣金盒体展开（`box_flanges`）
 - [ ] 扩展传动标准件族（斜齿轮、锥齿轮、同步带轮、联轴器）
 - [ ] STEP AP242 语义 PMI / 形位公差标注导出
 

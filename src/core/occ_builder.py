@@ -32,9 +32,9 @@ from typing import Any
 from uuid import uuid4
 
 try:
-    from core import app_paths, compiler, feature_layering as layering, manufacturing_primitives as mfg_prim, parametric_equations as param_eq, profile_geometry as paths, references as refmod, schema
+    from core import app_paths, compiler, feature_layering as layering, manufacturing_primitives as mfg_prim, parametric_equations as param_eq, profile_geometry as paths, references as refmod, schema, text_engraver
 except ImportError:
-    from src.core import app_paths, compiler, feature_layering as layering, manufacturing_primitives as mfg_prim, parametric_equations as param_eq, profile_geometry as paths, references as refmod, schema
+    from src.core import app_paths, compiler, feature_layering as layering, manufacturing_primitives as mfg_prim, parametric_equations as param_eq, profile_geometry as paths, references as refmod, schema, text_engraver
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _OCC_BUILD_LOCK = threading.Lock()
@@ -1390,6 +1390,301 @@ def write_sheet_metal_flat_dxf(
     return dxf_path
 
 
+def _build_sheet_metal_box_solid(
+    occ,
+    *,
+    plane: str,
+    profile: dict[str, Any],
+    thickness_mm: float,
+    bend_radius_mm: float,
+    k_factor: float,
+    box_flanges: dict[str, float],
+    corner_gap_mm: float,
+    corner_relief_r_mm: float,
+) -> tuple[list[tuple[int, int]], dict[str, Any]]:
+    """Build a watertight 4-sided bent sheet-metal box with cylindrical bends, corner reliefs & laser-seam tabs."""
+    x0 = float(profile["x"])
+    y0 = float(profile["y"])
+    W = float(profile["w"])
+    H = float(profile["h"])
+    t = float(thickness_mm)
+    R = max(float(bend_radius_mm), 0.1)
+    ossb = R + t
+    gap = float(corner_gap_mm)
+    ov = 0.05
+
+    has_w = "west" in box_flanges
+    has_e = "east" in box_flanges
+    has_s = "south" in box_flanges
+    has_n = "north" in box_flanges
+
+    x_in_lo = x0 + (ossb if has_w else 0.0)
+    x_in_hi = x0 + W - (ossb if has_e else 0.0)
+    y_in_lo = y0 + (ossb if has_s else 0.0)
+    y_in_hi = y0 + H - (ossb if has_n else 0.0)
+
+    def _p3(u: float, v: float, w: float) -> tuple[float, float, float]:
+        return _plane_uv_to_world(plane, u, v, w)
+
+    def _add_prism_uv(u0: float, u1: float, v0: float, v1: float, w0: float, w1: float) -> list[tuple[int, int]]:
+        pts_u = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        pt_t = [occ.addPoint(*_p3(u, v, w0)) for u, v in pts_u]
+        lns = [occ.addLine(pt_t[k], pt_t[(k + 1) % 4]) for k in range(4)]
+        sf = occ.addPlaneSurface([occ.addCurveLoop(lns)])
+        nrm = _plane_normal(plane)
+        return _extrude_surface(occ, sf, nrm, w1 - w0)
+
+    # 1. Central flat base floor
+    part_vols: list[tuple[int, int]] = []
+    part_vols.extend(_add_prism_uv(x_in_lo, x_in_hi, y_in_lo, y_in_hi, 0.0, t))
+
+    def _add_bent_flange(side: str, h_side: float) -> list[tuple[int, int]]:
+        # Local 2D cross-section in (s, z): s=0 inner bend tangent, s=+ossb outer wall face, z=0..h_side
+        def _sz_to_3d(s: float, z: float, span_coord: float) -> tuple[float, float, float]:
+            if side == "east":
+                return _p3(x_in_hi + s, span_coord, z)
+            if side == "west":
+                return _p3(x_in_lo - s, span_coord, z)
+            if side == "north":
+                return _p3(span_coord, y_in_hi + s, z)
+            return _p3(span_coord, y_in_lo - s, z)
+
+        if side in ("east", "west"):
+            span_lo, span_hi = y_in_lo, y_in_hi
+            p_span0 = _p3(0.0, span_lo, 0.0)
+            p_span1 = _p3(0.0, span_hi, 0.0)
+        else:
+            span_lo, span_hi = x_in_lo, x_in_hi
+            p_span0 = _p3(span_lo, 0.0, 0.0)
+            p_span1 = _p3(span_hi, 0.0, 0.0)
+        ext_vec = (p_span1[0] - p_span0[0], p_span1[1] - p_span0[1], p_span1[2] - p_span0[2])
+
+        # Exact analytical 90-deg bent flange contour on start plane span_coord = span_lo
+        p_ov0 = occ.addPoint(*_sz_to_3d(-ov, 0.0, span_lo))
+        p_b0 = occ.addPoint(*_sz_to_3d(0.0, 0.0, span_lo))
+        p_ctr = occ.addPoint(*_sz_to_3d(0.0, ossb, span_lo))
+        p_out_b = occ.addPoint(*_sz_to_3d(ossb, ossb, span_lo))
+        p_out_t = occ.addPoint(*_sz_to_3d(ossb, h_side, span_lo))
+        p_in_t = occ.addPoint(*_sz_to_3d(R, h_side, span_lo))
+        p_in_b = occ.addPoint(*_sz_to_3d(R, ossb, span_lo))
+        p_b1 = occ.addPoint(*_sz_to_3d(0.0, t, span_lo))
+        p_ov1 = occ.addPoint(*_sz_to_3d(-ov, t, span_lo))
+
+        c_list = [
+            occ.addLine(p_ov0, p_b0),
+            occ.addCircleArc(p_b0, p_ctr, p_out_b),
+            occ.addLine(p_out_b, p_out_t),
+            occ.addLine(p_out_t, p_in_t),
+            occ.addLine(p_in_t, p_in_b),
+            occ.addCircleArc(p_in_b, p_ctr, p_b1),
+            occ.addLine(p_b1, p_ov1),
+            occ.addLine(p_ov1, p_ov0),
+        ]
+        cl = occ.addCurveLoop(c_list)
+        sf = occ.addPlaneSurface([cl])
+        out = occ.extrude([(2, sf)], ext_vec[0], ext_vec[1], ext_vec[2])
+        f_vols = [(d, tag) for d, tag in out if d == 3]
+
+        # Upper vertical wing tabs extending past bend zone to close adjacent flange corners to exact `corner_gap_mm`
+        wing_ext = R - gap
+        if wing_ext > 0.08 and h_side > ossb + 0.05:
+            if side == "north":
+                if has_w:
+                    f_vols.extend(_add_prism_uv(x0 + t + gap, x_in_lo + ov, y0 + H - t, y0 + H, ossb, h_side))
+                if has_e:
+                    f_vols.extend(_add_prism_uv(x_in_hi - ov, x0 + W - t - gap, y0 + H - t, y0 + H, ossb, h_side))
+            elif side == "south":
+                if has_w:
+                    f_vols.extend(_add_prism_uv(x0 + t + gap, x_in_lo + ov, y0, y0 + t, ossb, h_side))
+                if has_e:
+                    f_vols.extend(_add_prism_uv(x_in_hi - ov, x0 + W - t - gap, y0, y0 + t, ossb, h_side))
+            elif side == "east":
+                if has_s:
+                    f_vols.extend(_add_prism_uv(x0 + W - t, x0 + W, y0 + t + gap, y_in_lo + ov, ossb, h_side))
+                if has_n:
+                    f_vols.extend(_add_prism_uv(x0 + W - t, x0 + W, y_in_hi - ov, y0 + H - t - gap, ossb, h_side))
+            elif side == "west":
+                if has_s:
+                    f_vols.extend(_add_prism_uv(x0, x0 + t, y0 + t + gap, y_in_lo + ov, ossb, h_side))
+                if has_n:
+                    f_vols.extend(_add_prism_uv(x0, x0 + t, y_in_hi - ov, y0 + H - t - gap, ossb, h_side))
+        return f_vols
+
+    for s_name in ("north", "south", "east", "west"):
+        if s_name in box_flanges:
+            part_vols.extend(_add_bent_flange(s_name, float(box_flanges[s_name])))
+
+    if len(part_vols) > 1:
+        fused, _ = occ.fuse([part_vols[0]], part_vols[1:], removeObject=True, removeTool=True)
+        part_vols = [(d, tag) for d, tag in fused if d == 3]
+
+    # Compute exact K-factor neutral-axis bi-directional cross flat pattern metadata
+    ba90 = 0.5 * math.pi * (R + float(k_factor) * t)
+    bd90 = 2.0 * ossb - ba90
+    ext = {
+        s: (ba90 + float(box_flanges[s]) - ossb) if s in box_flanges else 0.0
+        for s in ("west", "east", "south", "north")
+    }
+    sb_x = x_in_hi - x_in_lo
+    sb_y = y_in_hi - y_in_lo
+    x_l = ext["west"]
+    x_r = x_l + sb_x
+    y_b = ext["south"]
+    y_t = y_b + sb_y
+    flat_w = x_r + ext["east"]
+    flat_h = y_t + ext["north"]
+
+    bends_meta: list[dict[str, Any]] = []
+    if has_w:
+        bends_meta.append({"side": "west", "direction": "UP", "angle_deg": 90.0, "axis": "vertical", "pos_mm": round(x_l - 0.5 * ba90, 3), "span_mm": [round(y_b, 3), round(y_t, 3)]})
+    if has_e:
+        bends_meta.append({"side": "east", "direction": "UP", "angle_deg": 90.0, "axis": "vertical", "pos_mm": round(x_r + 0.5 * ba90, 3), "span_mm": [round(y_b, 3), round(y_t, 3)]})
+    if has_s:
+        bends_meta.append({"side": "south", "direction": "UP", "angle_deg": 90.0, "axis": "horizontal", "pos_mm": round(y_b - 0.5 * ba90, 3), "span_mm": [round(x_l, 3), round(x_r, 3)]})
+    if has_n:
+        bends_meta.append({"side": "north", "direction": "UP", "angle_deg": 90.0, "axis": "horizontal", "pos_mm": round(y_t + 0.5 * ba90, 3), "span_mm": [round(x_l, 3), round(x_r, 3)]})
+
+    corner_reliefs: list[list[float]] = []
+    for cond, pt_c in (
+        (has_w and has_s, [round(x_l, 3), round(y_b, 3)]),
+        (has_e and has_s, [round(x_r, 3), round(y_b, 3)]),
+        (has_e and has_n, [round(x_r, 3), round(y_t, 3)]),
+        (has_w and has_n, [round(x_l, 3), round(y_t, 3)]),
+    ):
+        if cond:
+            corner_reliefs.append(pt_c)
+
+    flat_info = {
+        "mode": "box_flanges",
+        "thickness_mm": t,
+        "bend_radius_mm": R,
+        "k_factor": float(k_factor),
+        "bend_allowance_90_mm": round(ba90, 3),
+        "bend_deduction_90_mm": round(bd90, 3),
+        "outside_box_mm": [round(W, 3), round(H, 3), round(max(box_flanges.values()), 3)],
+        "flanges_mm": {k: round(float(v), 3) for k, v in box_flanges.items()},
+        "flange_count": len(box_flanges),
+        "corner_gap_mm": gap,
+        "corner_relief_r_mm": float(corner_relief_r_mm),
+        "corner_relief_centers_mm": corner_reliefs,
+        "corner_relief_count": len(corner_reliefs),
+        "base_rect_flat_mm": [round(x_l, 3), round(y_b, 3), round(x_r, 3), round(y_t, 3)],
+        "flat_blank_length_mm": round(flat_w, 3),
+        "flat_blank_width_mm": round(flat_h, 3),
+        "flat_blank_area_mm2": round(
+            sb_x * sb_y + ext["west"] * sb_y + ext["east"] * sb_y + ext["south"] * sb_x + ext["north"] * sb_x,
+            2,
+        ),
+        "bends": bends_meta,
+    }
+    return part_vols, flat_info
+
+
+def write_sheet_metal_box_flat_dxf(dxf_path: Path, flat_info: dict[str, Any]) -> Path:
+    """Write a 1:1 bi-directional cross-shaped laser-cut flat-pattern DXF with bend lines & corner reliefs."""
+    x_l, y_b, x_r, y_t = [float(v) for v in flat_info["base_rect_flat_mm"]]
+    flat_w = float(flat_info["flat_blank_length_mm"])
+    flat_h = float(flat_info["flat_blank_width_mm"])
+    flanges = flat_info.get("flanges_mm") or {}
+    has_w, has_e = "west" in flanges, "east" in flanges
+    has_s, has_n = "south" in flanges, "north" in flanges
+    rel_r = float(flat_info.get("corner_relief_r_mm") or 1.5)
+    bend_r = float(flat_info.get("bend_radius_mm") or 1.0)
+
+    lines = [
+        "0", "SECTION",
+        "2", "HEADER",
+        "9", "$INSUNITS", "70", "4",
+        "0", "ENDSEC",
+        "0", "SECTION",
+        "2", "TABLES",
+        "0", "TABLE", "2", "LAYER", "70", "4",
+        "0", "LAYER", "2", "OUTER_CONTOUR", "70", "0", "62", "7", "6", "CONTINUOUS",
+        "0", "LAYER", "2", "CORNER_RELIEFS", "70", "0", "62", "1", "6", "CONTINUOUS",
+        "0", "LAYER", "2", "BEND_LINES", "70", "0", "62", "3", "6", "DASHED",
+        "0", "LAYER", "2", "BEND_NOTES", "70", "0", "62", "2", "6", "CONTINUOUS",
+        "0", "ENDTAB",
+        "0", "ENDSEC",
+        "0", "SECTION",
+        "2", "ENTITIES",
+    ]
+
+    def _add_line(layer: str, x1: float, y1: float, x2: float, y2: float, color: int | None = None):
+        lines.extend(["0", "LINE", "8", layer])
+        if color is not None:
+            lines.extend(["62", str(color)])
+        lines.extend([
+            "10", f"{x1:.4f}", "20", f"{y1:.4f}", "30", "0.0000",
+            "11", f"{x2:.4f}", "21", f"{y2:.4f}", "31", "0.0000",
+        ])
+
+    def _add_circle(layer: str, cx: float, cy: float, r: float):
+        lines.extend([
+            "0", "CIRCLE", "8", layer,
+            "10", f"{cx:.4f}", "20", f"{cy:.4f}", "30", "0.0000",
+            "40", f"{r:.4f}",
+        ])
+
+    def _add_text(layer: str, x: float, y: float, text: str, height: float = 2.5):
+        lines.extend([
+            "0", "TEXT", "8", layer,
+            "10", f"{x:.4f}", "20", f"{y:.4f}", "30", "0.0000",
+            "40", f"{height:.2f}",
+            "1", text,
+        ])
+
+    # Build CCW cross-shaped outer contour polygon vertices
+    pts: list[tuple[float, float]] = []
+    if has_s:
+        pts.extend([(x_l, 0.0), (x_r, 0.0), (x_r, y_b)])
+    else:
+        pts.extend([(x_l, y_b), (x_r, y_b)])
+    if has_e:
+        pts.extend([(flat_w, y_b), (flat_w, y_t), (x_r, y_t)])
+    else:
+        pts.append((x_r, y_t))
+    if has_n:
+        pts.extend([(x_r, flat_h), (x_l, flat_h), (x_l, y_t)])
+    else:
+        pts.append((x_l, y_t))
+    if has_w:
+        pts.extend([(0.0, y_t), (0.0, y_b), (x_l, y_b)])
+    # Deduplicate consecutive identical points
+    clean_pts: list[tuple[float, float]] = []
+    for p in pts:
+        if not clean_pts or math.hypot(p[0] - clean_pts[-1][0], p[1] - clean_pts[-1][1]) > 1e-5:
+            clean_pts.append(p)
+    if len(clean_pts) > 1 and math.hypot(clean_pts[0][0] - clean_pts[-1][0], clean_pts[0][1] - clean_pts[-1][1]) < 1e-5:
+        clean_pts.pop()
+
+    for idx_p in range(len(clean_pts)):
+        pa = clean_pts[idx_p]
+        pb = clean_pts[(idx_p + 1) % len(clean_pts)]
+        _add_line("OUTER_CONTOUR", pa[0], pa[1], pb[0], pb[1])
+
+    # Circular corner relief holes at every 2-flange corner
+    for cx, cy in (flat_info.get("corner_relief_centers_mm") or []):
+        _add_circle("CORNER_RELIEFS", float(cx), float(cy), rel_r)
+
+    # Interior 90-deg UP bend lines & shop-floor annotations
+    for b_idx, b in enumerate(flat_info.get("bends") or []):
+        pos = float(b["pos_mm"])
+        s0, s1 = float(b["span_mm"][0]), float(b["span_mm"][1])
+        tag = f"B{b_idx + 1} {b['side'].upper()} UP 90deg R={bend_r:g}"
+        if b["axis"] == "vertical":
+            _add_line("BEND_LINES", pos, s0, pos, s1, color=3)
+            _add_text("BEND_NOTES", pos + 1.0, 0.5 * (s0 + s1), tag)
+        else:
+            _add_line("BEND_LINES", s0, pos, s1, pos, color=3)
+            _add_text("BEND_NOTES", 0.5 * (s0 + s1) - 10.0, pos + 1.5, tag)
+
+    _add_text("BEND_NOTES", 2.0, flat_h + 3.0, f"FLAT BLANK: {flat_w:.2f} x {flat_h:.2f} mm (t={flat_info['thickness_mm']:g}, K={flat_info['k_factor']:g})")
+    lines.extend(["0", "ENDSEC", "0", "EOF", ""])
+    dxf_path.parent.mkdir(parents=True, exist_ok=True)
+    dxf_path.write_text("\n".join(lines), encoding="utf-8")
+    return dxf_path
+
+
 # ===========================================================================
 # 3. Lightweight WebGL Mesh & Wireframe Extractor (From Active Gmsh Model)
 # ===========================================================================
@@ -1572,24 +1867,30 @@ def _extract_current_mesh_json(gmsh_mod, *, samples_per_edge: int = 16) -> dict[
         except Exception:
             fbounds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
-        # Compute guaranteed outward unit normal via analytical probe + point-in-solid orientation check
+        # Compute guaranteed outward unit normal (skip redundant O(F) OCC isInside probes on high-face planar parts
+        # like engraved lettering/gears where triangle cross-product sum `nrm_sum` is already strictly outward!)
         normal_mm: list[float] | None = None
         cyl_extra: dict[str, Any] = {}
         try:
-            lo_uv, hi_uv = gmsh_mod.model.getParametrizationBounds(2, ftag_i)
-            uv_mid = [0.5 * (float(lo_uv[0]) + float(hi_uv[0])), 0.5 * (float(lo_uv[1]) + float(hi_uv[1]))]
-            surf_pt = [float(v) for v in gmsh_mod.model.getValue(2, ftag_i, uv_mid)]
-            rn = [float(v) for v in gmsh_mod.model.getNormal(ftag_i, uv_mid)]
-            rn_len = math.hypot(rn[0], rn[1], rn[2])
-            if rn_len > 1e-10:
-                n_unit = [rn[0] / rn_len, rn[1] / rn_len, rn[2] / rn_len]
-                p_plus = [surf_pt[k] + n_unit[k] * eps_probe for k in range(3)]
-                p_minus = [surf_pt[k] - n_unit[k] * eps_probe for k in range(3)]
-                in_p = _pt_inside_solid(p_plus)
-                in_m = _pt_inside_solid(p_minus)
-                if in_p and not in_m:
-                    n_unit = [-n_unit[0], -n_unit[1], -n_unit[2]]
-                normal_mm = [round(n_unit[0], 5), round(n_unit[1], 5), round(n_unit[2], 5)]
+            use_fast_planar_normal = (fkind == "plane" and len(surface_entities) > 120 and (nrm_sum[0] ** 2 + nrm_sum[1] ** 2 + nrm_sum[2] ** 2) > 1e-12)
+            if use_fast_planar_normal:
+                nl_s = math.hypot(nrm_sum[0], nrm_sum[1], nrm_sum[2])
+                normal_mm = [round(nrm_sum[0] / nl_s, 5), round(nrm_sum[1] / nl_s, 5), round(nrm_sum[2] / nl_s, 5)]
+            else:
+                lo_uv, hi_uv = gmsh_mod.model.getParametrizationBounds(2, ftag_i)
+                uv_mid = [0.5 * (float(lo_uv[0]) + float(hi_uv[0])), 0.5 * (float(lo_uv[1]) + float(hi_uv[1]))]
+                surf_pt = [float(v) for v in gmsh_mod.model.getValue(2, ftag_i, uv_mid)]
+                rn = [float(v) for v in gmsh_mod.model.getNormal(ftag_i, uv_mid)]
+                rn_len = math.hypot(rn[0], rn[1], rn[2])
+                if rn_len > 1e-10:
+                    n_unit = [rn[0] / rn_len, rn[1] / rn_len, rn[2] / rn_len]
+                    p_plus = [surf_pt[k] + n_unit[k] * eps_probe for k in range(3)]
+                    p_minus = [surf_pt[k] - n_unit[k] * eps_probe for k in range(3)]
+                    in_p = _pt_inside_solid(p_plus)
+                    in_m = _pt_inside_solid(p_minus)
+                    if in_p and not in_m:
+                        n_unit = [-n_unit[0], -n_unit[1], -n_unit[2]]
+                    normal_mm = [round(n_unit[0], 5), round(n_unit[1], 5), round(n_unit[2], 5)]
 
             if fkind == "cylinder":
                 sec = [float(v) for v in gmsh_mod.model.getSecondDerivative(2, ftag_i, uv_mid)[:3]]
@@ -2185,6 +2486,27 @@ def build_part_occ(
                                 bend_directions=sheet_metal_flat_info.get("bend_directions"),
                                 bend_angles_deg=[b["angle_deg"] for b in sheet_metal_flat_info.get("bends") or []],
                                 flat_cutouts=sheet_metal_flat_info.get("cutouts"),
+                            )
+                        occ.synchronize()
+                        bb = gmsh.model.getBoundingBox(-1, -1)
+                        states[fid] = {"op": "sheet_metal_base", "plane": plane, "bounds": (bb[0], bb[1], bb[3], bb[4]), "z0": bb[2], "z1": bb[5]}
+                    elif f.get("box_flanges"):
+                        vols, sheet_metal_flat_info = _build_sheet_metal_box_solid(
+                            occ,
+                            plane=plane,
+                            profile=f["profile"],
+                            thickness_mm=thick,
+                            bend_radius_mm=bend_r,
+                            k_factor=k_fac,
+                            box_flanges=f["box_flanges"],
+                            corner_gap_mm=float(f.get("corner_gap") or max(0.3, 0.25 * thick)),
+                            corner_relief_r_mm=float(f.get("corner_relief_r") or max(thick, 0.8 * bend_r)),
+                        )
+                        _fuse_into_solids(vols, merge=True)
+                        if f.get("export_flat_dxf", True):
+                            flat_dxf_path = write_sheet_metal_box_flat_dxf(
+                                target_dir / f"{safe_name}_flat.dxf",
+                                sheet_metal_flat_info,
                             )
                         occ.synchronize()
                         bb = gmsh.model.getBoundingBox(-1, -1)
@@ -3299,6 +3621,36 @@ def build_part_occ(
                         _fuse_into_solids(ang_vols, merge=bool(f.get("merge", True)))
                     pattern_sources[fid] = (f, info)
                     built_ops.append(f"{fid}:angled({f.get('mode', 'extrude')})")
+
+                elif op == "engrave_text":
+                    if not solids:
+                        raise RuntimeError(f"{fid}: 文字刻字/凸字特征前不存在基础实体")
+                    mapper, normal = _make_mapper_for_feature(f, info)
+                    if f.get("reverse"):
+                        normal = (-normal[0], -normal[1], -normal[2])
+                    t_mode = str(f.get("mode") or "engrave").lower()
+                    txt_vols, txt_meta = text_engraver.build_text_solids_occ(
+                        occ,
+                        text=str(f["text"]),
+                        mapper=mapper,
+                        normal=normal,
+                        font_height_mm=float(f.get("font_height") or 8.0),
+                        depth_mm=float(f.get("depth") or 0.6),
+                        mode=t_mode,
+                        stroke_width_mm=f.get("stroke_width"),
+                        cx=float(f.get("cx") or 0.0),
+                        cy=float(f.get("cy") or 0.0),
+                        align=str(f.get("align") or "center"),
+                        angle_deg=float(f.get("angle_deg") or 0.0),
+                    )
+                    if txt_meta.get("skipped_chars"):
+                        warnings.append(f"{fid}: 文字包含暂未内置字形字符 {txt_meta['skipped_chars']}，已跳过")
+                    if txt_vols:
+                        if t_mode == "engrave":
+                            _cut_from_solids(txt_vols)
+                        else:
+                            _fuse_into_solids(txt_vols, merge=True)
+                    built_ops.append(f"{fid}:engrave_text({t_mode}:{txt_meta['char_count']}ch)")
 
                 else:
                     warnings.append(f"{fid}: OpenCASCADE 后端暂未原生实现 op={op!r}（需 SolidWorks 原生内核）")

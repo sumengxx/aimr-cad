@@ -414,7 +414,10 @@ def static_states(features: list) -> dict:
             if st is not None:
                 states[fid] = st
         elif op == "sheet_metal_base" and f.get("profile"):
-            t_eff = -float(f.get("thickness") or 0.0) if f.get("reverse_thickness") else float(f.get("thickness") or 0.0)
+            if isinstance(f.get("box_flanges"), dict) and f["box_flanges"]:
+                t_eff = max(float(v) for v in f["box_flanges"].values())
+            else:
+                t_eff = -float(f.get("thickness") or 0.0) if f.get("reverse_thickness") else float(f.get("thickness") or 0.0)
             st = refmod.datum_feature_state(f["profile"], f.get("plane", "front"), 0.0, t_eff)
             st["op"] = "sheet_metal_base"
             states[fid] = st

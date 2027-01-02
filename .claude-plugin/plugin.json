@@ -1,6 +1,6 @@
 {
   "name": "aimr-cad",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Mechanical CAD & engineering verification plugin for AI agents: zero-guess drawing reconstruction, editable SolidWorks + OpenCASCADE modeling, independent B-rep metrology, editable mates, GB/T standards, DFM, A3 PDF/DXF drawings, and 3D C3D10 FEA.",
   "author": {
     "name": "AIMR Contributors"

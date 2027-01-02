@@ -31,8 +31,10 @@ from uuid import uuid4
 try:
     from core import (
         app_paths,
+        assembly_fea_engine,
         cnc_cost_planner,
         cots_standard_parts,
+        drivetrain_and_fatigue_calc,
         engineering_materials,
         factory_release_pack,
         instruction_autofix,
@@ -50,9 +52,11 @@ try:
         occ_topology_opt,
         parametric_equations,
         schema,
+        step_feature_recognizer,
         step_importer,
         tolerance_and_joint_calc,
         vector_drawing_parser,
+        wall_thickness_analyzer,
         workbench_fea_engine,
     )
     from drawing import gdt_engine, production_drawing
@@ -61,8 +65,10 @@ try:
 except ImportError:
     from src.core import (
         app_paths,
+        assembly_fea_engine,
         cnc_cost_planner,
         cots_standard_parts,
+        drivetrain_and_fatigue_calc,
         engineering_materials,
         factory_release_pack,
         instruction_autofix,
@@ -80,9 +86,11 @@ except ImportError:
         occ_topology_opt,
         parametric_equations,
         schema,
+        step_feature_recognizer,
         step_importer,
         tolerance_and_joint_calc,
         vector_drawing_parser,
+        wall_thickness_analyzer,
         workbench_fea_engine,
     )
     from src.drawing import gdt_engine, production_drawing
@@ -982,6 +990,156 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "currency": {"type": "string", "description": "币种：USD 或 CNY（默认 USD）"},
                     "fx_cny_per_usd": {"type": "number", "description": "汇率 CNY/USD（currency='CNY' 时生效，默认 7.2）"},
                     "stock_allowance_mm": {"type": "number", "description": "单边毛坯余量（mm，默认 5.0）"},
+                },
+            },
+        },
+        {
+            "name": "analyze_drivetrain_and_fatigue",
+            "description": (
+                "权威机械传动与疲劳寿命工程计算器（零 SolidWorks COM），支持 4 种计算模式："
+                "(1) mode='gear_iso6336'（ISO 6336 / GB/T 3480 外啮合直/斜齿轮齿面接触 σ_H 与齿根弯曲 σ_F 校核及根切预警）；"
+                "(2) mode='bearing_iso281'（ISO 281 / GB/T 6391 滚动轴承等效动载 P、静安全系数 S0 与 L10/L10h 额定小时寿命，内置 60/62/63/72/302 系列目录）；"
+                "(3) mode='fatigue_goodman'（高周疲劳 Marin 系数 ka~ke + Neuber 缺口敏感度 Kf + 修正 Goodman/Gerber/Soderberg 安全系数与 Basquin 有限寿命）；"
+                "(4) mode='helical_spring'（圆柱螺旋压缩弹簧刚度 k、Wahl 切应力、并紧高度、失稳屈曲与一阶固有颤振频率）。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["mode"],
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "enum": ["gear_iso6336", "bearing_iso281", "fatigue_goodman", "helical_spring"],
+                        "description": "计算模式：gear_iso6336 / bearing_iso281 / fatigue_goodman / helical_spring",
+                    },
+                    "module_mm": {"type": "number", "description": "gear_iso6336: 法向模数 mn (mm)"},
+                    "z1": {"type": "integer", "description": "gear_iso6336: 小齿轮齿数"},
+                    "z2": {"type": "integer", "description": "gear_iso6336: 大齿轮齿数"},
+                    "face_width_mm": {"type": "number", "description": "gear_iso6336: 有效齿宽 b (mm)"},
+                    "torque_nm": {"type": "number", "description": "gear_iso6336: 小齿轮输入扭矩 (N·m)"},
+                    "power_kw": {"type": "number", "description": "gear_iso6336: 传递功率 (kW，未传 torque_nm 时配合 rpm1 使用)"},
+                    "rpm1": {"type": "number", "description": "gear_iso6336: 小齿轮转速 (rpm，默认 1500)"},
+                    "helix_angle_deg": {"type": "number", "description": "gear_iso6336: 螺旋角 beta (°，直齿默认 0)"},
+                    "material_pinion": {"type": "string", "description": "gear_iso6336: 小齿轮材料（45_QT / 40Cr_QT / 42CrMo_QT / 20CrMnTi_Carb / HT250 / C360_Brass / POM）"},
+                    "material_wheel": {"type": "string", "description": "gear_iso6336: 大齿轮材料（省略同小齿轮）"},
+                    "bearing_code": {"type": "string", "description": "bearing_iso281: 轴承代号（如 6002 / 6003 / 6205 / 7205 / 30205 或 custom）"},
+                    "radial_load_n": {"type": "number", "description": "bearing_iso281: 径向载荷 Fr (N)"},
+                    "axial_load_n": {"type": "number", "description": "bearing_iso281: 轴向载荷 Fa (N，默认 0)"},
+                    "rpm": {"type": "number", "description": "bearing_iso281: 转速 (rpm，默认 1500)"},
+                    "target_hours": {"type": "number", "description": "bearing_iso281: 目标寿命小时数（默认 20000）"},
+                    "reliability_pct": {"type": "number", "description": "bearing_iso281 / fatigue_goodman: 可靠度百分比（如 90 / 95 / 99）"},
+                    "c_kn": {"type": "number", "description": "bearing_iso281: 可选自定义额定动载荷 C (kN)"},
+                    "c0_kn": {"type": "number", "description": "bearing_iso281: 可选自定义额定静载荷 C0 (kN)"},
+                    "sigma_max_mpa": {"type": "number", "description": "fatigue_goodman: 循环最大应力 (MPa)"},
+                    "sigma_min_mpa": {"type": "number", "description": "fatigue_goodman: 循环最小应力 (MPa)"},
+                    "sigma_a_mpa": {"type": "number", "description": "fatigue_goodman: 应力幅值 σ_a (MPa)"},
+                    "sigma_m_mpa": {"type": "number", "description": "fatigue_goodman: 平均应力 σ_m (MPa)"},
+                    "material": {"type": "string", "description": "fatigue_goodman / helical_spring: 材料牌号"},
+                    "surface_finish": {"type": "string", "description": "fatigue_goodman: 表面工艺（ground / machined / hot_rolled / forged）"},
+                    "diameter_mm": {"type": "number", "description": "fatigue_goodman: 截面等效直径 (mm，默认 20)"},
+                    "load_type": {"type": "string", "description": "fatigue_goodman: 载荷类型（bending / axial / torsion）"},
+                    "kt": {"type": "number", "description": "fatigue_goodman: 理论应力集中系数 Kt（默认 1.0）"},
+                    "notch_radius_mm": {"type": "number", "description": "fatigue_goodman: 缺口/圆角半径 r (mm，用于 Neuber 系数 Kf)"},
+                    "wire_d_mm": {"type": "number", "description": "helical_spring: 弹簧钢丝直径 d (mm)"},
+                    "mean_d_mm": {"type": "number", "description": "helical_spring: 弹簧中径 D (mm)"},
+                    "active_coils": {"type": "number", "description": "helical_spring: 有效圈数 Na"},
+                    "free_length_mm": {"type": "number", "description": "helical_spring: 自由高度 L0 (mm)"},
+                    "working_force_n": {"type": "number", "description": "helical_spring: 工作载荷 F (N)"},
+                    "deflection_mm": {"type": "number", "description": "helical_spring: 工作压缩量 y (mm)"},
+                },
+            },
+        },
+        {
+            "name": "analyze_wall_thickness",
+            "description": (
+                "纯开源零 COM 3D 射线全表面壁厚分析与 2×2 彩色热力图工具：对任意 .STEP/.STP 实体提取严格外法向三角网，"
+                "执行向量化内射 Möller–Trumbore 壁厚采样与直角棱边过滤，精准定位前 5 处最薄壁 (x, y, z) 风险点与过厚热节占比，"
+                "按 CNC / 注塑 / 压铸 / 3D 打印 / 钣金规范自动判定，并可输出高对比度 2×2 3D 壁厚热力图 PNG（红色=薄壁风险）。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_path"],
+                "properties": {
+                    "step_path": {"type": "string", "description": "受控目录内的待分析 .step/.stp 路径"},
+                    "process": {
+                        "type": "string",
+                        "enum": ["cnc_machining", "injection_molding", "die_casting", "fdm_3d_print", "sheet_metal"],
+                        "description": "目标制造工艺（默认 cnc_machining）",
+                    },
+                    "min_wall_mm": {"type": "number", "description": "可选：自定义最小允许壁厚 (mm)"},
+                    "max_wall_mm": {"type": "number", "description": "可选：自定义最大允许壁厚 (mm，用于注塑/压铸缩痕预警)"},
+                    "render_heatmap_png": {"type": "boolean", "description": "是否渲染 2×2 彩色壁厚热力图 PNG（默认 true）"},
+                    "out_dir": {"type": "string", "description": "可选：热力图输出目录（仅限 output/ 或授权工作区）"},
+                },
+            },
+        },
+        {
+            "name": "run_assembly_fea_c3d10",
+            "description": (
+                "纯开源零 COM 多材料共形绑定装配体 3D C3D10 二阶有限元求解器：对 2~12 个贴合接触的 .STEP 组件执行 OpenCASCADE "
+                "`occ.fragment` 生成共节点多区域 C3D10 网格（真实 C0 绑定接触，零罚刚度失真）+ 负雅可比保协调清零，"
+                "支持不同零件分配独立材料（如 40Cr 钢轴 + 6061 铝座 + C360 黄铜衬套）、异种材料热膨胀失配热应力（delta_temp_c）、"
+                "孔壁固支（fixed_bores）/多面固支/分布力/扭矩/压力与多材料一致质量模态，输出各零件独立应力与安全系数、最薄弱环节与 2×2 装配体云图 PNG。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["parts"],
+                "properties": {
+                    "assembly_name": {"type": "string", "description": "装配体仿真名称"},
+                    "parts": {
+                        "type": "array",
+                        "description": "2~12 个贴合接触组件列表，每项含 id、step_path、material 及可选 pos_mm/rot_deg/e_mpa/nu/yield_mpa/cte_per_c",
+                        "items": {
+                            "type": "object",
+                            "required": ["step_path"],
+                            "properties": {
+                                "id": {"type": "string"},
+                                "step_path": {"type": "string"},
+                                "material": {"type": "string"},
+                                "pos_mm": {"type": "array", "items": {"type": "number"}},
+                                "rot_deg": {"type": "array", "items": {"type": "number"}},
+                                "e_mpa": {"type": "number"},
+                                "nu": {"type": "number"},
+                                "yield_mpa": {"type": "number"},
+                                "density_kg_m3": {"type": "number"},
+                                "cte_per_c": {"type": "number"},
+                            },
+                        },
+                    },
+                    "fixed_face": {"type": "string", "enum": ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]},
+                    "fixed_faces": {"type": "array", "items": {"type": "string", "enum": ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]}},
+                    "fixed_bores": {"type": "array", "items": {"type": "object"}},
+                    "load_face": {"type": "string", "enum": ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]},
+                    "load_vector_n": {"type": "array", "items": {"type": "number"}},
+                    "torque_nm": {"type": "number"},
+                    "torque_axis": {"type": "string", "enum": ["x", "y", "z"]},
+                    "pressure_mpa": {"type": "number"},
+                    "pressure_face": {"type": "string", "enum": ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]},
+                    "pressure_region": {"type": "string", "enum": ["face", "internal_cavities", "radial_bore"]},
+                    "delta_temp_c": {"type": "number", "description": "均匀温升 ΔT (°C)，自动按各组件不同 α_p 产生异种材料热失配应力"},
+                    "n_modes": {"type": "integer", "description": "可选：计算前 k 阶装配体固有频率（0~5，默认 0）"},
+                    "h_max_mm": {"type": "number"},
+                    "max_dofs": {"type": "integer"},
+                    "render_stress_png": {"type": "boolean"},
+                    "deform_scale": {"type": "number"},
+                    "out_dir": {"type": "string"},
+                },
+            },
+        },
+        {
+            "name": "recognize_step_features",
+            "description": (
+                "零 COM 外部 .STEP/.STP 自动特征识别（AFR）与多体装配体自动拆解器：对任意外来单件或多体装配体 STEP 执行解析 B-rep 拓扑扫描，"
+                "自动识别并配对沉头孔（counterbore）、锪锥孔（countersink）、通孔/盲孔、自动聚类螺栓孔圆周阵列（PCD 分度圆直径/孔数/均布角）与直线孔阵、"
+                "识别阶梯轴同轴外圆轴段尺寸表与圆角半径列表；多体 STEP 自动输出逐体尺寸/质心/两两接触与干涉矩阵，开启 split_bodies=true 时一键拆解导出各零件独立 .STEP 文件。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_path"],
+                "properties": {
+                    "step_path": {"type": "string", "description": "受控目录内的待识别单件或多体 .step/.stp 路径"},
+                    "split_bodies": {"type": "boolean", "description": "是否将多体 STEP 拆解导出为逐个独立 .step 文件（默认 false）"},
+                    "contact_tol_mm": {"type": "number", "description": "多体贴合/近距判定容差 (mm，默认 0.25)"},
+                    "out_dir": {"type": "string", "description": "可选：split_bodies=true 时的独立 STEP 输出目录（仅限 output/ 或授权工作区）"},
                 },
             },
         },
@@ -2418,6 +2576,167 @@ def _tool_estimate_cnc_manufacturing(args: dict[str, Any], *, project_root: Path
         return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
 
 
+def _tool_analyze_drivetrain_and_fatigue(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    _ = project_root
+    mode = str(args.get("mode") or "").strip().lower()
+    try:
+        if mode == "gear_iso6336":
+            res = drivetrain_and_fatigue_calc.calculate_gear_iso6336(
+                module_mm=float(args["module_mm"]),
+                z1=int(args["z1"]),
+                z2=int(args["z2"]),
+                face_width_mm=float(args["face_width_mm"]),
+                torque_nm=float(args["torque_nm"]) if args.get("torque_nm") is not None else None,
+                power_kw=float(args["power_kw"]) if args.get("power_kw") is not None else None,
+                rpm1=float(args.get("rpm1") or 1500.0),
+                helix_angle_deg=float(args.get("helix_angle_deg") or 0.0),
+                pressure_angle_deg=float(args.get("pressure_angle_deg") or 20.0),
+                material_pinion=str(args.get("material_pinion") or "40Cr_QT"),
+                material_wheel=str(args["material_wheel"]) if args.get("material_wheel") else None,
+                sigma_hlim_mpa=float(args["sigma_hlim_mpa"]) if args.get("sigma_hlim_mpa") is not None else None,
+                sigma_flim_mpa=float(args["sigma_flim_mpa"]) if args.get("sigma_flim_mpa") is not None else None,
+                k_a=float(args.get("k_a") or 1.25),
+                k_v=float(args.get("k_v") or 1.10),
+                k_h_beta=float(args.get("k_h_beta") or 1.15),
+                k_f_beta=float(args.get("k_f_beta") or 1.15),
+                min_sf_h=float(args.get("min_sf_h") or 1.10),
+                min_sf_f=float(args.get("min_sf_f") or 1.40),
+            )
+        elif mode == "bearing_iso281":
+            res = drivetrain_and_fatigue_calc.calculate_bearing_iso281(
+                bearing_code=str(args.get("bearing_code") or "6002"),
+                radial_load_n=float(args.get("radial_load_n") or 0.0),
+                axial_load_n=float(args.get("axial_load_n") or 0.0),
+                rpm=float(args.get("rpm") or 1500.0),
+                target_hours=float(args.get("target_hours") or 20000.0),
+                reliability_pct=float(args.get("reliability_pct") or 90.0),
+                c_kn=float(args["c_kn"]) if args.get("c_kn") is not None else None,
+                c0_kn=float(args["c0_kn"]) if args.get("c0_kn") is not None else None,
+                bearing_type=str(args["bearing_type"]) if args.get("bearing_type") else None,
+            )
+        elif mode == "fatigue_goodman":
+            res = drivetrain_and_fatigue_calc.calculate_fatigue_goodman(
+                sigma_max_mpa=float(args["sigma_max_mpa"]) if args.get("sigma_max_mpa") is not None else None,
+                sigma_min_mpa=float(args["sigma_min_mpa"]) if args.get("sigma_min_mpa") is not None else None,
+                sigma_a_mpa=float(args["sigma_a_mpa"]) if args.get("sigma_a_mpa") is not None else None,
+                sigma_m_mpa=float(args["sigma_m_mpa"]) if args.get("sigma_m_mpa") is not None else None,
+                material=str(args.get("material") or "40Cr_QT"),
+                sut_mpa=float(args["sut_mpa"]) if args.get("sut_mpa") is not None else None,
+                sy_mpa=float(args["sy_mpa"]) if args.get("sy_mpa") is not None else None,
+                surface_finish=str(args.get("surface_finish") or "machined"),
+                diameter_mm=float(args.get("diameter_mm") or 20.0),
+                load_type=str(args.get("load_type") or "bending"),
+                temp_c=float(args.get("temp_c") or 25.0),
+                reliability_pct=float(args.get("reliability_pct") or 95.0),
+                kt=float(args.get("kt") or 1.0),
+                notch_radius_mm=float(args["notch_radius_mm"]) if args.get("notch_radius_mm") is not None else None,
+                min_sf_fatigue=float(args.get("min_sf_fatigue") or 1.5),
+            )
+        elif mode == "helical_spring":
+            res = drivetrain_and_fatigue_calc.calculate_helical_spring(
+                wire_d_mm=float(args["wire_d_mm"]),
+                mean_d_mm=float(args["mean_d_mm"]),
+                active_coils=float(args["active_coils"]),
+                free_length_mm=float(args["free_length_mm"]),
+                working_force_n=float(args["working_force_n"]) if args.get("working_force_n") is not None else None,
+                deflection_mm=float(args["deflection_mm"]) if args.get("deflection_mm") is not None else None,
+                material=str(args.get("material") or "65Mn"),
+                end_type=str(args.get("end_type") or "squared_ground"),
+            )
+        else:
+            return make_json_result(
+                {"ok": False, "error": f"无效 mode={mode!r}，支持 gear_iso6336 / bearing_iso281 / fatigue_goodman / helical_spring"},
+                is_error=True,
+            )
+        res["sw_solver_calls"] = 0
+        return make_json_result(res)
+    except (KeyError, TypeError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_analyze_wall_thickness(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    step_path = resolve_safe_read_path(args.get("step_path", ""), project_root=project_root, must_exist=True)
+    if step_path.suffix.casefold() not in {".step", ".stp"}:
+        return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{step_path.name}"}, is_error=True)
+    out_dir = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/wall_thickness")
+    try:
+        res = wall_thickness_analyzer.analyze_wall_thickness(
+            step_path,
+            process=str(args.get("process") or "cnc_machining"),
+            min_wall_mm=float(args["min_wall_mm"]) if args.get("min_wall_mm") is not None else None,
+            max_wall_mm=float(args["max_wall_mm"]) if args.get("max_wall_mm") is not None else None,
+            render_heatmap_png=bool(args.get("render_heatmap_png", True)),
+            out_dir=out_dir,
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_run_assembly_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    raw_parts = args.get("parts")
+    if not isinstance(raw_parts, list) or len(raw_parts) < 2:
+        return make_json_result({"ok": False, "error": "run_assembly_fea_c3d10 需要至少 2 个组件（parts 列表）"}, is_error=True)
+    safe_parts: list[dict[str, Any]] = []
+    for p in raw_parts:
+        if not isinstance(p, dict) or not p.get("step_path"):
+            return make_json_result({"ok": False, "error": "每个组件必须包含 step_path"}, is_error=True)
+        sp = resolve_safe_read_path(p["step_path"], project_root=project_root, must_exist=True)
+        if sp.suffix.casefold() not in {".step", ".stp"}:
+            return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{sp.name}"}, is_error=True)
+        safe_parts.append({**p, "step_path": str(sp)})
+
+    out_dir = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/assembly_fea")
+    try:
+        res = assembly_fea_engine.run_assembly_fea_c3d10(
+            safe_parts,
+            fixed_face=str(args["fixed_face"]) if args.get("fixed_face") else None,
+            fixed_faces=[str(x) for x in args["fixed_faces"]] if isinstance(args.get("fixed_faces"), list) else None,
+            fixed_bores=args.get("fixed_bores") if isinstance(args.get("fixed_bores"), list) else None,
+            load_face=str(args.get("load_face") or "x_max"),
+            load_vector_n=[float(x) for x in args["load_vector_n"]] if isinstance(args.get("load_vector_n"), list) else None,
+            torque_nm=float(args.get("torque_nm") or 0.0),
+            torque_axis=str(args["torque_axis"]) if args.get("torque_axis") else None,
+            torque_origin=[float(x) for x in args["torque_origin"]] if isinstance(args.get("torque_origin"), list) else None,
+            pressure_mpa=float(args.get("pressure_mpa") or 0.0),
+            pressure_face=str(args["pressure_face"]) if args.get("pressure_face") else None,
+            pressure_region=str(args.get("pressure_region") or "face"),
+            delta_temp_c=float(args.get("delta_temp_c") or 0.0),
+            n_modes=int(args.get("n_modes") or 0),
+            h_max_mm=float(args["h_max_mm"]) if args.get("h_max_mm") is not None else None,
+            max_dofs=int(args.get("max_dofs") or 45000),
+            render_stress_png=bool(args.get("render_stress_png", False)),
+            deform_scale=float(args["deform_scale"]) if args.get("deform_scale") is not None else None,
+            out_dir=out_dir,
+            assembly_name=str(args.get("assembly_name") or "AIMR_MultiMaterial_Assembly"),
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_recognize_step_features(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    step_path = resolve_safe_read_path(args.get("step_path", ""), project_root=project_root, must_exist=True)
+    if step_path.suffix.casefold() not in {".step", ".stp"}:
+        return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{step_path.name}"}, is_error=True)
+    split_bodies = bool(args.get("split_bodies", False))
+    out_dir = (
+        resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/step_split")
+        if split_bodies
+        else None
+    )
+    try:
+        res = step_feature_recognizer.recognize_step_features(
+            step_path,
+            split_bodies=split_bodies,
+            out_dir=out_dir,
+            contact_tol_mm=float(args.get("contact_tol_mm") or 0.25),
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
 _TOOL_HANDLERS = {
     "occ_validate_and_autofix": _tool_occ_validate_and_autofix,
     "occ_build_part": _tool_occ_build_part,
@@ -2443,6 +2762,10 @@ _TOOL_HANDLERS = {
     "analyze_tolerance_and_joint": _tool_analyze_tolerance_and_joint,
     "export_interactive_3d_html": _tool_export_interactive_3d_html,
     "estimate_cnc_manufacturing": _tool_estimate_cnc_manufacturing,
+    "analyze_drivetrain_and_fatigue": _tool_analyze_drivetrain_and_fatigue,
+    "analyze_wall_thickness": _tool_analyze_wall_thickness,
+    "run_assembly_fea_c3d10": _tool_run_assembly_fea_c3d10,
+    "recognize_step_features": _tool_recognize_step_features,
     # Legacy Wave-3 tools
     "check_instruction": _tool_legacy_check_instruction,
     "build_part": _tool_legacy_build_part,
@@ -2530,6 +2853,7 @@ def _build_schema_v2_spec() -> dict[str, Any]:
             "subtract_body",
             "intersect_body",
             "import_step",
+            "engrave_text",
         ],
         "reference_modes": [
             "plane: 'front' | 'top' | 'right' (with optional start_offset in mm)",

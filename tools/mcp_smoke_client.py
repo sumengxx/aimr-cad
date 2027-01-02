@@ -49,6 +49,10 @@ V2_TOOLS = {
     "analyze_tolerance_and_joint",
     "export_interactive_3d_html",
     "estimate_cnc_manufacturing",
+    "analyze_drivetrain_and_fatigue",
+    "analyze_wall_thickness",
+    "run_assembly_fea_c3d10",
+    "recognize_step_features",
 }
 
 

@@ -4,6 +4,32 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.8.0] - 2027-01-02 — 41 MCP 工具里程碑：多材料共形绑定装配体 C3D10 FEA / 3D 射线壁厚热力图 / ISO 6336·ISO 281·Goodman 疲劳·螺旋弹簧校核 / 零字体依赖 3D 刻字凸字 / 四面带释放槽钣金盒体展开 / 外部 STEP 自动特征识别与多体拆解
+
+### Added — 2 波 6 项跨平台零 COM 重磅工程能力（`--profile open` 28 → **32** 工具，`--profile full` 37 → **41** 工具）
+- **1. MCP 工具 #38 `analyze_drivetrain_and_fatigue` — 机械传动、轴承寿命、高周疲劳与弹簧全能计算引擎（`src/core/drivetrain_and_fatigue_calc.py`）**：
+  - `mode="gear_iso6336"`：ISO 6336 / GB/T 3480 外啮合直齿与斜齿轮齿面接触（$\sigma_H / S_H$）与齿根弯曲（$\sigma_F / S_F$）强度校核，含端面/轴向重合度、弹性系数 $Z_E$ 与不根切齿数预警；
+  - `mode="bearing_iso281"`：内置 24 种常用深沟球/角接触/圆锥滚子轴承（`6000–6308`、`7204–7206`、`30204–30208`），精确计算 ISO 281 当量动载荷 $P = X F_r + Y F_a$、静安全系数 $S_0$、额定寿命 $L_{10} / L_{10h}$ 与可靠度修正 $a_1$（支持自定义 $C/C_0$ 与滚子指数 $p=10/3$）；
+  - `mode="fatigue_goodman"`：Marin 修正系数（$k_a \sim k_e$）+ Neuber 缺口敏感度 $K_f$ + Modified Goodman / Gerber / Soderberg / Langer 屈服安全系数与 Basquin 有限寿命循环次数 $N$ 预测；
+  - `mode="helical_spring"`：螺旋压缩弹簧刚度 $k$、Wahl 曲率修正切应力 $\tau_{\max}$、并紧高度 $L_s$、高径比失稳校核与一阶喘振固有频率计算。
+- **2. MCP 工具 #39 `analyze_wall_thickness` — 3D 射线全表面壁厚分布扫描与 2×2 红绿灯热力图（`src/core/wall_thickness_analyzer.py`）**：
+  - 基于 OpenCASCADE 逐面 `isInside` 严格外法向校验 + 向量化 Möller–Trumbore 向内射线与对向法向滤波，精准定位 CNC / 注塑 / 压铸 / 3D 打印 / 钣金 5 大工艺的薄壁与过厚热节区；
+  - 输出面积加权 `min / P01 / P05 / median / P95 / max`、超标面积占比、Top-5 空间分离最薄热点 3D `(x, y, z)` 坐标与 2×2 像素级 Z-Buffer 彩色壁厚热力图 PNG（薄壁高危区高亮告警红，达标壁厚呈现绿/青/蓝）。
+- **3. MCP 工具 #40 `run_assembly_fea_c3d10` — 多材料共形绑定装配体 3D C3D10 热弹+模态有限元（`src/core/assembly_fea_engine.py`）**：
+  - 纯开源零 COM 对 2~12 个贴合接触 `.STEP` 组件执行 `gmsh.model.occ.fragment` 生成共享节点共形 C3D10 网格（真实 $C^0$ 绑定界面、零罚刚度失真）+ 连通图间隙防呆守卫 + 负雅可比保协调清零；
+  - 支持每件独立分配材料（`Q235B` / `45_QT` / `40Cr_QT` / `304` / `6061_T6` / `7075_T6` / `HT250` / `C360_Brass` / `Ti6Al4V` / `POM` 或自定义参数）、异种材料热膨胀失配热应力（`40Cr_QT + 6061_T6` 双金属热压杆实测自由度残差 `2.51e-15`、单次求解 `0.75 s`、精确识别铝合金为最薄弱主控件 `governing_part_id`）、多材料一致质量模态频率及 2×2 装配体 Von Mises 应力与变形云图 PNG。
+- **4. Schema v2 特征 #24 `op: "engrave_text"` — 零字体依赖 3D 矢量刻字（阴刻）与凸字（阳刻）（`src/core/text_engraver.py`, `src/core/schema.py`, `src/core/occ_builder.py`）**：
+  - 内置 CNC / ISO 3098 工程块体矢量字库（`A-Z`、`0-9`、`-`、`_`、`.`、`/`、`:`、`+`、`=`、`#`、`Ø`、`×`、`→`、`↑` 等，跨 Windows/Linux/macOS 零 `.ttf` 依赖），采用单字先 2D 平面布尔合并再拉伸的零碎面管线，并同步优化 `occ_builder` 高面数平面外法向提取（提速 `100×`），在任意基准面或 `on` 实体表面生成水密单实体 3D 铭牌刻字与浮雕凸字。
+- **5. `sheet_metal_base` 四面折弯钣金盒体（`box_flanges`）+ 转角释放槽 + 1:1 十字形激光展开 DXF（`src/core/schema.py`, `src/core/compiler.py`, `src/core/occ_builder.py`）**：
+  - 支持 `north` / `south` / `east` / `west` 任意 1~4 面独立高度 90° 圆柱折弯、转角焊接激光缝（`corner_gap`）与圆形弯角止裂释放孔（`corner_relief_r`），3D 生成单一水密实体（实测 `100×80×25 mm` 四面盒精确零偏差），同步输出精确 K 因子中性层 1:1 十字形 4 图层展开 DXF（`OUTER_CONTOUR`、`CORNER_RELIEFS`、`BEND_LINES`、`BEND_NOTES`）。
+- **6. MCP 工具 #41 `recognize_step_features` — 外部 STEP 自动特征识别（AFR）与多体装配体拆解器（`src/core/step_feature_recognizer.py`, `src/core/mcp_cad_engine.py`）**：
+  - 解析式 B-rep 拓扑扫描任意单件或多体 `.STEP`：自动配对同轴沉头孔（`counterbore_hole`）、锪锥孔（`countersink_hole`）、通孔/盲孔，自动拟合聚类螺栓孔圆周阵列（`bolt_circle_pcd`：`N×Ød`、PCD 直径、均布角度）与直线孔阵，提取阶梯轴各轴段直径与长度明细表；
+  - 多体装配 STEP 自动生成两两接触/干涉矩阵（`touching_or_mated` / `overlapping` / `near_clearance`），开启 `split_bodies=true` 一键无损拆解导出各零件独立 `.STEP` 文件与 SHA-256 清单。
+- **跨平台自动化回归测试扩展（`.github/workflows/plugin-ci.yml`）**：
+  - 新增 `tests/test_v180_wave1_asm_fea_wall_drivetrain.py` 与 `tests/test_v180_wave2_engrave_box_and_afr.py` 并纳入 Ubuntu + Windows 双平台 CI 矩阵，同步升级 `cad-gb-standards-and-verify` 技能手册、`aimr://spec/schema-v2` 资源及 `tools/mcp_smoke_client.py`。
+
+---
+
 ## [Plugin 1.7.1] - 2027-01-02 — 三大工业机械系统实战（125 实例）沉淀的 6 项内核加固与技能手册升级
 
 ### Fixed & Improved — 源自冲床（40 件）/ 16 MPa 齿轮泵（33 件）/ 双导轨 1610 精密直线滑台（52 件）全闭环实战挖出的 6 项真实摩擦点
