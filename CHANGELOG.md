@@ -4,6 +4,20 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.8.1] - 2027-01-02 — DeepSeek Harness (`DSH`) 原生一键接入 + 国内 PyPI 镜像加速支持
+
+### Added
+- **DeepSeek Harness (`DSH` / `dsh-desktop`) 原生 `--target dsh` 支持（`tools/install_agent_plugin.py`, `install.ps1`, `install.sh`）**：
+  - 自动复制 3 套渐进式机械工程技能至 `~/.dsh/skills/`（支持 `DSH_HOME` 环境变量与 `--dest` 自定义目录），并将 7 条防瞎猜工程红线同步写入 `~/.dsh/AIMR_CAD_RULES.md`；
+  - 新增 `format_dsh_cordis_patch_yaml()` 与 `_merge_dsh_cordis_patch_yaml()`：使用单引号 Windows 反斜杠安全 YAML 格式生成 `@deepseek-ai/dsh-mcp-client`（`transport: stdio`）插件块，以托管标记（`# >>> aimr-cad-mcp >>> ... # <<< aimr-cad-mcp <<<`）幂等安全合并至 `~/.dsh/cordis.patch.yml` 以及已存在的 `profiles/desktop`、`profiles/web` 配置（`--dsh-profile auto|global|desktop|web`），修改前自动生成 `.bak` 备份且保留用户原有其他 DSH 插件；
+  - 支持 `--upgrade` 自动识别并保留历史 `AIMR_USER_WORKSPACE`，并在 `--target print` 输出中同步返回即粘即用的 `dsh_cordis_patch_yml` 片段。
+- **一键脚本新增国内 PyPI 镜像源加速参数（`install.ps1`, `install.sh`）**：
+  - 新增 `AIMR_PIP_INDEX_URL`（及 `-PipIndexUrl` / `--pip-index-url`），国内用户可一行搭配清华镜像（`https://pypi.tuna.tsinghua.edu.cn/simple`）极速完成全栈依赖安装；同步在 `README_CN.md` / `README.md` / `plugin/README.md` 补充 **DeepSeek DSH** 与 **Cherry Studio + DeepSeek API** 接入指南。
+- **自动化回归测试覆盖（`tests/test_agent_plugin_packaging.py`）**：
+  - 新增 `test_installer_deepseek_dsh_target_and_idempotent_cordis_merge`（覆盖 dry-run、多 profile 合并、`.bak` 备份、原有插件保留、PyYAML 结构校验、幂等二次更新与 `--upgrade` 工作区保留）并将 `README_CN.md` 纳入隐私零泄漏扫描。
+
+---
+
 ## [Plugin 1.8.0] - 2027-01-02 — 41 MCP 工具里程碑：多材料共形绑定装配体 C3D10 FEA / 3D 射线壁厚热力图 / ISO 6336·ISO 281·Goodman 疲劳·螺旋弹簧校核 / 零字体依赖 3D 刻字凸字 / 四面带释放槽钣金盒体展开 / 外部 STEP 自动特征识别与多体拆解
 
 ### Added — 2 波 6 项跨平台零 COM 重磅工程能力（`--profile open` 28 → **32** 工具，`--profile full` 37 → **41** 工具）

@@ -5,10 +5,14 @@
     Downloads (git clone/pull or GitHub ZIP fallback), creates an isolated Python virtual
     environment, installs cross-platform dependencies (OpenCASCADE/Gmsh, SciPy, Matplotlib,
     Pillow, PyMuPDF, plus pywin32 on Windows), runs environment diagnostics, registers the
-    plugin in your chosen AI Agent (Antigravity, Codex, Claude Code, or Cursor), and runs
-    a live zero-COM MCP stdio smoke check.
+    plugin in your chosen AI Agent (Antigravity, DeepSeek DSH, Codex, Claude Code, or Cursor),
+    and runs a live zero-COM MCP stdio smoke check.
 .EXAMPLE
     irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+.EXAMPLE
+    $env:AIMR_TARGET="dsh"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+.EXAMPLE
+    $env:AIMR_TARGET="dsh"; $env:AIMR_PIP_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 .EXAMPLE
     $env:AIMR_TARGET="codex"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 .EXAMPLE
@@ -21,6 +25,8 @@ param(
     [string]$Profile = "",
     [string]$InstallDir = "",
     [string]$WorkspaceDir = "",
+    [string]$DshProfile = "",
+    [string]$PipIndexUrl = "",
     [string]$Ref = "",
     [switch]$Upgrade,
     [switch]$SkipSmoke
@@ -33,17 +39,23 @@ if (-not $Target) { $Target = if ($env:AIMR_TARGET) { $env:AIMR_TARGET } else { 
 if (-not $Profile) { $Profile = if ($env:AIMR_PROFILE) { $env:AIMR_PROFILE } else { "full" } }
 if (-not $InstallDir) { $InstallDir = if ($env:AIMR_INSTALL_DIR) { $env:AIMR_INSTALL_DIR } else { Join-Path $env:USERPROFILE ".aimr-cad" } }
 if (-not $WorkspaceDir -and $env:AIMR_WORKSPACE_DIR) { $WorkspaceDir = $env:AIMR_WORKSPACE_DIR }
+if (-not $DshProfile) { $DshProfile = if ($env:AIMR_DSH_PROFILE) { $env:AIMR_DSH_PROFILE } else { "auto" } }
+if (-not $PipIndexUrl -and $env:AIMR_PIP_INDEX_URL) { $PipIndexUrl = $env:AIMR_PIP_INDEX_URL }
 if (-not $Ref) { $Ref = if ($env:AIMR_REF) { $env:AIMR_REF } else { "main" } }
 if (-not $Upgrade -and $env:AIMR_UPGRADE -eq "1") { $Upgrade = $true }
 if (-not $SkipSmoke -and $env:AIMR_SKIP_SMOKE -eq "1") { $SkipSmoke = $true }
 
-$validTargets = @("antigravity", "codex", "claude", "cursor", "print")
+$validTargets = @("antigravity", "dsh", "codex", "claude", "cursor", "print")
 if ($validTargets -notcontains $Target) {
     throw "Invalid -Target '$Target'. Choose one of: $($validTargets -join ', ')"
 }
 $validProfiles = @("full", "open", "solidworks")
 if ($validProfiles -notcontains $Profile) {
     throw "Invalid -Profile '$Profile'. Choose one of: $($validProfiles -join ', ')"
+}
+$validDshProfiles = @("auto", "global", "desktop", "web")
+if ($validDshProfiles -notcontains $DshProfile) {
+    throw "Invalid -DshProfile '$DshProfile'. Choose one of: $($validDshProfiles -join ', ')"
 }
 
 $RepoSlug = "sumengxx/aimr-cad"
@@ -156,9 +168,14 @@ if (-not (Test-Path $venvPy)) {
     & $pyInfo.Executable -m venv $venvDir
     if ($LASTEXITCODE -ne 0) { throw "Failed to create virtual environment at $venvDir" }
 }
-& $venvPy -m pip install --upgrade pip --disable-pip-version-check
+$pipFlags = @("--disable-pip-version-check")
+if ($PipIndexUrl) {
+    Write-Host "Using custom PyPI index: $PipIndexUrl"
+    $pipFlags += @("-i", $PipIndexUrl)
+}
+& $venvPy -m pip install --upgrade pip @pipFlags
 if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
-& $venvPy -m pip install -r (Join-Path $InstallDir "requirements-plugin.txt") --disable-pip-version-check
+& $venvPy -m pip install -r (Join-Path $InstallDir "requirements-plugin.txt") @pipFlags
 if ($LASTEXITCODE -ne 0) { throw "pip install -r requirements-plugin.txt failed" }
 
 Write-Step "4/5 Running environment doctor & registering plugin for '$Target'"
@@ -172,6 +189,9 @@ if ($Upgrade) {
 }
 if ($Target -eq "codex") {
     $installArgs += "--write-codex-config"
+}
+if ($Target -eq "dsh") {
+    $installArgs += @("--write-dsh-config", "--dsh-profile", $DshProfile)
 }
 if ($WorkspaceDir) {
     $installArgs += @("--workspace-dir", $WorkspaceDir)
@@ -195,5 +215,9 @@ Write-Host "============================================================" -Foreg
 Write-Host "  [OK] $installedVer installed and verified ($ModeLabel)!" -ForegroundColor Green
 Write-Host "  Install Dir : $InstallDir" -ForegroundColor Green
 Write-Host "  Target Host : $Target (profile: $Profile)" -ForegroundColor Green
-Write-Host "  Next Step   : Reload or restart $Target to activate aimr-cad." -ForegroundColor Green
+if ($Target -eq "dsh") {
+    Write-Host "  Next Step   : Restart DeepSeek Harness (dsh / dsh-desktop) or run 'dsh --dump-config' to verify." -ForegroundColor Green
+} else {
+    Write-Host "  Next Step   : Reload or restart $Target to activate aimr-cad." -ForegroundColor Green
+}
 Write-Host "============================================================" -ForegroundColor Green

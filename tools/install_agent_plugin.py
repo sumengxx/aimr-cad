@@ -4,10 +4,11 @@
 
 Zero third-party dependencies (Python 3.10+ stdlib only). Supports:
   - Antigravity : ~/.gemini/config/plugins/aimr-cad/ (plugin.json + mcp_config.json + skills + rules + logo)
+  - DeepSeek DSH: ~/.dsh/skills/cad-* + safe idempotent ~/.dsh/cordis.patch.yml (@deepseek-ai/dsh-mcp-client)
   - Codex       : ~/.codex/skills/cad-* + ready-to-paste ~/.codex/config.toml MCP block
   - Claude Code : project .mcp.json + plugin/marketplace instructions
   - Cursor      : .cursor/mcp.json + .cursor/rules/aimr-cad.mdc
-  - Print-only  : JSON + TOML snippets with resolved local paths
+  - Print-only  : JSON + TOML + DSH Cordis YAML snippets with resolved local paths
 
 Safety guarantees:
   - Never modifies Antigravity's ~/.gemini/config/config.json or any secrets/.env file.
@@ -95,6 +96,19 @@ def _detect_existing_workspace_from_codex_toml(path: Path, server_name: str) -> 
     return None
 
 
+def _detect_existing_workspace_from_dsh_yaml(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    try:
+        txt = path.read_text(encoding="utf-8")
+        m = re.search(r"AIMR_USER_WORKSPACE:\s*'((?:[^']|'')+)'", txt)
+        if m:
+            return m.group(1).replace("''", "'").strip()
+    except Exception:
+        return None
+    return None
+
+
 def _has_module(name: str) -> bool:
     try:
         return importlib.util.find_spec(name) is not None
@@ -174,6 +188,74 @@ def format_codex_toml(server_name: str, entry: dict[str, Any]) -> str:
     for k, v in entry.get("env", {}).items():
         lines.append(f"{k} = {_toml_str(v)}")
     return "\n".join(lines) + "\n"
+
+
+_DSH_BEGIN_MARKER = "# >>> aimr-cad-mcp >>>"
+_DSH_END_MARKER = "# <<< aimr-cad-mcp <<<"
+
+
+def format_dsh_cordis_patch_yaml(server_name: str, entry: dict[str, Any]) -> str:
+    """Format a DeepSeek Harness (DSH) cordis.patch.yml stdio MCP block for @deepseek-ai/dsh-mcp-client."""
+    def _yaml_sq(val: str) -> str:
+        return "'" + str(val).replace("'", "''") + "'"
+
+    dsh_srv = re.sub(r"[^a-zA-Z0-9_]+", "_", server_name).strip("_") or "aimr_cad"
+    lines = [
+        _DSH_BEGIN_MARKER,
+        "- insert:",
+        "    - id: aimr-cad-mcp",
+        "      name: '@deepseek-ai/dsh-mcp-client'",
+        "      config:",
+        f"        serverName: {dsh_srv}",
+        "        transport: stdio",
+        f"        command: {_yaml_sq(entry['command'])}",
+        "        args:",
+    ]
+    for a in entry.get("args", []):
+        lines.append(f"          - {_yaml_sq(a)}")
+    env_map = entry.get("env") or {}
+    if env_map:
+        lines.append("        env:")
+        for k, v in env_map.items():
+            lines.append(f"          {k}: {_yaml_sq(v)}")
+    lines.append(_DSH_END_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+def _merge_dsh_cordis_patch_yaml(
+    path: Path,
+    yaml_snippet: str,
+    *,
+    dry_run: bool,
+) -> dict[str, Any]:
+    """Safely and idempotently merge the managed aimr-cad-mcp block into a DSH cordis.patch.yml file."""
+    existing_text = ""
+    if path.is_file():
+        existing_text = path.read_text(encoding="utf-8")
+
+    block_re = re.compile(
+        rf"{re.escape(_DSH_BEGIN_MARKER)}[\s\S]*?{re.escape(_DSH_END_MARKER)}\n?",
+        re.MULTILINE,
+    )
+    replaced = bool(block_re.search(existing_text))
+    cleaned = block_re.sub("", existing_text).rstrip()
+    merged = (cleaned + "\n\n" + yaml_snippet.strip() + "\n") if cleaned else (yaml_snippet.strip() + "\n")
+
+    backup_path: str | None = None
+    if not dry_run:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and existing_text.strip():
+            bak = path.with_suffix(path.suffix + ".bak")
+            shutil.copy2(path, bak)
+            backup_path = str(bak)
+        path.write_text(merged, encoding="utf-8")
+
+    return {
+        "config_path": str(path),
+        "updated": True,
+        "replaced_existing": replaced,
+        "backup_path": backup_path,
+    }
 
 
 def run_doctor() -> dict[str, Any]:
@@ -479,11 +561,99 @@ def install_cursor(
     }
 
 
+def _resolve_dsh_home(dest: Path | None) -> Path:
+    if dest is not None:
+        return dest.expanduser().resolve()
+    env_home = os.environ.get("DSH_HOME", "").strip()
+    if env_home:
+        return Path(env_home).expanduser().resolve()
+    return (Path.home() / ".dsh").expanduser().resolve()
+
+
+def install_dsh(
+    *,
+    profile: str,
+    python_exe: str | None,
+    workspace_dir: str | None,
+    dest: Path | None,
+    dry_run: bool,
+    write_dsh_config: bool = False,
+    dsh_profile: str = "auto",
+) -> dict[str, Any]:
+    """Install AIMR CAD skills, engineering rules & @deepseek-ai/dsh-mcp-client stdio config for DeepSeek Harness (DSH)."""
+    dsh_home = _resolve_dsh_home(dest)
+    skills_root = dsh_home / "skills"
+    server_name, entry = build_mcp_server_entry(
+        profile=profile, python_exe=python_exe, workspace_dir=workspace_dir, resolved=True
+    )
+    actions: list[str] = []
+    for skill_dir in sorted((PLUGIN_SRC / "skills").iterdir()):
+        if skill_dir.is_dir() and (skill_dir / "SKILL.md").is_file():
+            actions.extend(_copy_tree_files(skill_dir, skills_root / skill_dir.name, dry_run=dry_run))
+
+    # Install 7 Engineering Red Lines alongside skills so DSH loads them cleanly
+    rules_src = PLUGIN_SRC / "rules" / "AGENTS.md"
+    rules_dst = dsh_home / "AIMR_CAD_RULES.md"
+    actions.append(str(rules_dst))
+    if not dry_run and rules_src.is_file():
+        rules_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rules_src, rules_dst)
+
+    yaml_snippet = format_dsh_cordis_patch_yaml(server_name, entry)
+    snippet_path = dsh_home / "aimr-cad-cordis.patch.yml"
+    if not dry_run:
+        snippet_path.parent.mkdir(parents=True, exist_ok=True)
+        snippet_path.write_text(yaml_snippet, encoding="utf-8")
+    actions.append(str(snippet_path))
+
+    merged_configs: list[dict[str, Any]] = []
+    note = (
+        "Skills copied to DeepSeek Harness (~/.dsh/skills). Pass --write-dsh-config to auto-merge "
+        "into cordis.patch.yml, or append aimr-cad-cordis.patch.yml manually."
+    )
+    if write_dsh_config:
+        prof_key = str(dsh_profile or "auto").strip().lower()
+        patch_targets: list[Path] = []
+        if prof_key == "global":
+            patch_targets.append(dsh_home / "cordis.patch.yml")
+        elif prof_key in ("desktop", "web"):
+            patch_targets.append(dsh_home / "profiles" / prof_key / "cordis.patch.yml")
+        else:
+            # auto: always update global ~/.dsh/cordis.patch.yml PLUS any existing desktop/web profiles
+            patch_targets.append(dsh_home / "cordis.patch.yml")
+            for sub_p in ("desktop", "web"):
+                pdir = dsh_home / "profiles" / sub_p
+                if pdir.is_dir():
+                    patch_targets.append(pdir / "cordis.patch.yml")
+        for pt in patch_targets:
+            merged_configs.append(_merge_dsh_cordis_patch_yaml(pt, yaml_snippet, dry_run=dry_run))
+            actions.append(str(pt))
+        note = (
+            f"Skills copied and @deepseek-ai/dsh-mcp-client safely merged into {len(merged_configs)} "
+            "cordis.patch.yml file(s). Restart DeepSeek Harness (dsh / dsh-desktop) to activate."
+        )
+
+    out: dict[str, Any] = {
+        "target": "dsh",
+        "dry_run": dry_run,
+        "dsh_home": str(dsh_home),
+        "skills_dir": str(skills_root),
+        "server_name": server_name,
+        "profile": profile,
+        "files_written": actions,
+        "dsh_cordis_patch_yml": yaml_snippet,
+        "note": note,
+    }
+    if merged_configs:
+        out["dsh_configs"] = merged_configs
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Install and verify the AIMR Mechanical CAD Agent Plugin (`aimr-cad`).")
     parser.add_argument(
         "--target",
-        choices=("antigravity", "codex", "claude", "cursor", "print"),
+        choices=("antigravity", "dsh", "codex", "claude", "cursor", "print"),
         default="print",
         help="Target AI agent host (default: print resolved snippets without writing).",
     )
@@ -505,6 +675,17 @@ def main(argv: list[str] | None = None) -> int:
         "--codex-config",
         default=None,
         help="Optional explicit path to Codex config.toml when used with --write-codex-config.",
+    )
+    parser.add_argument(
+        "--write-dsh-config",
+        action="store_true",
+        help="When --target dsh, safely back up and merge the @deepseek-ai/dsh-mcp-client block into cordis.patch.yml.",
+    )
+    parser.add_argument(
+        "--dsh-profile",
+        choices=("auto", "global", "desktop", "web"),
+        default="auto",
+        help="DeepSeek Harness profile target for cordis.patch.yml (default: auto = global + existing desktop/web).",
     )
     parser.add_argument("--dry-run", action="store_true", help="Preview files to write without touching disk.")
     parser.add_argument("--upgrade", action="store_true", help="Upgrade existing installation while preserving configured workspace_dir.")
@@ -544,6 +725,17 @@ def main(argv: list[str] | None = None) -> int:
         elif args.target == "codex":
             cfg_p = Path(args.codex_config) if args.codex_config else (Path.home() / ".codex" / "config.toml")
             effective_ws = _detect_existing_workspace_from_codex_toml(cfg_p, srv)
+        elif args.target == "dsh":
+            dsh_h = _resolve_dsh_home(dest_path)
+            for cand_yml in (
+                dsh_h / "cordis.patch.yml",
+                dsh_h / "aimr-cad-cordis.patch.yml",
+                dsh_h / "profiles" / "desktop" / "cordis.patch.yml",
+                dsh_h / "profiles" / "web" / "cordis.patch.yml",
+            ):
+                effective_ws = _detect_existing_workspace_from_dsh_yaml(cand_yml)
+                if effective_ws:
+                    break
 
     if args.target == "print":
         server_name, entry = build_mcp_server_entry(
@@ -556,6 +748,7 @@ def main(argv: list[str] | None = None) -> int:
             "server_name": server_name,
             "mcp_json": {"mcpServers": {server_name: entry}},
             "codex_toml": format_codex_toml(server_name, entry),
+            "dsh_cordis_patch_yml": format_dsh_cordis_patch_yaml(server_name, entry),
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
@@ -569,6 +762,16 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=bool(args.dry_run),
             write_codex_config=bool(args.write_codex_config),
             codex_config_path=Path(args.codex_config) if args.codex_config else None,
+        )
+    elif args.target == "dsh":
+        res = install_dsh(
+            profile=args.profile,
+            python_exe=args.python_exe,
+            workspace_dir=effective_ws,
+            dest=dest_path,
+            dry_run=bool(args.dry_run),
+            write_dsh_config=bool(args.write_dsh_config),
+            dsh_profile=str(args.dsh_profile or "auto"),
         )
     else:
         handlers = {

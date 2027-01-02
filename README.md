@@ -6,12 +6,12 @@
 
 ### The Mechanical CAD & CAE MCP Plugin for AI Agents
 
-*Turn Antigravity, Claude Code, Codex, Cursor, or Windsurf into a rigorous mechanical CAD engineer — anti-guess drawing audit, editable OpenCASCADE & SolidWorks modeling, 360° dynamic clash checking, 3D shaded cutaways (PNG / GLB / 3MF), GB/T A3 drawings (PDF + DXF), 5-process DFM, and 3D C3D10 FEA. Zero extra AI API keys.*
+*Turn **DeepSeek DSH**, Antigravity, Claude Code, Codex, Cursor, Windsurf, or Cherry Studio into a rigorous mechanical CAD engineer — anti-guess drawing audit, editable OpenCASCADE & SolidWorks modeling, 360° dynamic clash checking, 3D shaded cutaways (PNG / GLB / 3MF), GB/T A3 drawings (PDF + DXF), 5-process DFM, and 3D C3D10 FEA. Zero extra AI API keys.*
 
 <p>
   <a href="https://sumengxx.github.io/aimr-cad/"><img src="https://img.shields.io/badge/Live%203D%20Demo-Try%20in%20Browser-10b981?style=flat-square&logo=webgl&logoColor=white" alt="Live 3D Interactive Demo"></a>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.8.0-0f6a52.svg" alt="Release v1.8.0"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.8.1-0f6a52.svg" alt="Release v1.8.1"></a>
   <a href="#-mcp-profiles--tool-reference"><img src="https://img.shields.io/badge/MCP-41%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 41 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
@@ -100,7 +100,7 @@ General-purpose AI agents can write CAD scripts, yet routinely break on real mec
 
 ## ⚡ Quick Start
 
-Works natively with **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Windsurf** — **100% local, zero extra AI API keys**.
+Works natively with **DeepSeek Harness (`DSH` / `dsh-desktop`)** · **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Windsurf** · **Cherry Studio** — **100% local, zero extra AI API keys**.
 
 ### Option 1 · One-Line Terminal Install *(Recommended)*
 
@@ -109,7 +109,10 @@ Works natively with **Antigravity** · **Claude Code** · **Codex** · **Cursor*
 # Install for Antigravity (default)
 irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
-# Switch target client: codex | claude | cursor
+# Install for DeepSeek Harness (DSH / dsh-desktop — auto-merges cordis.patch.yml + skills)
+$env:AIMR_TARGET="dsh"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
+# Switch target client: dsh | codex | claude | cursor (optional custom PyPI mirror via $env:AIMR_PIP_INDEX_URL)
 $env:AIMR_TARGET="claude"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
 # Upgrade existing install (preserves workspace_dir)
@@ -121,19 +124,24 @@ $env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/m
 # Install for Antigravity (default)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
 
-# Switch target client: codex | claude | cursor
+# Install for DeepSeek Harness (DSH — auto-merges cordis.patch.yml + skills)
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target dsh
+
+# Switch target client: dsh | codex | claude | cursor (add --pip-index-url <mirror> if needed)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
 
 # Upgrade existing install (preserves workspace_dir)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
 ```
 
+> **DeepSeek Harness (`DSH`) Note**: `--target dsh` copies all 3 CAD skills to `~/.dsh/skills/`, installs the 7 engineering red lines to `~/.dsh/AIMR_CAD_RULES.md`, and idempotently merges `@deepseek-ai/dsh-mcp-client` (`transport: stdio`) into `~/.dsh/cordis.patch.yml` (plus existing `desktop`/`web` profiles) with automatic `.bak` backups. Restart `dsh` / `dsh-desktop` or run `dsh --dump-config` to verify.
+
 ### Option 2 · Zero-Typing Install *(Paste to Your AI Agent)*
 
-> Please install the `https://github.com/sumengxx/aimr-cad` mechanical CAD plugin using its official one-line installer (`install.ps1` on Windows PowerShell or `install.sh` on macOS/Linux) targeting my current AI client (`antigravity`, `codex`, `claude`, or `cursor`) with `--profile full`, and verify it passes the environment doctor and live MCP smoke test.
+> Please install the `https://github.com/sumengxx/aimr-cad` mechanical CAD plugin using its official one-line installer (`install.ps1` on Windows PowerShell or `install.sh` on macOS/Linux) targeting my current AI client (`dsh`, `antigravity`, `codex`, `claude`, or `cursor`) with `--profile full`, and verify it passes the environment doctor and live MCP smoke test.
 
 <details>
-<summary><b>Option 3 · Manual Git Clone & Custom Client Registration</b></summary>
+<summary><b>Option 3 · Manual Git Clone, Custom Client Registration & Cherry Studio / Generic MCP</b></summary>
 
 ```bash
 git clone https://github.com/sumengxx/aimr-cad.git
@@ -149,10 +157,13 @@ python -m venv .venv
 python -B -X utf8 tools/install_agent_plugin.py --check
 
 # 2. Register into your AI client
+python -B -X utf8 tools/install_agent_plugin.py --target dsh --profile full --write-dsh-config
 python -B -X utf8 tools/install_agent_plugin.py --target antigravity --profile full
 python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full --write-codex-config
 python -B -X utf8 tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
 python -B -X utf8 tools/install_agent_plugin.py --target cursor --profile full --workspace-dir /path/to/your-project
+
+# 3. Cherry Studio / Cline / any stdio MCP client: print ready-to-paste JSON, TOML & DSH YAML
 python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
 ```
 
@@ -213,7 +224,7 @@ flowchart LR
 
 | Profile | Server Name | Scope | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.8.0` | **41 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.8.1` | **41 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
 | `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **32 zero-COM tools · 5 resources · 3 prompts** (pure open-source CAD/CAE/drawings) | Windows / macOS / Linux |
 | `--profile solidworks` | `aimr-solidworks-agent` | **9 tools · 5 resources · 2 prompts** (drawing crop, guarded SW build, in-place edit, editable assembly) | Windows + SolidWorks 2020–2025 |
 
@@ -265,7 +276,7 @@ py -3.13 tools/desktop_shell.py   # or: py -3.13 run_web.py
 
 ## 🗺️ Roadmap
 
-- [x] Dual-core MCP server (`41` tools · `10` resources · `5` prompts) across Antigravity, Claude Code, Codex, Cursor & Windsurf
+- [x] Dual-core MCP server (`41` tools · `10` resources · `5` prompts) across DeepSeek DSH, Antigravity, Claude Code, Codex, Cursor, Windsurf & Cherry Studio
 - [x] Zero-COM 3D shaded cutaway renderer (`PNG` + `.glb` + `.3mf`), standalone offline WebGL `.html` viewer & cross-platform anti-guess reconstruction audit
 - [x] Guarded in-place SolidWorks editing & fillet/chamfer finishing (`solidworks_edit_part`)
 - [x] 128-instance 3D assemblies with 360° coupled gear-mesh sweeps & grouped GB/T A3 BOM drawings

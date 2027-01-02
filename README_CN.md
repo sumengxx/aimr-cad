@@ -6,12 +6,12 @@
 
 ### 面向 AI Agent 的机械 CAD / CAE 工程插件（MCP）
 
-*让 Antigravity、Claude Code、Codex、Cursor、Windsurf 直接拥有严谨的机械工程大脑——防瞎猜读图审计、纯开源 OpenCASCADE 与受守卫 SolidWorks 双核建模、360° 联动防碰、零 COM 3D 剖切渲染（PNG / GLB / 3MF）、国标 A3 工程图（PDF + 8 图层 DXF）、5 工艺 DFM 与 3D 二阶 C3D10 有限元。**无需任何额外 AI API Key**。*
+*让 **DeepSeek DSH**、Antigravity、Claude Code、Codex、Cursor、Windsurf、Cherry Studio 直接拥有严谨的机械工程大脑——防瞎猜读图审计、纯开源 OpenCASCADE 与受守卫 SolidWorks 双核建模、360° 联动防碰、零 COM 3D 剖切渲染（PNG / GLB / 3MF）、国标 A3 工程图（PDF + 8 图层 DXF）、5 工艺 DFM 与 3D 二阶 C3D10 有限元。**无需任何额外 AI API Key**。*
 
 <p>
   <a href="https://sumengxx.github.io/aimr-cad/"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%203D%20%E4%BA%A4%E4%BA%92%E8%AF%95%E7%8E%A9-%E7%82%B9%E5%87%BB%E7%9B%B4%E8%BE%BE-10b981?style=flat-square&logo=webgl&logoColor=white" alt="在线 3D 交互试玩"></a>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.8.0-0f6a52.svg" alt="Release v1.8.0"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.8.1-0f6a52.svg" alt="Release v1.8.1"></a>
   <a href="#-mcp-配置档与工具总览"><img src="https://img.shields.io/badge/MCP-41%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 41 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
@@ -100,16 +100,19 @@
 
 ## ⚡ 快速安装
 
-原生支持 **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Windsurf** —— **100% 本地运行，无需单独配置中转 API Key**。
+原生支持 **DeepSeek Harness (`DSH` / `dsh-desktop`)** · **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Windsurf** · **Cherry Studio** —— **100% 本地运行，复用你当前 AI 模型/DeepSeek API，无需任何额外中转 Key**。
 
-### 方式 1 · 一行终端命令自动装好 *（推荐）*
+### 方式 1 · 一行终端命令自动装好 *（推荐，国内支持清华镜像加速）*
 
 **Windows（PowerShell 5.1 / 7+）：**
 ```powershell
+# 🇨🇳 DeepSeek Harness (DSH / dsh-desktop) 一键接入 + 清华 PyPI 镜像加速（自动写 cordis.patch.yml 并拷贝全部技能）
+$env:AIMR_TARGET="dsh"; $env:AIMR_PIP_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
 # 默认安装到 Antigravity
 irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
-# 切换客户端：codex | claude | cursor（同时绑定当前工程目录为安全工作区）
+# 切换其他客户端：dsh | codex | claude | cursor（同时绑定当前工程目录为安全工作区）
 $env:AIMR_TARGET="claude"; $env:AIMR_WORKSPACE_DIR="$PWD"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
 # 一键增量升级（自动保留原有工作区配置）
@@ -118,29 +121,34 @@ $env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/m
 
 **macOS / Linux（Bash）：**
 ```bash
+# 🇨🇳 DeepSeek Harness (DSH) 一键接入 + 清华 PyPI 镜像加速
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target dsh --pip-index-url https://pypi.tuna.tsinghua.edu.cn/simple
+
 # 默认安装到 Antigravity
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
 
-# 切换客户端：codex | claude | cursor
+# 切换其他客户端：dsh | codex | claude | cursor
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
 
 # 一键增量升级（自动保留原有工作区配置）
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
 ```
 
-### 方式 2 · 零敲命令，直接发一句话给你的 AI 自己装
+> **DeepSeek DSH 说明**：`--target dsh` 会自动将 3 套机械技能写入 `~/.dsh/skills/`、7 条防瞎猜红线写入 `~/.dsh/AIMR_CAD_RULES.md`，并以可幂等更新且自动备份 `.bak` 的方式把 `@deepseek-ai/dsh-mcp-client`（`transport: stdio`）安全合并进 `~/.dsh/cordis.patch.yml`（及已存在的 `profiles/desktop`、`profiles/web`）。重启 `dsh` / `dsh-desktop` 或执行 `dsh --dump-config` 即可生效！
 
-> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows PowerShell 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`antigravity` / `codex` / `claude` / `cursor`），使用 `--profile full`，并完成环境体检与 MCP 冒烟验证。
+### 方式 2 · 零敲命令，直接发一句话给你的 AI（DSH / Antigravity / Claude 等）自己装
+
+> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows PowerShell 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`dsh` / `antigravity` / `codex` / `claude` / `cursor`），国内环境可加清华源 `https://pypi.tuna.tsinghua.edu.cn/simple`，使用 `--profile full`，并完成环境体检与 MCP 冒烟验证。
 
 <details>
-<summary><b>方式 3 · 手动克隆与自定义注册</b></summary>
+<summary><b>方式 3 · 手动克隆、自定义注册 & Cherry Studio / Cline 通用 MCP 配置</b></summary>
 
 ```bash
 git clone https://github.com/sumengxx/aimr-cad.git
 cd aimr-cad
 python -m venv .venv
 
-# Windows (PowerShell)
+# Windows (PowerShell，国内可加 -i https://pypi.tuna.tsinghua.edu.cn/simple)
 .\.venv\Scripts\python.exe -m pip install -r requirements-plugin.txt
 # macOS / Linux
 ./.venv/bin/python -m pip install -r requirements-plugin.txt
@@ -149,12 +157,17 @@ python -m venv .venv
 python -B -X utf8 tools/install_agent_plugin.py --check
 
 # 2. 注册到指定 AI 客户端
+python -B -X utf8 tools/install_agent_plugin.py --target dsh --profile full --write-dsh-config
 python -B -X utf8 tools/install_agent_plugin.py --target antigravity --profile full
 python -B -X utf8 tools/install_agent_plugin.py --target codex --profile full --write-codex-config
 python -B -X utf8 tools/install_agent_plugin.py --target claude --profile full --workspace-dir /path/to/your-project
 python -B -X utf8 tools/install_agent_plugin.py --target cursor --profile full --workspace-dir /path/to/your-project
+
+# 3. Cherry Studio / Cline / 任何支持 stdio MCP 的 DeepSeek 客户端：一键打印即粘即用的 JSON / YAML 配置
 python -B -X utf8 tools/install_agent_plugin.py --target print --profile full
 ```
+
+在 **Cherry Studio（搭配 DeepSeek API）** 中：打开「设置 → MCP 服务器 → 添加服务器 → 类型选 STDIO」，直接填入上面 `--target print` 输出的 `command`、`args` 与 `env`（`PYTHONUTF8=1`、`AIMR_OFFLINE=1`）即可在对话中直接调用全部 41 个机械 CAD/CAE 工具。
 
 </details>
 
@@ -213,7 +226,7 @@ flowchart LR
 
 | 启动模式 | 服务名 | 能力范围 | 运行平台 |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.8.0` | **41 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
+| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.8.1` | **41 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
 | `--profile open` *（默认）* | `ai-modeling-robot` `2.0.0` | **32 个纯开源零 COM 工具 · 5 个资源 · 3 个提示模板** | Windows / macOS / Linux |
 | `--profile solidworks` | `aimr-solidworks-agent` | **9 个原生受守卫工具 · 5 个资源 · 2 个提示模板**（图纸裁切、防瞎猜预检、单 PID 建模、原地改参补圆角、可编辑装配） | Windows + SolidWorks 2020–2025 |
 
@@ -265,7 +278,7 @@ py -3.13 tools/desktop_shell.py   # 或 py -3.13 run_web.py
 
 ## 🗺️ 路线图
 
-- [x] 双核 MCP 引擎（`41` 工具 · `10` 资源 · `5` 模板）适配 Antigravity / Claude Code / Codex / Cursor / Windsurf
+- [x] 双核 MCP 引擎（`41` 工具 · `10` 资源 · `5` 模板）原生适配 DeepSeek DSH / Antigravity / Claude Code / Codex / Cursor / Windsurf / Cherry Studio
 - [x] 跨平台零 COM 3D 剖切渲染（`PNG` + `.glb` + `.3mf`）、单文件离线 WebGL 3D 交互浏览器（`.html`）与纯开源防瞎猜重建审计闭环
 - [x] 受守卫 SolidWorks 在位改参与圆角/倒角收尾（`solidworks_edit_part`）
 - [x] 128 实例多件装配、360° 齿轮联动防碰与自动合行 GB/T A3 装配图

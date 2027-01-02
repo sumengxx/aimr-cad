@@ -1,8 +1,8 @@
 # AIMR Mechanical CAD Agent Plugin (`aimr-cad`)
 
-> **Turn any AI coding/chat agent (Antigravity, Codex, Claude Code, Cursor, Windsurf) into a rigorous mechanical CAD engineer — no separate AI API key or standalone CAD UI required.**
+> **Turn any AI coding/chat agent (DeepSeek DSH, Antigravity, Codex, Claude Code, Cursor, Windsurf, Cherry Studio) into a rigorous mechanical CAD engineer — no separate AI API key or standalone CAD UI required.**
 >
-> **让任何常用 AI Agent（Antigravity / Codex / Claude Code / Cursor）直接具备「防瞎猜读图 + 可编辑 SolidWorks/OpenCASCADE 建模 + 独立 B-rep 验收 + 可编辑装配 + 国标出图/DFM/3D 有限元」能力，无需单独配中转 Key。**
+> **让任何常用 AI Agent（DeepSeek DSH / Antigravity / Codex / Claude Code / Cursor / Cherry Studio）直接具备「防瞎猜读图 + 可编辑 SolidWorks/OpenCASCADE 建模 + 独立 B-rep 验收 + 可编辑装配 + 国标出图/DFM/3D 有限元」能力，无需单独配中转 Key。**
 
 ---
 
@@ -28,12 +28,15 @@ General-purpose multimodal AI agents are great at conversing and writing code, y
 
 ### Option A · Tell Your AI Agent (一句话让 AI 自己装)
 
-> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`antigravity` / `codex` / `claude` / `cursor`），使用 `--profile full`，并完成体检与 MCP 冒烟测试。
+> 请帮我自动安装 `https://github.com/sumengxx/aimr-cad` 机械 CAD 插件：根据当前系统运行官方一键安装脚本（Windows 运行 `install.ps1`，macOS/Linux 运行 `install.sh`），目标客户端选当前正在使用的 AI 客户端（`dsh` / `antigravity` / `codex` / `claude` / `cursor`），国内环境可附加清华 PyPI 镜像，使用 `--profile full`，并完成体检与 MCP 冒烟测试。
 
 ### Option B · One-Line Terminal Command / 一行终端命令自动装好
 
 ```powershell
-# Windows PowerShell (Antigravity default; set $env:AIMR_TARGET="codex"|"claude"|"cursor" to switch)
+# Windows PowerShell — DeepSeek Harness (DSH / dsh-desktop) + Tsinghua PyPI mirror
+$env:AIMR_TARGET="dsh"; $env:AIMR_PIP_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
+
+# Windows PowerShell (Antigravity default; set $env:AIMR_TARGET="dsh"|"codex"|"claude"|"cursor" to switch)
 irm https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.ps1 | iex
 
 # Upgrade existing installation (preserves workspace_dir)
@@ -41,7 +44,10 @@ $env:AIMR_UPGRADE="1"; irm https://raw.githubusercontent.com/sumengxx/aimr-cad/m
 ```
 
 ```bash
-# macOS / Linux Bash (pass --target codex|claude|cursor --workspace-dir "$PWD" as needed)
+# macOS / Linux Bash — DeepSeek Harness (DSH) + optional PyPI mirror
+curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target dsh --pip-index-url https://pypi.tuna.tsinghua.edu.cn/simple
+
+# macOS / Linux Bash (pass --target dsh|codex|claude|cursor --workspace-dir "$PWD" as needed)
 curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
 
 # Upgrade existing installation (preserves workspace_dir)
@@ -77,6 +83,9 @@ python tools/install_agent_plugin.py --check
 Use `--profile full` (default: OpenCASCADE + SolidWorks), `--profile open` (pure cross-platform zero-COM), or `--profile solidworks` (SolidWorks-only minimal toolset). Optionally bind `--workspace-dir <your-cad-project>` so drawings and deliverables across all 41 tools stay inside your own project folder!
 
 ```bash
+# DeepSeek Harness DSH (~/.dsh/skills/ + safely backs up & merges ~/.dsh/cordis.patch.yml)
+python tools/install_agent_plugin.py --target dsh --profile full --write-dsh-config
+
 # Antigravity (~/.gemini/config/plugins/aimr-cad/)
 python tools/install_agent_plugin.py --target antigravity --profile full
 

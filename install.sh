@@ -3,6 +3,8 @@
 #
 # Quick start:
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target dsh
+#   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target dsh --pip-index-url https://pypi.tuna.tsinghua.edu.cn/simple
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target codex
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --target claude --workspace-dir "$PWD"
 #   curl -fsSL https://raw.githubusercontent.com/sumengxx/aimr-cad/main/install.sh | bash -s -- --upgrade
@@ -16,6 +18,8 @@ TARGET="${AIMR_TARGET:-antigravity}"
 PROFILE="${AIMR_PROFILE:-full}"
 INSTALL_DIR="${AIMR_INSTALL_DIR:-$HOME/.aimr-cad}"
 WORKSPACE_DIR="${AIMR_WORKSPACE_DIR:-}"
+DSH_PROFILE="${AIMR_DSH_PROFILE:-auto}"
+PIP_INDEX_URL="${AIMR_PIP_INDEX_URL:-}"
 REF="${AIMR_REF:-main}"
 UPGRADE="${AIMR_UPGRADE:-0}"
 SKIP_SMOKE="${AIMR_SKIP_SMOKE:-0}"
@@ -28,14 +32,16 @@ Usage:
   install.sh [options]
 
 Options:
-  --target <antigravity|codex|claude|cursor|print>  Target AI client (default: antigravity)
-  --profile <full|open|solidworks>                  MCP tool profile (default: full)
-  --install-dir <path>                              Local plugin checkout directory (default: ~/.aimr-cad)
-  --workspace-dir <path>                            Optional authorized CAD project workspace directory
-  --ref <branch|tag>                                Git branch or release tag (default: main)
-  --upgrade                                         Upgrade existing checkout & preserve workspace_dir
-  --skip-smoke                                      Skip live MCP stdio smoke verification
-  -h, --help                                        Show this help message
+  --target <antigravity|dsh|codex|claude|cursor|print>  Target AI client (default: antigravity)
+  --profile <full|open|solidworks>                      MCP tool profile (default: full)
+  --install-dir <path>                                  Local plugin checkout directory (default: ~/.aimr-cad)
+  --workspace-dir <path>                                Optional authorized CAD project workspace directory
+  --dsh-profile <auto|global|desktop|web>               DeepSeek Harness profile target (default: auto)
+  --pip-index-url <url>                                 Optional custom PyPI mirror URL (e.g. Tsinghua Tuna)
+  --ref <branch|tag>                                    Git branch or release tag (default: main)
+  --upgrade                                             Upgrade existing checkout & preserve workspace_dir
+  --skip-smoke                                          Skip live MCP stdio smoke verification
+  -h, --help                                            Show this help message
 EOF
 }
 
@@ -45,6 +51,8 @@ while [[ $# -gt 0 ]]; do
     --profile)       PROFILE="$2"; shift 2 ;;
     --install-dir)   INSTALL_DIR="$2"; shift 2 ;;
     --workspace-dir) WORKSPACE_DIR="$2"; shift 2 ;;
+    --dsh-profile)   DSH_PROFILE="$2"; shift 2 ;;
+    --pip-index-url) PIP_INDEX_URL="$2"; shift 2 ;;
     --ref)           REF="$2"; shift 2 ;;
     --upgrade)       UPGRADE="1"; shift ;;
     --skip-smoke)    SKIP_SMOKE="1"; shift ;;
@@ -54,13 +62,18 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TARGET" in
-  antigravity|codex|claude|cursor|print) ;;
-  *) echo "Invalid --target: $TARGET (choose antigravity, codex, claude, cursor, or print)" >&2; exit 1 ;;
+  antigravity|dsh|codex|claude|cursor|print) ;;
+  *) echo "Invalid --target: $TARGET (choose antigravity, dsh, codex, claude, cursor, or print)" >&2; exit 1 ;;
 esac
 
 case "$PROFILE" in
   full|open|solidworks) ;;
   *) echo "Invalid --profile: $PROFILE (choose full, open, or solidworks)" >&2; exit 1 ;;
+esac
+
+case "$DSH_PROFILE" in
+  auto|global|desktop|web) ;;
+  *) echo "Invalid --dsh-profile: $DSH_PROFILE (choose auto, global, desktop, or web)" >&2; exit 1 ;;
 esac
 
 step() {
@@ -146,8 +159,13 @@ VENV_PY="${VENV_DIR}/bin/python"
 if [[ ! -x "$VENV_PY" ]]; then
   "$PYTHON_BIN" -m venv "$VENV_DIR"
 fi
-"$VENV_PY" -m pip install --upgrade pip --disable-pip-version-check
-"$VENV_PY" -m pip install -r "${INSTALL_DIR}/requirements-plugin.txt" --disable-pip-version-check
+PIP_FLAGS=(--disable-pip-version-check)
+if [[ -n "$PIP_INDEX_URL" ]]; then
+  echo "Using custom PyPI index: ${PIP_INDEX_URL}"
+  PIP_FLAGS+=(-i "$PIP_INDEX_URL")
+fi
+"$VENV_PY" -m pip install --upgrade pip "${PIP_FLAGS[@]}"
+"$VENV_PY" -m pip install -r "${INSTALL_DIR}/requirements-plugin.txt" "${PIP_FLAGS[@]}"
 
 step "4/5 Running environment doctor & registering plugin for '${TARGET}'"
 INSTALLER_PY="${INSTALL_DIR}/tools/install_agent_plugin.py"
@@ -159,6 +177,9 @@ if [[ "$UPGRADE" == "1" ]]; then
 fi
 if [[ "$TARGET" == "codex" ]]; then
   INSTALL_ARGS+=(--write-codex-config)
+fi
+if [[ "$TARGET" == "dsh" ]]; then
+  INSTALL_ARGS+=(--write-dsh-config --dsh-profile "$DSH_PROFILE")
 fi
 if [[ -n "$WORKSPACE_DIR" ]]; then
   INSTALL_ARGS+=(--workspace-dir "$WORKSPACE_DIR")
@@ -178,5 +199,9 @@ echo "============================================================"
 echo "  [OK] ${INSTALLED_VER} installed and verified (${MODE_LABEL})!"
 echo "  Install Dir : ${INSTALL_DIR}"
 echo "  Target Host : ${TARGET} (profile: ${PROFILE})"
-echo "  Next Step   : Reload or restart ${TARGET} to activate aimr-cad."
+if [[ "$TARGET" == "dsh" ]]; then
+  echo "  Next Step   : Restart DeepSeek Harness (dsh / dsh-desktop) or run 'dsh --dump-config' to verify."
+else
+  echo "  Next Step   : Reload or restart ${TARGET} to activate aimr-cad."
+fi
 echo "============================================================"

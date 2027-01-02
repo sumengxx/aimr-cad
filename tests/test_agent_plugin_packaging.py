@@ -186,6 +186,125 @@ class AgentPluginPackagingTests(unittest.TestCase):
             self.assertTrue((cur_dir / ".cursor" / "mcp.json").is_file())
             self.assertTrue((cur_dir / ".cursor" / "rules" / "aimr-cad.mdc").is_file())
 
+    def test_installer_deepseek_dsh_target_and_idempotent_cordis_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ws = base / "dsh_cad_ws"
+            ws.mkdir()
+            dsh_home = base / "dsh_home"
+
+            # Dry-run writes nothing
+            dry = installer.install_dsh(
+                profile="full",
+                python_exe=sys.executable,
+                workspace_dir=str(ws),
+                dest=dsh_home,
+                dry_run=True,
+                write_dsh_config=True,
+                dsh_profile="auto",
+            )
+            self.assertTrue(dry["dry_run"])
+            self.assertFalse(dsh_home.exists())
+
+            # Seed existing global + desktop/web profiles
+            (dsh_home / "profiles" / "desktop").mkdir(parents=True)
+            (dsh_home / "profiles" / "web").mkdir(parents=True)
+            global_yml = dsh_home / "cordis.patch.yml"
+            global_yml.write_text(
+                "# User DSH Cordis overrides\n- insert:\n    - id: user-plugin\n      name: '@user/custom-plugin'\n",
+                encoding="utf-8",
+            )
+            desktop_yml = dsh_home / "profiles" / "desktop" / "cordis.patch.yml"
+            desktop_yml.write_text("- insert:\n    - id: desktop-only\n      name: '@user/desktop-plugin'\n", encoding="utf-8")
+
+            res = installer.install_dsh(
+                profile="full",
+                python_exe=sys.executable,
+                workspace_dir=str(ws),
+                dest=dsh_home,
+                dry_run=False,
+                write_dsh_config=True,
+                dsh_profile="auto",
+            )
+            self.assertEqual(res["target"], "dsh")
+            self.assertTrue((dsh_home / "skills" / "cad-drawing-reconstruction" / "SKILL.md").is_file())
+            self.assertTrue((dsh_home / "skills" / "cad-editable-assembly" / "SKILL.md").is_file())
+            self.assertTrue((dsh_home / "skills" / "cad-gb-standards-and-verify" / "SKILL.md").is_file())
+            self.assertTrue((dsh_home / "AIMR_CAD_RULES.md").is_file())
+            self.assertTrue((dsh_home / "aimr-cad-cordis.patch.yml").is_file())
+            self.assertEqual(len(res["dsh_configs"]), 3)
+            self.assertTrue((dsh_home / "cordis.patch.yml.bak").is_file())
+            self.assertTrue((dsh_home / "profiles" / "desktop" / "cordis.patch.yml.bak").is_file())
+
+            g_txt = global_yml.read_text(encoding="utf-8")
+            self.assertIn("user-plugin", g_txt)
+            self.assertIn("@deepseek-ai/dsh-mcp-client", g_txt)
+            self.assertIn("serverName: aimr_cad_plugin", g_txt)
+            self.assertIn("transport: stdio", g_txt)
+            self.assertIn(str(ws.resolve()), g_txt)
+            self.assertEqual(g_txt.count("# >>> aimr-cad-mcp >>>"), 1)
+
+            d_txt = desktop_yml.read_text(encoding="utf-8")
+            self.assertIn("desktop-only", d_txt)
+            self.assertIn("@deepseek-ai/dsh-mcp-client", d_txt)
+            self.assertTrue((dsh_home / "profiles" / "web" / "cordis.patch.yml").is_file())
+
+            # Optional PyYAML structural sanity check when PyYAML is available
+            try:
+                import yaml  # type: ignore
+
+                parsed = yaml.safe_load(g_txt)
+                self.assertIsInstance(parsed, list)
+                self.assertEqual(len(parsed), 2)
+                aimr_entry = parsed[1]["insert"][0]
+                self.assertEqual(aimr_entry["name"], "@deepseek-ai/dsh-mcp-client")
+                self.assertEqual(aimr_entry["config"]["env"]["AIMR_USER_WORKSPACE"], str(ws.resolve()))
+            except ImportError:
+                pass
+
+            # Re-running must be strictly idempotent (zero duplicate blocks)
+            res2 = installer.install_dsh(
+                profile="open",
+                python_exe=sys.executable,
+                workspace_dir=str(ws),
+                dest=dsh_home,
+                dry_run=False,
+                write_dsh_config=True,
+                dsh_profile="auto",
+            )
+            self.assertTrue(all(cfg["replaced_existing"] for cfg in res2["dsh_configs"]))
+            g_txt2 = global_yml.read_text(encoding="utf-8")
+            self.assertEqual(g_txt2.count("# >>> aimr-cad-mcp >>>"), 1)
+            self.assertIn("serverName: ai_modeling_robot", g_txt2)
+            self.assertIn("user-plugin", g_txt2)
+
+            # CLI --upgrade without --workspace-dir must preserve saved AIMR_USER_WORKSPACE
+            proc_up = subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    "-X",
+                    "utf8",
+                    str(INSTALLER),
+                    "--target",
+                    "dsh",
+                    "--profile",
+                    "full",
+                    "--dest",
+                    str(dsh_home),
+                    "--write-dsh-config",
+                    "--upgrade",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=20,
+                check=True,
+            )
+            up_data = json.loads(proc_up.stdout)
+            self.assertTrue(up_data["upgraded"])
+            self.assertEqual(up_data["preserved_workspace_dir"], str(ws.resolve()))
+
     def test_installer_cli_print_and_check(self):
         proc_chk = subprocess.run(
             [sys.executable, "-B", "-X", "utf8", str(INSTALLER), "--check", "--json"],
@@ -209,6 +328,7 @@ class AgentPluginPackagingTests(unittest.TestCase):
         data_pr = json.loads(proc_pr.stdout)
         self.assertEqual(data_pr["server_name"], "aimr-cad-plugin")
         self.assertIn("aimr-cad-plugin", data_pr["mcp_json"]["mcpServers"])
+        self.assertIn("@deepseek-ai/dsh-mcp-client", data_pr["dsh_cordis_patch_yml"])
 
     def test_plugin_files_have_no_personal_paths_or_secrets(self):
         scan_files = [
@@ -221,6 +341,7 @@ class AgentPluginPackagingTests(unittest.TestCase):
             ROOT / ".github" / "workflows" / "plugin-ci.yml",
             ROOT / "docs" / "SolidWorks Agent 插件.md",
             ROOT / "README.md",
+            ROOT / "README_CN.md",
             ROOT / "CHANGELOG.md",
         ]
         for path in scan_files:
@@ -246,6 +367,10 @@ class AgentPluginPackagingTests(unittest.TestCase):
         self.assertNotIn(b"\r\n", sh_bytes, "install.sh must use LF line endings only")
         self.assertIn(b"sumengxx/aimr-cad", ps1_bytes)
         self.assertIn(b"sumengxx/aimr-cad", sh_bytes)
+        self.assertIn(b"dsh", ps1_bytes)
+        self.assertIn(b"dsh", sh_bytes)
+        self.assertIn(b"AIMR_PIP_INDEX_URL", ps1_bytes)
+        self.assertIn(b"AIMR_PIP_INDEX_URL", sh_bytes)
         # PowerShell 5.1 `irm ... | iex` rejects top-level [ValidateSet(...)] / [CmdletBinding()]
         self.assertNotIn(b"[ValidateSet(", ps1_bytes)
         self.assertNotIn(b"[CmdletBinding(", ps1_bytes)
