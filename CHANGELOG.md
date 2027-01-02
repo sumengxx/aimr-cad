@@ -4,6 +4,32 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.9.0] - 2027-01-03 — 43 MCP 工具里程碑：16 类工业传动标准件族 / 精确 B-Rep 3×3 惯性张量与 ROS URDF & MuJoCo 导出 / 零 CDN 交互式 3D WebGL 有限元动画 HTML / STEP AP242 语义 PMI & ISO 1101 形位公差 / OCC 环形圆角防误杀修复
+
+### Added — 全部路线图闭环清空 + 2 个全新零 COM MCP 工具（`--profile open` 32 → **34** 工具，`--profile full` 41 → **43** 工具）
+- **1. 工业传动 COTS 标准件库扩容至 16 大族（`src/core/cots_transmission_parts.py`, `src/core/cots_standard_parts.py`）**：
+  - 在 `generate_cots_standard_part` 中新增 4 类真实 3D 水密（`bodies=1, warnings=[]`）传动标准件：
+    - `helical_gear`（GB/T 1357 渐开线斜齿轮：3 截面平滑 $C^1$ 螺旋扭转放样，支持法向模数 $m_n$、螺旋角 $\beta$、`RH`/`LH` 旋向与键槽）；
+    - `bevel_gear`（GB/T 12368 90° 轴交角直齿锥齿轮：按传动比 $z_1:z_2$ 精确计算分锥角 $\delta = \arctan(z_1/z_2)$，大小端渐开线锥面放样 + 后置轮毂与键槽）；
+    - `timing_pulley`（ISO 13050 / HTD 同步带轮：支持 `GT2` / `3M` / `5M` / `8M` 齿形、双侧挡边、轮毂与径向紧定螺钉孔）；
+    - `shaft_coupling`（支持 `GB/T 5272` 三爪梅花弹性联轴器 `jaw` 与 `GB/T 5843` 止口凸缘刚性联轴器 `rigid_flange`，含键槽、紧定螺钉/螺栓孔圆周阵）。
+- **2. MCP 工具 #42 `analyze_mass_properties_and_urdf` — 精确 B-Rep 质量惯性张量与机器人仿真 XML 导出（`src/core/mass_properties_urdf.py`, `src/core/mcp_cad_engine.py`）**：
+  - 直接通过 OpenCASCADE 精确曲面积分计算任意单件或多材料装配 `.STEP` 的体积、表面积、质心、关于质心与世界原点的完整 3×3 对称惯性张量（`kg·mm²` 与 SI `kg·m²`）、特征值分解主转动惯量 $I_1 \le I_2 \le I_3$、右手主轴系与单位四元数 $(w,x,y,z)$、回转半径及多材料平行轴定理（Steiner Theorem）聚合；
+  - 内置物理有效性门禁（对称正定 SPD 与三角不等式检验）与防瞎猜材料红线（拒绝未知合金名），一键输出即贴即用的 **ROS URDF (`<inertial>` / `<link>`)** 与 **MuJoCo MJCF (`<inertial>`)** XML。
+- **3. 零 CDN 交互式 3D WebGL 有限元应力云图与动态变形 HTML 导出器（`src/core/occ_html_viewer.py`, `src/core/assembly_fea_engine.py`, `src/core/mcp_cad_engine.py`）**：
+  - `run_fea_c3d10` 与 `run_assembly_fea_c3d10` 同步新增 `render_interactive_html=true`：导出单个自包含离线 WebGL 1.0 `.html`（零外部 CDN、Base64 Float32 缓冲、GPU 顶点着色器实时变形 `aPos + aDisp * uScale`），内置 Turbo Von Mises 应力 / Plasma 位移标量场切换、变形放大倍率滑块、谐波脉动播放/暂停、未变形透明线框叠加、X/Y/Z 实时片元剖切面与一键 PNG 截图。
+- **4. MCP 工具 #43 `annotate_step_pmi_gdt` — STEP AP242 语义 PMI / ISO 1101 形位公差标注与 CMM 检测计划（`src/core/step_pmi_gdt.py`, `src/core/mcp_cad_engine.py`）**：
+  - 自动解析 `.STEP` 真实 B-rep 平面/内外圆柱特征面，按语义选择器（`z_min`、`largest_bore`、`bore_d=10`、`x_min` 等）绑定 A/B/C 基准与 12 类 ISO 1101 / GB/T 1182 形位公差；
+  - 强制执行 ISO 1101 规则校验（形状公差如平面度/圆柱度严禁挂接基准），精确计算 MMC/LMC 补偿公差与最大实体实效边界（Virtual Condition），输出升级为 AP242 Schema 头并内嵌 `/* AIMR_AP242_PMI_BEGIN ... */` 语义块的 `.step`、CMM 三坐标检测计划 JSON 及前景防遮挡 3D PMI 标注图 PNG。
+
+### Fixed
+- **修复 OpenCASCADE 环形圆角 `exploded_fillet_bbox` 误拒与 Workbench CI 回归（`src/core/occ_builder.py`, `tests/test_workbench_topology_and_arch.py`）**：
+  - `_commit_new_vols` 新增 `_sampled_surface_bbox()`（5×5 UV 真实曲面点采样）：当 OpenCASCADE NURBS 控制多边形粗包围盒（如环形圆角 `R / cos(π/8) = 1.0824·R`）超限但真实评估曲面未外扩时不再误判为飞点圆角；同步解除 `test_workbench_topology_and_arch.py` 对旧版 24 工具数的硬编码，恢复全量 Workbench + Plugin 双 CI 100% 绿灯。
+- **新增跨平台端到端回归测试（`tests/test_v190_drivetrain_inertia_fea_html_and_pmi.py`, `.github/workflows/plugin-ci.yml`）**：
+  - 完整覆盖 4 类新传动标准件、解析圆柱惯性张量与 URDF/MuJoCo 校验、单件/多材料交互式 WebGL FEA HTML（含 `node --check` 零语法错误验证）及 AP242 PMI/ISO 1101 校验并纳入 Ubuntu + Windows 双平台 CI。
+
+---
+
 ## [Plugin 1.8.1] - 2027-01-02 — DeepSeek Harness (`DSH`) 原生一键接入 + 国内 PyPI 镜像加速支持
 
 ### Added

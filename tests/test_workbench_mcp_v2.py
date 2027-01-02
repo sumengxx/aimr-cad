@@ -103,7 +103,7 @@ class TestMcpV2Server(unittest.TestCase):
         tools_r = mcp.handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         tools = tools_r["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(len(tools), 32)
+        self.assertEqual(len(tools), 34)
         self.assertTrue(
             {
                 "occ_validate_and_autofix",
@@ -131,6 +131,8 @@ class TestMcpV2Server(unittest.TestCase):
                 "analyze_wall_thickness",
                 "run_assembly_fea_c3d10",
                 "recognize_step_features",
+                "analyze_mass_properties_and_urdf",
+                "annotate_step_pmi_gdt",
                 "occ_slice_section",
                 "check_instruction",
                 "build_part",

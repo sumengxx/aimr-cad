@@ -334,6 +334,7 @@ def run_assembly_fea_c3d10(
     h_max_mm: float | None = None,
     max_dofs: int = 45000,
     render_stress_png: bool = False,
+    render_interactive_html: bool = False,
     deform_scale: float | None = None,
     out_dir: str | Path | None = None,
     assembly_name: str = "AIMR_MultiMaterial_Assembly",
@@ -683,14 +684,14 @@ def run_assembly_fea_c3d10(
         modal_res["total_mass_kg"] = round(tot_mass_kg, 4)
         first_freq_hz = modal_res.get("first_natural_freq_hz")
 
-    # 8. Optional 2x2 Assembly Von Mises Stress + Exaggerated Deformation PNG
+    # 8. Optional 2x2 Assembly Von Mises Stress PNG & Interactive 3D WebGL FEA HTML
     stress_png_path: str | None = None
-    if render_stress_png:
+    interactive_html_path: str | None = None
+    if render_stress_png or render_interactive_html:
         bdy_t6 = wfea._extract_boundary_t6_faces(nodes, tets)
         surf_tris = bdy_t6[:, :3]
         target_dir = Path(out_dir).resolve() if out_dir else (Path(norm_parts[0]["step_path"]).resolve().parent / "assembly_fea")
         target_dir.mkdir(parents=True, exist_ok=True)
-        out_png = target_dir / f"{assembly_name}_assembly_fea_stress_3d.png"
         load_tags = []
         if has_mech_force:
             load_tags.append(f"F={np.linalg.norm(load_vector_n):.0f}N")
@@ -701,22 +702,45 @@ def run_assembly_fea_c3d10(
         if has_thermal:
             load_tags.append(f"ΔT={float(delta_temp_c):+g}°C")
         title_str = f"{assembly_name} ({n_parts} Parts Multi-Material C3D10 · {' + '.join(load_tags)} · Gov: {governing_part_id})"
-        wfea.render_fea_stress_views(
-            nodes,
-            surf_tris,
-            node_vm,
-            out_png,
-            title=title_str,
-            yield_mpa=governing_yield,
-            eng_vm_mpa=governing_vm,
-            max_disp_mm=max_disp_mm,
-            safety_factor=min_sf,
-            mesh_converged=None,
-            first_freq_hz=first_freq_hz,
-            u_xyz=u_xyz,
-            deform_scale=deform_scale,
-        )
-        stress_png_path = str(out_png)
+        if render_stress_png:
+            out_png = target_dir / f"{assembly_name}_assembly_fea_stress_3d.png"
+            wfea.render_fea_stress_views(
+                nodes,
+                surf_tris,
+                node_vm,
+                out_png,
+                title=title_str,
+                yield_mpa=governing_yield,
+                eng_vm_mpa=governing_vm,
+                max_disp_mm=max_disp_mm,
+                safety_factor=min_sf,
+                mesh_converged=None,
+                first_freq_hz=first_freq_hz,
+                u_xyz=u_xyz,
+                deform_scale=deform_scale,
+            )
+            stress_png_path = str(out_png)
+        if render_interactive_html:
+            try:
+                from core import occ_html_viewer
+            except ImportError:
+                from src.core import occ_html_viewer
+            out_html = target_dir / f"{assembly_name}_assembly_fea_3d.html"
+            occ_html_viewer.export_fea_interactive_html(
+                nodes,
+                surf_tris,
+                node_vm,
+                out_html,
+                u_xyz=u_xyz,
+                title=title_str,
+                yield_mpa=governing_yield,
+                eng_vm_mpa=governing_vm,
+                max_disp_mm=max_disp_mm,
+                safety_factor=min_sf,
+                first_freq_hz=first_freq_hz,
+                deform_scale=deform_scale,
+            )
+            interactive_html_path = str(out_html)
 
     solve_s = round(time.perf_counter() - t0, 3)
     return {
@@ -760,4 +784,5 @@ def run_assembly_fea_c3d10(
         "per_part_results": per_part_results,
         "modal_analysis": modal_res,
         "stress_png_path": stress_png_path,
+        "interactive_html_path": interactive_html_path,
     }

@@ -38,6 +38,7 @@ try:
         engineering_materials,
         factory_release_pack,
         instruction_autofix,
+        mass_properties_urdf,
         occ_acceptance,
         occ_assembly,
         occ_audit_reconstruct,
@@ -54,6 +55,7 @@ try:
         schema,
         step_feature_recognizer,
         step_importer,
+        step_pmi_gdt,
         tolerance_and_joint_calc,
         vector_drawing_parser,
         wall_thickness_analyzer,
@@ -72,6 +74,7 @@ except ImportError:
         engineering_materials,
         factory_release_pack,
         instruction_autofix,
+        mass_properties_urdf,
         occ_acceptance,
         occ_assembly,
         occ_audit_reconstruct,
@@ -88,6 +91,7 @@ except ImportError:
         schema,
         step_feature_recognizer,
         step_importer,
+        step_pmi_gdt,
         tolerance_and_joint_calc,
         vector_drawing_parser,
         wall_thickness_analyzer,
@@ -519,8 +523,9 @@ def get_tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "generate_cots_standard_part",
             "description": (
-                "按国标/ISO 标准生成 12 类标准与传动件（内六角螺钉、六角螺栓、六角螺母、平垫圈、平键、滚动轴承、轴用挡圈、"
-                "渐开线直齿轮、双头螺柱、圆柱定位销、孔用弹性挡圈、O形密封圈）完整工程参数与 Schema v2 指令，"
+                "按国标/ISO 标准生成 16 类标准与传动件（内六角螺钉、六角螺栓、六角螺母、平垫圈、平键、滚动轴承、轴用挡圈、"
+                "渐开线直齿轮、双头螺柱、圆柱定位销、孔用弹性挡圈、O形密封圈、3D 螺旋斜齿轮 helical_gear、90° 直齿圆锥齿轮 bevel_gear、"
+                "工业同步带轮 timing_pulley[GT2/3M/5M/8M]、梅花弹性与刚性凸缘联轴器 shaft_coupling）完整工程参数与 Schema v2 指令，"
                 "可选 build_step=true 立即生成 3D .STEP 实体。零 COM。"
             ),
             "inputSchema": {
@@ -542,20 +547,28 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                             "dowel_pin",
                             "bore_circlip",
                             "o_ring",
+                            "helical_gear",
+                            "bevel_gear",
+                            "timing_pulley",
+                            "shaft_coupling",
                         ],
-                        "description": "标准/传动件类别（12 类国标/ISO 族）",
+                        "description": "标准/传动件类别（16 类国标/ISO 族）",
                     },
-                    "spec": {"type": "string", "description": "规格（如 M10 / 6204 / 8x7 / m2z20 / 25x2.65 / 47 等）"},
-                    "length_mm": {"type": "number", "description": "螺栓/螺钉/螺柱/销/键/齿宽长度（mm，可选）"},
+                    "spec": {"type": "string", "description": "规格（如 M10 / 6204 / 8x7 / m2z20 / m2z20b15 / m2z20:20 / 5M-20T / D40-10x12 / FLANGE-D80-20 / 25x2.65 等）"},
+                    "length_mm": {"type": "number", "description": "螺栓/螺钉/螺柱/销/键/齿宽/联轴器总长（mm，可选）"},
                     "grade": {"type": "string", "description": "性能等级（如 8.8 / 10.9 / 12.9，可选）"},
                     "key_form": {"type": "string", "description": "平键型式：A / B / C（默认 A）"},
-                    "shaft_d_mm": {"type": "number", "description": "平键/挡圈/齿轮配套轴径（mm，可选）"},
-                    "module_mm": {"type": "number", "description": "直齿轮模数 m（mm，可选）"},
-                    "teeth": {"type": "integer", "description": "直齿轮齿数 z（8..120，可选）"},
-                    "face_width_mm": {"type": "number", "description": "直齿轮齿宽 b（mm，可选）"},
-                    "bore_d_mm": {"type": "number", "description": "直齿轮中心孔径（mm，可选）"},
-                    "pressure_angle_deg": {"type": "number", "description": "直齿轮压力角（默认 20°）"},
-                    "keyway": {"type": "boolean", "description": "直齿轮是否自动切配 GB/T 1096 键槽（默认 false）"},
+                    "shaft_d_mm": {"type": "number", "description": "平键/挡圈/齿轮/带轮/联轴器配套轴径（mm，可选）"},
+                    "module_mm": {"type": "number", "description": "直齿轮/斜齿轮/锥齿轮模数 m（mm，可选）"},
+                    "teeth": {"type": "integer", "description": "齿轮/同步带轮齿数 z（可选）"},
+                    "face_width_mm": {"type": "number", "description": "齿轮/带轮齿宽 b（mm，可选）"},
+                    "bore_d_mm": {"type": "number", "description": "齿轮/带轮/联轴器中心孔径（mm，可选）"},
+                    "pressure_angle_deg": {"type": "number", "description": "齿轮压力角（默认 20°）"},
+                    "keyway": {"type": "boolean", "description": "是否自动切配 GB/T 1096 键槽（默认 false）"},
+                    "helix_angle_deg": {"type": "number", "description": "斜齿轮螺旋角 β（5..35°，默认 15°）"},
+                    "hand": {"type": "string", "enum": ["right", "left"], "description": "斜齿轮旋向：right（右旋，默认）或 left（左旋）"},
+                    "mate_teeth": {"type": "integer", "description": "圆锥齿轮配对齿数（默认等于 teeth 即 45° 等比 90° 伞齿）"},
+                    "coupling_type": {"type": "string", "enum": ["jaw", "flange"], "description": "联轴器型式：jaw（梅花弹性，默认）或 flange（刚性凸缘）"},
                     "build_step": {"type": "boolean", "description": "是否直接编译生成 3D .STEP 实体（默认 false）"},
                     "out_dir": {"type": "string", "description": "build_step=true 时的输出子目录（output/ 或授权工程工作区）"},
                 },
@@ -701,8 +714,9 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "max_dofs": {"type": "integer", "description": "自由度内存保护上限（默认 24000，硬顶 60000）"},
                     "verify_convergence": {"type": "boolean", "description": "是否自动运行粗/细两级网格收敛验证（默认 false）"},
                     "render_stress_png": {"type": "boolean", "description": "是否渲染 2×2 高清 Von Mises 应力云图 + 放大变形视图 PNG（默认 false）"},
-                    "out_dir": {"type": "string", "description": "render_stress_png=true 时的输出目录（仅限 output/ 或授权工作区，可选）"},
-                    "deform_scale": {"type": "number", "description": "可选：变形图人工放大倍数（省略时自动按模型对角线 7.5% 缩放）"},
+                    "render_interactive_html": {"type": "boolean", "description": "是否导出单文件零 CDN 3D WebGL 交互式有限元应力云图与动态变形 HTML（默认 false）"},
+                    "out_dir": {"type": "string", "description": "输出目录（render_stress_png 或 render_interactive_html 为 true 时生效，仅限 output/ 或授权工作区）"},
+                    "deform_scale": {"type": "number", "description": "可选：变形图人工放大倍数（省略时自动按模型对角线缩放）"},
                 },
             },
         },
@@ -1120,6 +1134,7 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "h_max_mm": {"type": "number"},
                     "max_dofs": {"type": "integer"},
                     "render_stress_png": {"type": "boolean"},
+                    "render_interactive_html": {"type": "boolean", "description": "是否导出零 CDN 3D WebGL 交互式装配有限元应力与动态变形 HTML（默认 false）"},
                     "deform_scale": {"type": "number"},
                     "out_dir": {"type": "string"},
                 },
@@ -1140,6 +1155,73 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "split_bodies": {"type": "boolean", "description": "是否将多体 STEP 拆解导出为逐个独立 .step 文件（默认 false）"},
                     "contact_tol_mm": {"type": "number", "description": "多体贴合/近距判定容差 (mm，默认 0.25)"},
                     "out_dir": {"type": "string", "description": "可选：split_bodies=true 时的独立 STEP 输出目录（仅限 output/ 或授权工作区）"},
+                },
+            },
+        },
+        {
+            "name": "analyze_mass_properties_and_urdf",
+            "description": (
+                "基于 OpenCASCADE 解析 B-rep（零三角网格误差）精确计算单件或多材料装配体的物理质量属性、完整 3×3 转动惯量张量（质心系与世界原点系）、"
+                "主转动惯量 (I1/I2/I3)、右手主惯性轴四元数与回转半径，自动校验物理引擎正定性与三角不等式，并一键导出即粘即用的 ROS/Gazebo URDF <inertial>/<link> 与 MuJoCo MJCF <inertial> XML。纯开源零 COM。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "step_path": {"type": "string", "description": "单件/多体 .STEP/.STP 路径（与 components 二选一）"},
+                    "material": {"type": "string", "description": "材料牌号（如 45 / 40Cr / Q235B / 304 / 6061 / 7075 / HT250 / C360 / POM / Ti6Al4V / PLA，默认 45）"},
+                    "density_kg_m3": {"type": "number", "description": "可选：显式指定材料密度（kg/m³，覆盖材料牌号查表）"},
+                    "components": {
+                        "type": "array",
+                        "description": "可选：多材料装配体组件列表（用 3D 平行轴定理精确合成总质心与总惯量张量）",
+                        "items": {
+                            "type": "object",
+                            "required": ["step_path"],
+                            "properties": {
+                                "name": {"type": "string"},
+                                "step_path": {"type": "string"},
+                                "material": {"type": "string"},
+                                "density_kg_m3": {"type": "number"},
+                            },
+                        },
+                    },
+                    "link_name": {"type": "string", "description": "URDF <link name='...'> 名称（可选）"},
+                    "scale_to_meters": {"type": "number", "description": "长度换算到 SI 米的比例因子（默认 0.001 即 mm->m）"},
+                },
+            },
+        },
+        {
+            "name": "annotate_step_pmi_gdt",
+            "description": (
+                "STEP AP242 语义 PMI 与 ISO 1101 / GB/T 1182 形位公差（GD&T）工程标注引擎：将 A/B/C 基准体系（DRF）与 12 类形位公差框格"
+                "（平面度/圆度/圆柱度/垂直度/平行度/位置度/同轴度/跳动等）绑定至真实 .STEP B-rep 面，自动校验 ISO 1101 基准合规性与 MMC/LMC 补偿公差和实效边界（Virtual Condition），"
+                "一键输出升级为 AP242 Schema 的带语义 PMI .step 文件、CMM 三坐标检测计划 JSON 与 3D PMI 工程标注图 PNG。纯开源零 COM。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "required": ["step_path"],
+                "properties": {
+                    "step_path": {"type": "string", "description": "受控目录内的源 .STEP/.STP 路径"},
+                    "datums": {
+                        "type": "array",
+                        "description": "基准体系列表，如 [{\"label\":\"A\",\"selector\":\"z_min\"},{\"label\":\"B\",\"selector\":\"largest_bore\"}]",
+                        "items": {
+                            "type": "object",
+                            "required": ["label"],
+                            "properties": {
+                                "label": {"type": "string"},
+                                "selector": {"type": "string"},
+                                "face_tag": {"type": "integer"},
+                            },
+                        },
+                    },
+                    "callouts": {
+                        "type": "array",
+                        "description": "GD&T 公差框格列表（characteristic, tolerance_mm, selector/face_tag, datums, modifier=MMC|LMC|RFS, size_nominal_mm, size_plus_mm, size_minus_mm, feature_type=hole|shaft）",
+                        "items": {"type": "object"},
+                    },
+                    "part_title": {"type": "string", "description": "零件标题（可选）"},
+                    "render_pmi_png": {"type": "boolean", "description": "是否渲染 3D PMI 工程标注单 PNG（默认 true）"},
+                    "out_dir": {"type": "string", "description": "输出目录（仅限 output/ 或授权工作区）"},
                 },
             },
         },
@@ -1648,7 +1730,7 @@ def _tool_import_external_step(args: dict[str, Any], *, project_root: Path) -> d
 def _tool_generate_cots_standard_part(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
     family = str(args.get("family") or "").strip()
     spec = str(args.get("spec") or "").strip()
-    if not spec and family.lower() in {"spur_gear", "gear"} and args.get("module_mm") is not None and args.get("teeth") is not None:
+    if not spec and family.lower() in {"spur_gear", "gear", "helical_gear", "bevel_gear"} and args.get("module_mm") is not None and args.get("teeth") is not None:
         spec = f"m{float(args['module_mm']):g}z{int(args['teeth'])}"
     if not family or not spec:
         return make_json_result({"ok": False, "error": "family 和 spec 均为必填项"}, is_error=True)
@@ -1666,6 +1748,10 @@ def _tool_generate_cots_standard_part(args: dict[str, Any], *, project_root: Pat
         bore_d_mm=float(args["bore_d_mm"]) if args.get("bore_d_mm") is not None else None,
         pressure_angle_deg=float(args.get("pressure_angle_deg") or 20.0),
         keyway=bool(args.get("keyway", False)),
+        helix_angle_deg=float(args["helix_angle_deg"]) if args.get("helix_angle_deg") is not None else None,
+        hand=str(args["hand"]).strip() if args.get("hand") else None,
+        mate_teeth=int(args["mate_teeth"]) if args.get("mate_teeth") is not None else None,
+        coupling_type=str(args["coupling_type"]).strip() if args.get("coupling_type") else None,
     )
 
     out: dict[str, Any] = {
@@ -2107,12 +2193,13 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
     safety_factor = round(yield_mpa / eng_vm, 3) if eng_vm > 1e-6 else None
 
     stress_png_path: str | None = None
-    if render_stress_png and mesh.get("surface_tris") is not None and len(mesh["surface_tris"]) > 0:
+    interactive_html_path: str | None = None
+    render_interactive_html = bool(args.get("render_interactive_html", False))
+    if (render_stress_png or render_interactive_html) and mesh.get("surface_tris") is not None and len(mesh["surface_tris"]) > 0:
         if args.get("out_dir"):
             out_dir_p = resolve_safe_out_dir(args["out_dir"], project_root=project_root, default_subdir="mcp_runs/fea_reports")
         else:
             out_dir_p = geom_path.parent
-        out_png = out_dir_p / f"{geom_path.stem}_fea_stress_3d.png"
         f1_hz = None
         if isinstance(solved.get("modal_analysis"), dict):
             f1_hz = solved["modal_analysis"].get("first_natural_freq_hz")
@@ -2126,22 +2213,41 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
         if has_thermal:
             load_tags.append(f"ΔT={delta_temp_c:+g}°C")
         title_str = f"{geom_path.stem} — C3D10 FEA ({mat['material_id']} · {' + '.join(load_tags) or 'Modal'})"
-        workbench_fea_engine.render_fea_stress_views(
-            mesh["nodes"],
-            mesh["surface_tris"],
-            solved["_node_vm"],
-            out_png,
-            title=title_str,
-            yield_mpa=yield_mpa,
-            eng_vm_mpa=eng_vm,
-            max_disp_mm=float(solved.get("max_displacement_exact_mm") or 0.0),
-            safety_factor=float(safety_factor or 0.0),
-            mesh_converged=(convergence_meta["mesh_converged"] if convergence_meta is not None else None),
-            first_freq_hz=f1_hz,
-            u_xyz=solved.get("_u_xyz"),
-            deform_scale=deform_scale,
-        )
-        stress_png_path = str(out_png)
+        if render_stress_png:
+            out_png = out_dir_p / f"{geom_path.stem}_fea_stress_3d.png"
+            workbench_fea_engine.render_fea_stress_views(
+                mesh["nodes"],
+                mesh["surface_tris"],
+                solved["_node_vm"],
+                out_png,
+                title=title_str,
+                yield_mpa=yield_mpa,
+                eng_vm_mpa=eng_vm,
+                max_disp_mm=float(solved.get("max_displacement_exact_mm") or 0.0),
+                safety_factor=float(safety_factor or 0.0),
+                mesh_converged=(convergence_meta["mesh_converged"] if convergence_meta is not None else None),
+                first_freq_hz=f1_hz,
+                u_xyz=solved.get("_u_xyz"),
+                deform_scale=deform_scale,
+            )
+            stress_png_path = str(out_png)
+        if render_interactive_html:
+            out_html = out_dir_p / f"{geom_path.stem}_fea_3d_interactive.html"
+            occ_html_viewer.export_fea_interactive_html(
+                mesh["nodes"],
+                mesh["surface_tris"],
+                solved["_node_vm"],
+                out_html,
+                u_xyz=solved.get("_u_xyz"),
+                title=title_str,
+                yield_mpa=yield_mpa,
+                eng_vm_mpa=eng_vm,
+                max_disp_mm=float(solved.get("max_displacement_exact_mm") or 0.0),
+                safety_factor=float(safety_factor or 0.0),
+                first_freq_hz=f1_hz,
+                deform_scale=deform_scale,
+            )
+            interactive_html_path = str(out_html)
 
     compact = {k: v for k, v in solved.items() if not k.startswith("_")}
     bc_payload: dict[str, Any] = {
@@ -2182,6 +2288,7 @@ def _tool_run_fea_c3d10(args: dict[str, Any], *, project_root: Path) -> dict[str
             "high_order_untangle": mesh.get("high_order_untangle"),
             "convergence": convergence_meta,
             "stress_png_path": stress_png_path,
+            "interactive_html_path": interactive_html_path,
             "results": compact,
         }
     )
@@ -2706,6 +2813,7 @@ def _tool_run_assembly_fea_c3d10(args: dict[str, Any], *, project_root: Path) ->
             h_max_mm=float(args["h_max_mm"]) if args.get("h_max_mm") is not None else None,
             max_dofs=int(args.get("max_dofs") or 45000),
             render_stress_png=bool(args.get("render_stress_png", False)),
+            render_interactive_html=bool(args.get("render_interactive_html", False)),
             deform_scale=float(args["deform_scale"]) if args.get("deform_scale") is not None else None,
             out_dir=out_dir,
             assembly_name=str(args.get("assembly_name") or "AIMR_MultiMaterial_Assembly"),
@@ -2731,6 +2839,59 @@ def _tool_recognize_step_features(args: dict[str, Any], *, project_root: Path) -
             split_bodies=split_bodies,
             out_dir=out_dir,
             contact_tol_mm=float(args.get("contact_tol_mm") or 0.25),
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_analyze_mass_properties_and_urdf(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    raw_comps = args.get("components")
+    safe_comps: list[dict[str, Any]] | None = None
+    safe_step: Path | None = None
+    if isinstance(raw_comps, list) and len(raw_comps) > 0:
+        safe_comps = []
+        for item in raw_comps:
+            if not isinstance(item, dict) or not item.get("step_path"):
+                return make_json_result({"ok": False, "error": "components 中每项必须包含 step_path"}, is_error=True)
+            sp = resolve_safe_read_path(item["step_path"], project_root=project_root, must_exist=True)
+            if sp.suffix.casefold() not in {".step", ".stp"}:
+                return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{sp.name}"}, is_error=True)
+            safe_comps.append({**item, "step_path": str(sp)})
+    else:
+        raw_sp = str(args.get("step_path") or "").strip()
+        if not raw_sp:
+            return make_json_result({"ok": False, "error": "必须提供 step_path 或 components 参数"}, is_error=True)
+        safe_step = resolve_safe_read_path(raw_sp, project_root=project_root, must_exist=True)
+        if safe_step.suffix.casefold() not in {".step", ".stp"}:
+            return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{safe_step.name}"}, is_error=True)
+    try:
+        res = mass_properties_urdf.analyze_mass_properties_and_urdf(
+            step_path=safe_step,
+            material=str(args.get("material")) if args.get("material") is not None else "45",
+            density_kg_m3=float(args["density_kg_m3"]) if args.get("density_kg_m3") is not None else None,
+            components=safe_comps,
+            link_name=str(args["link_name"]) if args.get("link_name") else None,
+            scale_to_meters=float(args.get("scale_to_meters") or 0.001),
+        )
+        return make_json_result(res)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        return make_json_result({"ok": False, "error": str(exc)}, is_error=True)
+
+
+def _tool_annotate_step_pmi_gdt(args: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
+    step_path = resolve_safe_read_path(args.get("step_path", ""), project_root=project_root, must_exist=True)
+    if step_path.suffix.casefold() not in {".step", ".stp"}:
+        return make_json_result({"ok": False, "error": f"仅支持 .STEP/.STP 文件：{step_path.name}"}, is_error=True)
+    out_dir = resolve_safe_out_dir(args.get("out_dir"), project_root=project_root, default_subdir="mcp_runs/step_pmi")
+    try:
+        res = step_pmi_gdt.annotate_step_pmi_gdt(
+            step_path,
+            datums=args.get("datums") if isinstance(args.get("datums"), list) else None,
+            callouts=args.get("callouts") if isinstance(args.get("callouts"), list) else None,
+            out_dir=out_dir,
+            render_pmi_png=bool(args.get("render_pmi_png", True)),
+            part_title=str(args["part_title"]) if args.get("part_title") else None,
         )
         return make_json_result(res)
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
@@ -2766,6 +2927,8 @@ _TOOL_HANDLERS = {
     "analyze_wall_thickness": _tool_analyze_wall_thickness,
     "run_assembly_fea_c3d10": _tool_run_assembly_fea_c3d10,
     "recognize_step_features": _tool_recognize_step_features,
+    "analyze_mass_properties_and_urdf": _tool_analyze_mass_properties_and_urdf,
+    "annotate_step_pmi_gdt": _tool_annotate_step_pmi_gdt,
     # Legacy Wave-3 tools
     "check_instruction": _tool_legacy_check_instruction,
     "build_part": _tool_legacy_build_part,

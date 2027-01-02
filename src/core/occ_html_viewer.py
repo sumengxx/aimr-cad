@@ -827,3 +827,471 @@ def export_interactive_3d_html(
         "station_count": len(scene["stations"]),
         "dims_mm": scene["dims_mm"],
     }
+
+
+_FEA_HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>__PAGE_TITLE__ — AIMR 3D FEA Viewer</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0a1020;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  #glCanvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+  #glCanvas:active{cursor:grabbing}
+  .hud-top{position:fixed;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none;z-index:10;flex-wrap:wrap}
+  .card{pointer-events:auto;background:rgba(13,20,38,0.88);backdrop-filter:blur(10px);border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:10px 14px;box-shadow:0 12px 32px rgba(0,0,0,0.45)}
+  .title{font-size:14px;font-weight:700;color:#f8fafc;margin-bottom:6px;max-width:560px}
+  .kpis{display:flex;gap:8px;flex-wrap:wrap;font-size:12px}
+  .kpi{background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.18);border-radius:8px;padding:3px 8px;color:#cbd5e1}
+  .kpi b{color:#38bdf8}
+  .kpi.pass b{color:#34d399}
+  .kpi.fail b{color:#fb7185}
+  .panel{position:fixed;right:14px;top:92px;width:258px;max-height:calc(100vh - 110px);overflow-y:auto;z-index:10}
+  .sec{margin-bottom:11px;padding-bottom:9px;border-bottom:1px solid rgba(148,163,184,0.14)}
+  .sec:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}
+  .sec-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;margin-bottom:6px;display:flex;justify-content:space-between}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  button{background:rgba(30,41,59,0.88);color:#e2e8f0;border:1px solid rgba(148,163,184,0.26);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:600;cursor:pointer;transition:all 0.14s}
+  button:hover{border-color:#38bdf8;background:rgba(56,189,248,0.18)}
+  button.active{background:linear-gradient(135deg,#0ea5e9,#0284c7);border-color:#7dd3fc;color:#fff}
+  button.play-on{background:linear-gradient(135deg,#10b981,#059669);border-color:#6ee7b7;color:#fff}
+  input[type=range]{width:100%;accent-color:#38bdf8;cursor:pointer}
+  .colorbar-wrap{position:fixed;left:14px;bottom:14px;width:236px;z-index:10}
+  .cb-bar{height:14px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);margin:5px 0}
+  .cb-ticks{display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+  .hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);font-size:11px;color:#94a3b8;background:rgba(13,20,38,0.75);padding:5px 11px;border-radius:999px;border:1px solid rgba(148,163,184,0.16);pointer-events:none;z-index:9;white-space:nowrap}
+  @media(max-width:740px){.panel{width:215px;top:auto;bottom:14px;right:10px}.hint{display:none}}
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+
+<div class="hud-top">
+  <div class="card">
+    <div class="title" id="feaTitle"></div>
+    <div class="kpis" id="kpiRow"></div>
+  </div>
+</div>
+
+<div class="card panel">
+  <div class="sec">
+    <div class="sec-lbl"><span>Contour Field</span></div>
+    <div class="row">
+      <button id="btnVM" class="active" type="button">Von Mises (MPa)</button>
+      <button id="btnDisp" type="button">Displacement (mm)</button>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="sec-lbl"><span>Deformation Scale</span><span id="defVal">1.0x</span></div>
+    <input id="defSlider" type="range" min="0" max="3" step="0.05" value="1">
+    <div class="row" style="margin-top:7px">
+      <button id="btnAnim" class="play-on" type="button">Pause Pulse</button>
+      <button id="btnGhost" class="active" type="button">Ghost Ref</button>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="sec-lbl"><span>Section Cutaway</span><span id="clipVal">Off</span></div>
+    <div class="row" style="margin-bottom:6px">
+      <button class="clip-btn active" data-axis="0" type="button">Off</button>
+      <button class="clip-btn" data-axis="1" type="button">X</button>
+      <button class="clip-btn" data-axis="2" type="button">Y</button>
+      <button class="clip-btn" data-axis="3" type="button">Z</button>
+      <button id="btnFlip" type="button">Flip</button>
+    </div>
+    <input id="clipSlider" type="range" min="-1" max="1" step="0.01" value="0" disabled>
+  </div>
+  <div class="sec">
+    <div class="row">
+      <button id="btnReset" type="button">Reset View</button>
+      <button id="btnSnap" type="button">PNG Snapshot</button>
+    </div>
+  </div>
+</div>
+
+<div class="card colorbar-wrap">
+  <div class="sec-lbl" style="margin-bottom:2px"><span id="cbTitle">Von Mises Stress (MPa)</span><span id="cbTag">C3D10</span></div>
+  <div class="cb-bar" id="cbBar"></div>
+  <div class="cb-ticks"><span id="cbMin">0</span><span id="cbMid">0</span><span id="cbMax">0</span></div>
+</div>
+
+<div class="hint">Drag: Orbit · Right/Shift+Drag: Pan · Scroll: Zoom · Zero-CDN Offline WebGL FEA</div>
+
+<script>
+(function(){
+  const DATA = __FEA_JSON__;
+  document.getElementById("feaTitle").textContent = DATA.title;
+  const kpi = document.getElementById("kpiRow");
+  const sfCls = DATA.safety_factor >= 1.0 ? "pass" : "fail";
+  const parts = [
+    `<span class="kpi ${sfCls}">SF: <b>${DATA.safety_factor.toFixed(2)}</b></span>`,
+    `<span class="kpi">P99.5 VM: <b>${DATA.eng_vm_mpa.toFixed(1)} MPa</b></span>`,
+    `<span class="kpi">Yield: <b>${DATA.yield_mpa.toFixed(0)} MPa</b></span>`,
+    `<span class="kpi">Max Disp: <b>${DATA.max_disp_mm.toFixed(4)} mm</b></span>`,
+    `<span class="kpi">Tris: <b>${DATA.tri_count.toLocaleString()}</b></span>`
+  ];
+  if (DATA.first_freq_hz) parts.push(`<span class="kpi">f1: <b>${DATA.first_freq_hz.toFixed(1)} Hz</b></span>`);
+  kpi.innerHTML = parts.join("");
+
+  function b64ToF32(b64){
+    const raw = atob(b64), len = raw.length, bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = raw.charCodeAt(i);
+    return new Float32Array(bytes.buffer);
+  }
+
+  const posArr = b64ToF32(DATA.pos_b64);
+  const nrmArr = b64ToF32(DATA.nrm_b64);
+  const dispArr = b64ToF32(DATA.disp_b64);
+  const vmArr = b64ToF32(DATA.vm_b64);
+  const umagArr = b64ToF32(DATA.umag_b64);
+  const ghostArr = b64ToF32(DATA.ghost_b64);
+  const vertCount = posArr.length / 3;
+  const ghostCount = ghostArr.length / 3;
+
+  const canvas = document.getElementById("glCanvas");
+  const gl = canvas.getContext("webgl", {antialias:true, preserveDrawingBuffer:true});
+  if (!gl) { document.body.innerHTML = "<h2 style='padding:24px'>WebGL not supported</h2>"; return; }
+
+  const VS = `
+    attribute vec3 aPos;
+    attribute vec3 aNrm;
+    attribute vec3 aDisp;
+    attribute float aVal;
+    uniform mat4 uMVP;
+    uniform mat3 uNrmMat;
+    uniform float uScale;
+    varying vec3 vNrm;
+    varying vec3 vWorld;
+    varying float vVal;
+    void main(){
+      vec3 p = aPos + aDisp * uScale;
+      vWorld = p;
+      vNrm = normalize(uNrmMat * aNrm);
+      vVal = aVal;
+      gl_Position = uMVP * vec4(p, 1.0);
+    }`;
+  const FS = `
+    precision mediump float;
+    varying vec3 vNrm;
+    varying vec3 vWorld;
+    varying float vVal;
+    uniform float uMinVal;
+    uniform float uMaxVal;
+    uniform int uMode;
+    uniform int uClipAxis;
+    uniform float uClipPos;
+    uniform float uClipSign;
+    vec3 turbo(float t){
+      t = clamp(t, 0.0, 1.0);
+      vec3 c0 = vec3(0.11, 0.20, 0.62);
+      vec3 c1 = vec3(0.12, 0.68, 0.85);
+      vec3 c2 = vec3(0.24, 0.84, 0.42);
+      vec3 c3 = vec3(0.98, 0.82, 0.16);
+      vec3 c4 = vec3(0.88, 0.18, 0.14);
+      if (t < 0.25) return mix(c0, c1, t*4.0);
+      if (t < 0.50) return mix(c1, c2, (t-0.25)*4.0);
+      if (t < 0.75) return mix(c2, c3, (t-0.50)*4.0);
+      return mix(c3, c4, (t-0.75)*4.0);
+    }
+    vec3 plasma(float t){
+      t = clamp(t, 0.0, 1.0);
+      vec3 c0 = vec3(0.11, 0.06, 0.42);
+      vec3 c1 = vec3(0.55, 0.14, 0.64);
+      vec3 c2 = vec3(0.88, 0.36, 0.36);
+      vec3 c3 = vec3(0.98, 0.88, 0.22);
+      if (t < 0.33) return mix(c0, c1, t*3.0);
+      if (t < 0.66) return mix(c1, c2, (t-0.33)*3.0);
+      return mix(c2, c3, (t-0.66)*3.0);
+    }
+    void main(){
+      if (uClipAxis == 1 && (vWorld.x - uClipPos) * uClipSign > 0.0) discard;
+      if (uClipAxis == 2 && (vWorld.y - uClipPos) * uClipSign > 0.0) discard;
+      if (uClipAxis == 3 && (vWorld.z - uClipPos) * uClipSign > 0.0) discard;
+      float t = (vVal - uMinVal) / max(uMaxVal - uMinVal, 1e-6);
+      vec3 base = (uMode == 0) ? turbo(t) : plasma(t);
+      vec3 n = normalize(vNrm);
+      if (!gl_FrontFacing) n = -n;
+      float diff1 = max(dot(n, normalize(vec3(0.55, 0.70, 0.85))), 0.0);
+      float diff2 = max(dot(n, normalize(vec3(-0.6, -0.35, 0.45))), 0.0);
+      float shade = 0.40 + 0.50 * diff1 + 0.18 * diff2;
+      vec3 col = base * shade + vec3(0.08) * pow(diff1, 12.0);
+      gl_FragColor = vec4(col, 1.0);
+    }`;
+  const GVS = `attribute vec3 aPos; uniform mat4 uMVP; void main(){ gl_Position = uMVP * vec4(aPos, 1.0); }`;
+  const GFS = `precision mediump float; void main(){ gl_FragColor = vec4(0.55, 0.72, 0.90, 0.26); }`;
+
+  function compile(src, type){
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  function makeProg(vs, fs){
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(vs, gl.VERTEX_SHADER));
+    gl.attachShader(p, compile(fs, gl.FRAGMENT_SHADER));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  const prog = makeProg(VS, FS);
+  const gProg = makeProg(GVS, GFS);
+
+  function mkBuf(arr){
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    return b;
+  }
+  const bPos = mkBuf(posArr), bNrm = mkBuf(nrmArr), bDisp = mkBuf(dispArr);
+  const bVM = mkBuf(vmArr), bUM = mkBuf(umagArr), bGhost = mkBuf(ghostArr);
+
+  const ctr = DATA.center, radius = Math.max(DATA.radius, 1.0);
+  const bmin = DATA.bbox_min, bmax = DATA.bbox_max;
+  let yaw = 0.68, pitch = 0.48, dist = radius * 2.8, panX = 0, panY = 0;
+  let fieldMode = 0, userScale = 1.0, animOn = true, showGhost = true;
+  let clipAxis = 0, clipFrac = 0.0, clipSign = 1.0;
+
+  function updateLegend(){
+    const isVM = fieldMode === 0;
+    const vmax = isVM ? DATA.vm_scale_max : DATA.umag_max;
+    document.getElementById("cbTitle").textContent = isVM ? "Von Mises Stress (MPa)" : "Total Displacement (mm)";
+    document.getElementById("cbBar").style.background = isVM
+      ? "linear-gradient(90deg,#1c339e,#1fadd9,#3dd66b,#fad129,#e02e24)"
+      : "linear-gradient(90deg,#1c0f6b,#8c24a3,#e05c5c,#fae038)";
+    document.getElementById("cbMin").textContent = "0";
+    document.getElementById("cbMid").textContent = (vmax * 0.5).toFixed(isVM ? 1 : 4);
+    document.getElementById("cbMax").textContent = vmax.toFixed(isVM ? 1 : 4);
+  }
+  updateLegend();
+
+  document.getElementById("btnVM").onclick = () => { fieldMode = 0; document.getElementById("btnVM").classList.add("active"); document.getElementById("btnDisp").classList.remove("active"); updateLegend(); };
+  document.getElementById("btnDisp").onclick = () => { fieldMode = 1; document.getElementById("btnDisp").classList.add("active"); document.getElementById("btnVM").classList.remove("active"); updateLegend(); };
+  const defSlider = document.getElementById("defSlider");
+  defSlider.oninput = () => { userScale = parseFloat(defSlider.value); document.getElementById("defVal").textContent = userScale.toFixed(2) + "x"; };
+  const btnAnim = document.getElementById("btnAnim");
+  btnAnim.onclick = () => { animOn = !animOn; btnAnim.textContent = animOn ? "Pause Pulse" : "Play Pulse"; btnAnim.classList.toggle("play-on", animOn); };
+  const btnGhost = document.getElementById("btnGhost");
+  btnGhost.onclick = () => { showGhost = !showGhost; btnGhost.classList.toggle("active", showGhost); };
+  const clipSlider = document.getElementById("clipSlider");
+  document.querySelectorAll(".clip-btn").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".clip-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      clipAxis = parseInt(btn.dataset.axis, 10);
+      clipSlider.disabled = (clipAxis === 0);
+      document.getElementById("clipVal").textContent = clipAxis === 0 ? "Off" : (["","X","Y","Z"][clipAxis] + " " + Math.round(clipFrac*50+50) + "%");
+    };
+  });
+  clipSlider.oninput = () => { clipFrac = parseFloat(clipSlider.value); if (clipAxis) document.getElementById("clipVal").textContent = ["","X","Y","Z"][clipAxis] + " " + Math.round(clipFrac*50+50) + "%"; };
+  document.getElementById("btnFlip").onclick = () => { clipSign = -clipSign; };
+  document.getElementById("btnReset").onclick = () => { yaw = 0.68; pitch = 0.48; dist = radius * 2.8; panX = 0; panY = 0; };
+  document.getElementById("btnSnap").onclick = () => { const a = document.createElement("a"); a.download = "aimr_fea_3d_snapshot.png"; a.href = canvas.toDataURL("image/png"); a.click(); };
+
+  let dragging = false, panning = false, lx = 0, ly = 0;
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("mousedown", e => { dragging = true; panning = (e.button === 2 || e.shiftKey); lx = e.clientX; ly = e.clientY; });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  window.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    lx = e.clientX; ly = e.clientY;
+    if (panning) { panX += dx * dist * 0.0014; panY -= dy * dist * 0.0014; }
+    else { yaw -= dx * 0.007; pitch = Math.max(-1.48, Math.min(1.48, pitch + dy * 0.007)); }
+  });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); dist *= (e.deltaY > 0 ? 1.09 : 0.91); dist = Math.max(radius*0.4, Math.min(radius*14, dist)); }, {passive:false});
+
+  function mul4(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
+  function persp(fov,asp,n,f){const t=1/Math.tan(fov/2),o=new Float32Array(16);o[0]=t/asp;o[5]=t;o[10]=(f+n)/(n-f);o[11]=-1;o[14]=2*f*n/(n-f);return o;}
+  function lookAt(ex,ey,ez,tx,ty,tz){
+    let zx=ex-tx,zy=ey-ty,zz=ez-tz,l=Math.hypot(zx,zy,zz)||1;zx/=l;zy/=l;zz/=l;
+    let xx=-zy,xy=zx,xz=0;l=Math.hypot(xx,xy,xz)||1;xx/=l;xy/=l;xz/=l;
+    const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+    return new Float32Array([xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0, -(xx*ex+xy*ey+xz*ez),-(yx*ex+yy*ey+yz*ez),-(zx*ex+zy*ey+zz*ez),1]);
+  }
+
+  function resize(){
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(window.innerWidth * dpr), h = Math.floor(window.innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+  }
+
+  const tStart = performance.now();
+  function frame(){
+    resize();
+    gl.clearColor(0.04, 0.065, 0.125, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const asp = canvas.width / Math.max(canvas.height, 1);
+    const ex = ctr[0] + dist * Math.cos(pitch) * Math.cos(yaw);
+    const ey = ctr[1] + dist * Math.cos(pitch) * Math.sin(yaw);
+    const ez = ctr[2] + dist * Math.sin(pitch);
+    const V = lookAt(ex, ey, ez, ctr[0], ctr[1], ctr[2]);
+    const T = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, panX,panY,0,1]);
+    const P = persp(0.68, asp, radius*0.02, radius*40);
+    const MVP = mul4(P, mul4(T, V));
+    const nrmMat = new Float32Array([V[0],V[1],V[2], V[4],V[5],V[6], V[8],V[9],V[10]]);
+
+    const phase = animOn ? (0.5 - 0.5 * Math.cos((performance.now() - tStart) * 0.0022)) : 1.0;
+    const effScale = DATA.auto_deform_scale * userScale * phase;
+
+    gl.useProgram(prog);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, MVP);
+    gl.uniformMatrix3fv(gl.getUniformLocation(prog, "uNrmMat"), false, nrmMat);
+    gl.uniform1f(gl.getUniformLocation(prog, "uScale"), effScale);
+    gl.uniform1f(gl.getUniformLocation(prog, "uMinVal"), 0.0);
+    gl.uniform1f(gl.getUniformLocation(prog, "uMaxVal"), fieldMode === 0 ? DATA.vm_scale_max : DATA.umag_max);
+    gl.uniform1i(gl.getUniformLocation(prog, "uMode"), fieldMode);
+    gl.uniform1i(gl.getUniformLocation(prog, "uClipAxis"), clipAxis);
+    const axIdx = Math.max(0, clipAxis - 1);
+    const clipPos = 0.5 * (bmin[axIdx] + bmax[axIdx]) + 0.5 * (bmax[axIdx] - bmin[axIdx]) * clipFrac;
+    gl.uniform1f(gl.getUniformLocation(prog, "uClipPos"), clipPos);
+    gl.uniform1f(gl.getUniformLocation(prog, "uClipSign"), clipSign);
+
+    function bindAttr(name, buf, sz){
+      const loc = gl.getAttribLocation(prog, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0);
+    }
+    bindAttr("aPos", bPos, 3);
+    bindAttr("aNrm", bNrm, 3);
+    bindAttr("aDisp", bDisp, 3);
+    bindAttr("aVal", fieldMode === 0 ? bVM : bUM, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, vertCount);
+
+    if (showGhost && ghostCount > 0) {
+      gl.useProgram(gProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(gProg, "uMVP"), false, MVP);
+      const gloc = gl.getAttribLocation(gProg, "aPos");
+      gl.bindBuffer(gl.ARRAY_BUFFER, bGhost);
+      gl.enableVertexAttribArray(gloc);
+      gl.vertexAttribPointer(gloc, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, ghostCount);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def export_fea_interactive_html(
+    nodes: np.ndarray,
+    surface_tris: np.ndarray,
+    node_vm: np.ndarray,
+    out_html: str | Path,
+    *,
+    u_xyz: np.ndarray | None = None,
+    title: str = "AIMR 3D C3D10 FEA",
+    yield_mpa: float = 235.0,
+    eng_vm_mpa: float = 0.0,
+    max_disp_mm: float = 0.0,
+    safety_factor: float = 0.0,
+    first_freq_hz: float | None = None,
+    deform_scale: float | None = None,
+) -> dict[str, Any]:
+    """Export a zero-CDN interactive 3D WebGL FEA Von Mises & Animated Deformation HTML viewer."""
+    pts = np.asarray(nodes, dtype=np.float64)
+    tris = np.asarray(surface_tris, dtype=np.int64)
+    vm = np.asarray(node_vm, dtype=np.float64).reshape(-1)
+    if u_xyz is None:
+        disp = np.zeros_like(pts, dtype=np.float64)
+    else:
+        disp = np.asarray(u_xyz, dtype=np.float64).reshape(-1, 3)
+
+    if len(tris) == 0:
+        raise ValueError("surface_tris 为空，无法导出 3D FEA 交互 HTML")
+
+    p0 = pts[tris[:, 0]]
+    p1 = pts[tris[:, 1]]
+    p2 = pts[tris[:, 2]]
+    fn = np.cross(p1 - p0, p2 - p0)
+    fl = np.linalg.norm(fn, axis=1, keepdims=True)
+    fn = fn / np.maximum(fl, 1e-12)
+
+    tri_pos = pts[tris].reshape(-1, 3)
+    tri_disp = disp[tris].reshape(-1, 3)
+    tri_nrm = np.repeat(fn, 3, axis=0)
+    tri_vm = vm[tris].reshape(-1)
+    umag = np.linalg.norm(disp, axis=1)
+    tri_umag = umag[tris].reshape(-1)
+
+    # Extract clean undeformed silhouette/sharp feature edges (> 28 deg dihedral) for reference ghost wireframe
+    edge_map: dict[tuple[int, int], list[int]] = {}
+    for ti in range(len(tris)):
+        a, b, c = int(tris[ti, 0]), int(tris[ti, 1]), int(tris[ti, 2])
+        for u, v in ((a, b), (b, c), (c, a)):
+            k = (u, v) if u < v else (v, u)
+            edge_map.setdefault(k, []).append(ti)
+    ghost_seg: list[float] = []
+    cos_thr = math.cos(math.radians(28.0))
+    for (u, v), adj in edge_map.items():
+        keep = len(adj) == 1
+        if not keep and len(adj) >= 2:
+            dot_v = float(np.dot(fn[adj[0]], fn[adj[1]]))
+            keep = dot_v < cos_thr
+        if keep:
+            ghost_seg.extend(pts[u].tolist())
+            ghost_seg.extend(pts[v].tolist())
+    ghost_arr = np.asarray(ghost_seg, dtype=np.float32)
+
+    bmin = np.min(tri_pos, axis=0)
+    bmax = np.max(tri_pos, axis=0)
+    center = 0.5 * (bmin + bmax)
+    radius = max(float(np.linalg.norm(bmax - bmin)) * 0.5, 1.0)
+    max_u = max(float(np.max(umag)) if len(umag) else 0.0, float(max_disp_mm))
+    if deform_scale is not None and float(deform_scale) >= 0.0:
+        auto_scale = float(deform_scale)
+    else:
+        auto_scale = (0.09 * (2.0 * radius) / max_u) if max_u > 1e-9 else 0.0
+    vm_p995 = float(np.percentile(tri_vm, 99.5)) if len(tri_vm) else 1.0
+    vm_scale_max = max(float(eng_vm_mpa), vm_p995, 1e-3)
+
+    payload = {
+        "title": str(title),
+        "yield_mpa": float(yield_mpa),
+        "eng_vm_mpa": float(eng_vm_mpa if eng_vm_mpa > 0.0 else vm_p995),
+        "vm_scale_max": float(vm_scale_max),
+        "max_disp_mm": float(max_u),
+        "umag_max": max(float(max_u), 1e-6),
+        "safety_factor": float(safety_factor),
+        "first_freq_hz": float(first_freq_hz) if first_freq_hz else None,
+        "auto_deform_scale": round(float(auto_scale), 4),
+        "tri_count": int(len(tris)),
+        "center": [round(float(c), 4) for c in center],
+        "radius": round(float(radius), 4),
+        "bbox_min": [round(float(v), 4) for v in bmin],
+        "bbox_max": [round(float(v), 4) for v in bmax],
+        "pos_b64": _f32_b64(tri_pos),
+        "nrm_b64": _f32_b64(tri_nrm),
+        "disp_b64": _f32_b64(tri_disp),
+        "vm_b64": _f32_b64(tri_vm),
+        "umag_b64": _f32_b64(tri_umag),
+        "ghost_b64": _f32_b64(ghost_arr),
+    }
+
+    html_path = Path(out_html).resolve()
+    html_path.parent.mkdir(parents=True, exist_ok=True)
+    safe_title = str(title).replace("<", "&lt;").replace(">", "&gt;")
+    html_text = _FEA_HTML_TEMPLATE.replace("__PAGE_TITLE__", safe_title).replace(
+        "__FEA_JSON__", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    )
+    html_path.write_text(html_text, encoding="utf-8")
+    return {
+        "ok": True,
+        "html_path": str(html_path),
+        "html_bytes": html_path.stat().st_size,
+        "html_sha256": _sha256_file(html_path),
+        "offline_zero_cdn": True,
+        "triangle_count": int(len(tris)),
+        "auto_deform_scale": payload["auto_deform_scale"],
+    }

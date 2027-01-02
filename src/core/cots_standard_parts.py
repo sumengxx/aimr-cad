@@ -274,6 +274,10 @@ def generate_cots_part(
     bore_d_mm: float | None = None,
     pressure_angle_deg: float = 20.0,
     keyway: bool = False,
+    helix_angle_deg: float | None = None,
+    hand: str | None = None,
+    mate_teeth: int | None = None,
+    coupling_type: str | None = None,
 ) -> dict[str, Any]:
     """Generate authentic COTS GB/DIN standard & transmission part metadata, ERP SKU, unit mass & Schema v2 CAD."""
     fam = str(family or "").strip().lower()
@@ -292,6 +296,10 @@ def generate_cots_part(
             bore_d_mm=bore_d_mm,
             pressure_angle_deg=pressure_angle_deg,
             keyway=keyway,
+            helix_angle_deg=helix_angle_deg,
+            hand=hand,
+            mate_teeth=mate_teeth,
+            coupling_type=coupling_type,
             lookup_key_fn=lookup_parallel_key_by_shaft,
         )
 

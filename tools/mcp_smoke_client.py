@@ -53,6 +53,8 @@ V2_TOOLS = {
     "analyze_wall_thickness",
     "run_assembly_fea_c3d10",
     "recognize_step_features",
+    "analyze_mass_properties_and_urdf",
+    "annotate_step_pmi_gdt",
 }
 
 

@@ -2982,6 +2982,42 @@ def build_part_occ(
                                     max(b[5] for b in bbs),
                                 )
 
+                            def _sampled_surface_bbox(vols: list[tuple[int, int]]) -> tuple[float, float, float, float, float, float] | None:
+                                """Evaluate true B-rep face coordinates on a 5x5 UV grid so OpenCASCADE's
+                                coarse NURBS control-polygon Bnd_Box (e.g. R/cos(pi/8) on circular torus
+                                fillets) never false-triggers the exploded-fillet guard."""
+                                faces = gmsh.model.getBoundary(vols, combined=False, oriented=False, recursive=False)
+                                xs: list[float] = []
+                                ys: list[float] = []
+                                zs: list[float] = []
+                                for fd, ft in faces:
+                                    if fd != 2:
+                                        continue
+                                    try:
+                                        uv_lo, uv_hi = gmsh.model.getParametrizationBounds(2, abs(ft))
+                                        u0, v0 = float(uv_lo[0]), float(uv_lo[1])
+                                        u1, v1 = float(uv_hi[0]), float(uv_hi[1])
+                                        if not all(math.isfinite(val) for val in (u0, v0, u1, v1)):
+                                            continue
+                                        uvs: list[float] = []
+                                        for iu in range(5):
+                                            u = u0 + (u1 - u0) * (iu / 4.0)
+                                            for iv in range(5):
+                                                v = v0 + (v1 - v0) * (iv / 4.0)
+                                                uvs.extend((u, v))
+                                        pts = gmsh.model.getValue(2, abs(ft), uvs)
+                                        for k in range(0, len(pts) - 2, 3):
+                                            px, py, pz = float(pts[k]), float(pts[k + 1]), float(pts[k + 2])
+                                            if math.isfinite(px) and math.isfinite(py) and math.isfinite(pz):
+                                                xs.append(px)
+                                                ys.append(py)
+                                                zs.append(pz)
+                                    except Exception:
+                                        continue
+                                if not xs:
+                                    return None
+                                return (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+
                             old_bbox = _solids_bbox(solids)
                             bbox_tol = max(0.5, 0.35 * val_mm)
 
@@ -3005,6 +3041,16 @@ def build_part_occ(
                                 except Exception:
                                     pass
 
+                            def _bbox_exceeds(ref_bb: tuple[float, ...], cand_bb: tuple[float, ...], tol: float) -> bool:
+                                return (
+                                    (ref_bb[0] - cand_bb[0]) > tol
+                                    or (ref_bb[1] - cand_bb[1]) > tol
+                                    or (ref_bb[2] - cand_bb[2]) > tol
+                                    or (cand_bb[3] - ref_bb[3]) > tol
+                                    or (cand_bb[4] - ref_bb[4]) > tol
+                                    or (cand_bb[5] - ref_bb[5]) > tol
+                                )
+
                             def _commit_new_vols(new_v: list[tuple[int, int]], prev_2d: set[tuple[int, int]]) -> bool:
                                 nonlocal solids, old_vol_sum, old_bbox
                                 if not new_v or len(new_v) != len(solids):
@@ -3016,17 +3062,13 @@ def build_part_occ(
                                     # Reject corrupt/degenerate OCC fillet outputs before dropping the healthy solid
                                     if not (math.isfinite(nv_vol) and nv_vol > 1e-3 and (old_vol_sum <= 1e-3 or 0.5 * old_vol_sum < nv_vol < 1.5 * old_vol_sum)):
                                         raise ValueError("degenerate_fillet_volume")
-                                    # Reject exploded OCC BSpline fillet spikes that expand the bounding box
+                                    # Reject exploded OCC BSpline fillet spikes that expand the TRUE surface bbox
                                     new_bbox = _solids_bbox(new_v)
-                                    if (
-                                        (old_bbox[0] - new_bbox[0]) > bbox_tol
-                                        or (old_bbox[1] - new_bbox[1]) > bbox_tol
-                                        or (old_bbox[2] - new_bbox[2]) > bbox_tol
-                                        or (new_bbox[3] - old_bbox[3]) > bbox_tol
-                                        or (new_bbox[4] - old_bbox[4]) > bbox_tol
-                                        or (new_bbox[5] - old_bbox[5]) > bbox_tol
-                                    ):
-                                        raise ValueError("exploded_fillet_bbox")
+                                    if _bbox_exceeds(old_bbox, new_bbox, bbox_tol):
+                                        surf_bb = _sampled_surface_bbox(new_v)
+                                        if surf_bb is None or _bbox_exceeds(old_bbox, surf_bb, bbox_tol):
+                                            raise ValueError("exploded_fillet_bbox")
+                                        new_bbox = surf_bb
                                     # Verify every face of new_v has a valid non-null Gmsh type
                                     nf = gmsh.model.getBoundary(new_v, combined=False, oriented=False, recursive=False)
                                     if not nf:
