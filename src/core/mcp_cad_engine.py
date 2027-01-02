@@ -556,8 +556,8 @@ def get_tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "build_factory_release_pack",
             "description": (
-                "一键打包工厂交付归档 ZIP（STEP + DXF + GB PDF 工程图 + BOM + DFM 审查 + QA 摘要 + SHA-256 清单），"
-                "并自动执行 ZIP 完整性与 SHA-256 独立验包。零 COM。"
+                "一键打包工厂交付归档 ZIP（STEP + DXF + GB PDF 工程图 + 可选 3D 交互 HTML/PNG/GLB/3MF 视觉质检包 + "
+                "BOM + 自制件 DFM 审查[自动豁免多体装配 STEP 与 COTS 标准件] + SHA-256 清单），并自动执行 ZIP 完整性与 SHA-256 独立验包。零 COM。"
             ),
             "inputSchema": {
                 "type": "object",
@@ -567,7 +567,7 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                     "artifact_paths": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "要归档的受控产物路径列表（.step / .dxf / .pdf 等）",
+                        "description": "要归档的受控产物路径列表（.step / .dxf / .pdf 及可选 .html / .png / .glb / .3mf 视觉质检与交互 3D 附件）",
                     },
                     "custom_parts": {"type": "array", "items": {"type": "object"}, "description": "可选：自定义零件清单元数据"},
                     "revision": {"type": "string", "description": "版本号（默认 Rev.A）"},

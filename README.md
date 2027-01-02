@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.7.0-0f6a52.svg" alt="Release v1.7.0"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.7.1-0f6a52.svg" alt="Release v1.7.1"></a>
   <a href="#-mcp-profiles--tool-reference"><img src="https://img.shields.io/badge/MCP-37%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 37 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
@@ -38,6 +38,18 @@
 | :---: | :---: |
 | ![49-Part Industrial Spur Gear Reducer 3D Cutaway](assets/showcase/industrial_gearbox_49inst_y0_cutaway.png) | ![49-Part Industrial Spur Gear Reducer A3 Assembly Drawing](assets/showcase/industrial_gearbox_49inst_a3_drawing.png) |
 | **`255 × 208 × 170.15 mm` · 49 solid bodies · `100,829` STEP entities · `0` clashes across 360° coupled 2:1 gear mesh** | **Auto-grouped 15-row GB/T 10609.2 BOM (`49` pcs · `14.876 kg`) · `15/15` exploded ISO balloons** |
+
+### Flagship Industrial Mechanical Systems Trilogy *(54 Unique Parts · 125 Instances · Zero COM · 0 Clashes)*
+
+| #1 `AIMR-CSP15` 15 kN Crank-Slider Press (40 pcs · `X=0` Cutaway) | #2 `AIMR-HGP16` 16 MPa Gear Pump (33 pcs · `Z=12.1` Mesh Cutaway) |
+| :---: | :---: |
+| ![AIMR-CSP15 40-Instance Crank-Slider Press 3D Cutaway](assets/showcase/trilogy_csp15_press_40inst_cutaway.png) | ![AIMR-HGP16 33-Instance Hydraulic Gear Pump 3D Cutaway](assets/showcase/trilogy_hgp16_pump_33inst_cutaway.png) |
+| **40 bodies (`46.27 kg`) · `import_step` die cavity · 3D bent lube pipe · 360° stroke `0` clashes** | **33 bodies (`8.23 kg`) · 1:1 counter-rotating involute mesh (`11/11` clear) · 3D relief valve & dual pipes** |
+
+| #3 `AIMR-LMS200` Dual-Rail 1610 Linear Stage (52 pcs · `Y=0` Cutaway) | Pure Open-Source C3D10 Thermo-Hydraulic Visual FEA (`16 MPa + ΔT=+60°C`) |
+| :---: | :---: |
+| ![AIMR-LMS200 52-Instance Precision Linear Stage 3D Cutaway](assets/showcase/trilogy_lms200_stage_52inst_cutaway.png) | ![AIMR-HGP16 C3D10 Thermo-Hydraulic Visual FEA](assets/showcase/trilogy_hgp16_c3d10_thermohydraulic_fea.png) |
+| **52 bodies (`7.00 kg`) · 12-turn ground helical groove · `140 mm` / 14-rev coupled sweep `0` clashes** | **`fixed_bores` tie-bolts + cavity pressure + thermal coupling · `HT250→45_QT` (`SF=1.12`) · `0` neg Jacobians** |
 
 <details>
 <summary><b>More Verified 3D Cutaways (24-Part Feed Check Valve · 14-Rib Pump Housing · Oblique Cast Valve Body)</b></summary>
@@ -186,7 +198,7 @@ flowchart LR
 
 | Profile | Server Name | Scope | Platforms |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.7.0` | **37 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
+| `--profile full` *(Recommended)* | `aimr-cad-plugin` `1.7.1` | **37 tools · 10 resources · 5 prompts** (all OpenCASCADE/CAE + guarded SolidWorks tools) | Windows / macOS / Linux *(native SW steps on Windows)* |
 | `--profile open` *(Default)* | `ai-modeling-robot` `2.0.0` | **28 zero-COM tools · 5 resources · 3 prompts** (pure open-source CAD/CAE/drawings) | Windows / macOS / Linux |
 | `--profile solidworks` | `aimr-solidworks-agent` | **9 tools · 5 resources · 2 prompts** (drawing crop, guarded SW build, in-place edit, editable assembly) | Windows + SolidWorks 2020–2025 |
 

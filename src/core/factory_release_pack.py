@@ -65,6 +65,35 @@ _FOLDER_BY_EXT: dict[str, str] = {
     ".slddrw": "04_Drawings_PDF",
 }
 
+# v1.7.1: Optional 7th folder for explicitly supplied interactive 3D viewers & visual QA evidence
+_VISUAL_QA_FOLDER = "07_Interactive_3D_and_Visual_QA"
+_EXPLICIT_FOLDER_BY_EXT: dict[str, str] = {
+    **_FOLDER_BY_EXT,
+    ".html": _VISUAL_QA_FOLDER,
+    ".png": _VISUAL_QA_FOLDER,
+    ".glb": _VISUAL_QA_FOLDER,
+    ".3mf": _VISUAL_QA_FOLDER,
+}
+
+# v1.7.1: Auto-exempt COTS standard hardware & multi-body assembly STEP files from custom single-part CNC DFM blocking
+# Precision-scoped so custom machined housings like `Fixed_Bearing_Block` or `Leadscrew_Nut_Flange` are NEVER exempted!
+_COTS_STEP_NAME_RE = re.compile(
+    r"(?:^|[_\-\s])(?:gb\d|iso\d|din\d|bearing_?\d{4,5}|shcs|hex_?bolt|hex_?nut|flat_?washer|spring_?washer|"
+    r"shaft_?circlip|bore_?circlip|circlip|flat_?key|parallel_?key|dowel_?pin|steel_?ball|helical_?spring|"
+    r"o_?ring|cots|nema\d{2}|servo_?motor)",
+    re.I,
+)
+_ASM_STEP_NAME_RE = re.compile(r"(?:^|[_\-\s])(?:asm|assembly|\d+inst|full_?asm|complete_?asm)", re.I)
+_STEP_SOLID_BREP_RE = re.compile(rb"\bMANIFOLD_SOLID_BREP\s*\(")
+
+
+def _fast_step_solid_count(step_path: Path) -> int:
+    """Count MANIFOLD_SOLID_BREP entities in an ISO 10303-21 STEP file in milliseconds (no Gmsh launch)."""
+    try:
+        return len(_STEP_SOLID_BREP_RE.findall(step_path.read_bytes()))
+    except OSError:
+        return 0
+
 _SKIP_SCAN_DIRS = {"_checkpoints", "history", "__pycache__", "release_packages"}
 
 
@@ -437,6 +466,11 @@ def _render_release_readme(manifest: dict[str, Any], bom: dict[str, Any], dfm_su
         f"  04_Drawings_PDF/  — 生产工程图（PDF / SLDDRW）             [{manifest['folder_counts'].get('04_Drawings_PDF', 0)} 个]",
         f"  05_BOM_ERP/       — 结构化 EBOM/MBOM（Excel CSV + ERP JSON）",
         f"  06_DFM_Receipt/   — B-rep DFM 体检回执 + SHA-256 校验清单",
+        *(
+            [f"  07_Interactive_3D_and_Visual_QA/ — 离线 3D 交互 HTML / 剖视图 / FEA 云图 / GLB [{manifest['folder_counts'].get(_VISUAL_QA_FOLDER, 0)} 个]"]
+            if manifest["folder_counts"].get(_VISUAL_QA_FOLDER, 0) > 0
+            else []
+        ),
         "",
         "【BOM 汇总】",
         f"  自制件种数 : {bom['summary']['custom_part_types']} 种（净重 {bom['summary']['custom_mass_kg']:.4f} kg）",
@@ -579,7 +613,7 @@ def build_factory_release_package(
         fp = resolve_safe_artifact(raw_p, project_root=root, must_exist=True)
         if not fp.is_file():
             raise ValueError(f"交付文件必须是文件而非目录：{raw_p}")
-        bucket = _FOLDER_BY_EXT.get(fp.suffix.lower())
+        bucket = _EXPLICIT_FOLDER_BY_EXT.get(fp.suffix.lower())
         if not bucket:
             raise ValueError(f"不支持的交付文件类型：{fp.name}")
         collected_files[(bucket, fp.name.lower())] = fp
@@ -750,8 +784,66 @@ def build_factory_release_package(
                     (row for row in bom_seed_custom if _safe_slug(str(row.get("name", ""))).lower() == _safe_slug(stp.stem).lower()),
                     None,
                 )
+                is_cots_step = bool(
+                    (matched_row and bool(matched_row.get("is_purchased", False)))
+                    or _COTS_STEP_NAME_RE.search(stp.stem)
+                )
+                if is_cots_step:
+                    step_audits.append({
+                        "file": stp.name,
+                        "process": "cots_purchased_exempt",
+                        "score": 100,
+                        "grade": "EXEMPT",
+                        "grade_label": "外购标准件豁免自制 DFM 阻断",
+                        "exempt_reason": "COTS_PURCHASED_HARDWARE",
+                        "fail_count": 0,
+                        "warn_count": 0,
+                        "material_confirmed": True,
+                        "geometry_metrics": None,
+                        "findings": [],
+                    })
+                    continue
+
                 matched_mat = str(matched_row.get("material") or "") if (matched_row and _is_confirmed_mfg(matched_row.get("material"))) else None
+                # v1.7.1 fast-path: short-circuit multi-body assembly STEP before launching expensive single-part DFM!
+                if _ASM_STEP_NAME_RE.search(stp.stem) or len(step_files) >= 3:
+                    fast_solids = _fast_step_solid_count(stp)
+                    if fast_solids >= 2:
+                        step_audits.append({
+                            "file": stp.name,
+                            "process": "assembly_multibody_exempt",
+                            "score": 100,
+                            "grade": "EXEMPT",
+                            "grade_label": f"多体总装 STEP（{fast_solids} 实体）豁免单件机加 DFM 阻断",
+                            "exempt_reason": "MULTI_BODY_ASSEMBLY_STEP",
+                            "fail_count": 0,
+                            "warn_count": 0,
+                            "material_confirmed": matched_mat is not None,
+                            "geometry_metrics": {"volumes": fast_solids},
+                            "findings": [],
+                        })
+                        continue
+
                 res = dfm_audit.audit_step_brep_dfm(stp, process=dfm_process, material=matched_mat)
+                gm_metrics = res.get("geometry_metrics") or {}
+                b_cnt = int(gm_metrics.get("volumes") or gm_metrics.get("body_count") or 1)
+                is_multi_body_asm = bool(b_cnt >= 2 and (_ASM_STEP_NAME_RE.search(stp.stem) or len(step_files) >= 3))
+                if is_multi_body_asm:
+                    step_audits.append({
+                        "file": stp.name,
+                        "process": "assembly_multibody_exempt",
+                        "score": 100,
+                        "grade": "EXEMPT",
+                        "grade_label": f"多体总装 STEP（{b_cnt} 实体）豁免单件机加 DFM 阻断",
+                        "exempt_reason": "MULTI_BODY_ASSEMBLY_STEP",
+                        "fail_count": 0,
+                        "warn_count": 0,
+                        "material_confirmed": matched_mat is not None,
+                        "geometry_metrics": gm_metrics,
+                        "findings": [],
+                    })
+                    continue
+
                 if res.get("manufacturing_ready") is not True:
                     dfm_issues.append(f"{stp.name} 的 DFM 结论为{res.get('grade_label') or '待复核'}。")
                 total_fail += int(res.get("fail_count") or 0)
@@ -765,11 +857,11 @@ def build_factory_release_package(
                     "fail_count": res.get("fail_count", 0),
                     "warn_count": res.get("warn_count", 0),
                     "material_confirmed": matched_mat is not None,
-                    "geometry_metrics": res.get("geometry_metrics"),
+                    "geometry_metrics": gm_metrics,
                     "findings": res.get("findings", []),
                 })
                 # Only fill missing custom mass from B-rep estimate when material IS explicitly confirmed!
-                est_m = float((res.get("geometry_metrics") or {}).get("estimated_mass_kg") or 0.0)
+                est_m = float(gm_metrics.get("estimated_mass_kg") or 0.0)
                 if est_m > 0.0 and matched_row is not None and matched_mat is not None and float(matched_row.get("unit_mass_kg") or 0.0) <= 0.0:
                     matched_row["unit_mass_kg"] = est_m
             except Exception as exc:
@@ -1156,6 +1248,10 @@ def verify_release_package_zip(
                 "05_BOM_ERP": 0,
                 "06_DFM_Receipt": 1 if man_key in names else 0,
             }
+            if any(n.startswith(f"{_VISUAL_QA_FOLDER}/") for n in names) or (
+                isinstance(manifest.get("folder_counts"), dict) and _VISUAL_QA_FOLDER in manifest["folder_counts"]
+            ):
+                actual_folder_counts[_VISUAL_QA_FOLDER] = 0
             for item in files_list:
                 arc = str(item.get("archive_path") or "")
                 if not arc or arc not in names:
@@ -1190,6 +1286,23 @@ def verify_release_package_zip(
                     dxf_txt = blob.decode("utf-8", errors="ignore")
                     if "SECTION" not in dxf_txt or "ENTITIES" not in dxf_txt or "EOF" not in dxf_txt:
                         issues.append(f"DXF 工程图结构异常：{arc}")
+                        continue
+                elif low.endswith(".png"):
+                    if not blob.startswith(b"\x89PNG\r\n\x1a\n"):
+                        issues.append(f"PNG 图像文件头异常：{arc}")
+                        continue
+                elif low.endswith(".glb"):
+                    if not blob.startswith(b"glTF"):
+                        issues.append(f"GLB 文件头异常：{arc}")
+                        continue
+                elif low.endswith(".html"):
+                    head_low = blob[:512].decode("utf-8", errors="ignore").lower()
+                    if "<html" not in head_low and "<!doctype html" not in head_low:
+                        issues.append(f"HTML 交互视图文件头异常：{arc}")
+                        continue
+                elif low.endswith(".3mf"):
+                    if not blob.startswith(b"PK\x03\x04"):
+                        issues.append(f"3MF 文件头异常：{arc}")
                         continue
                 elif low.endswith(".csv"):
                     if not blob.startswith(b"\xef\xbb\xbf"):

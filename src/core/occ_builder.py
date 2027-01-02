@@ -635,9 +635,9 @@ def _build_helix_solids(occ, f: dict[str, Any]) -> list[tuple[int, int]]:
     ang_sign = -1.0 if cw else 1.0
     st = sec["type"]
 
-    # S10 Default: Fixed-radial helical `addThruSections` loft (zero B-spline convex-hull shrinkage & zero coil-to-coil thread drift!)
+    # S10 + v1.7.1: Fixed-radial helical `addThruSections` loft (zero B-spline convex-hull shrinkage & adaptive section density)
     if orient == "radial" and revs <= 16.0:
-        steps_per_rev = 48 if revs <= 8.0 else 36
+        steps_per_rev = 48 if revs <= 6.0 else (36 if revs <= 10.0 else 24)
         n_steps = max(12, int(round(revs * steps_per_rev)))
         if st == "rect":
             w_s, h_s = float(sec["w"]), float(sec["h"])
@@ -2044,8 +2044,8 @@ def build_part_occ(
                 res, _ = occ.cut(cut_targets, tool_vols, removeObject=True, removeTool=True)
                 solids = kept_protected + [(d, t) for d, t in res if d == 3]
 
-            has_helix_cut = any(
-                str(ft.get("op") or "").lower() == "helix" and str(ft.get("mode") or "add").lower() == "cut"
+            has_helix_op = any(
+                str(ft.get("op") or "").lower() == "helix"
                 for ft in features
             )
 
@@ -2063,9 +2063,9 @@ def build_part_occ(
                     draft_ang = float(f.get("draft_angle") or 0.0)
                     if abs(draft_ang) > 1e-6:
                         vols = _extrude_profile_drafted(occ, prof_ext, mapper, normal, 0.0, depth, draft_ang)
-                    elif has_helix_cut and str(prof_ext.get("type") or "").lower() == "circle":
-                        # S10: True single-seam analytical Cylinder rotated +0.42 rad off 0°/90°/180°/270°
-                        # so downstream 3D helical thread cuts (`occ.cut`) never hit 4-arc seam degeneracy!
+                    elif has_helix_op and str(prof_ext.get("type") or "").lower() == "circle":
+                        # S10 + v1.7.1: True single-seam analytical Cylinder rotated +0.42 rad off 0°/90°/180°/270°
+                        # so downstream 3D helical thread cuts AND additive helical ridges never hit 4-arc seam degeneracy!
                         c0 = mapper(float(prof_ext["cx"]), float(prof_ext["cy"]), 0.0)
                         dx, dy, dz = normal[0] * depth, normal[1] * depth, normal[2] * depth
                         ctag = occ.addCylinder(c0[0], c0[1], c0[2], dx, dy, dz, float(prof_ext["r"]))

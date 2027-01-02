@@ -136,6 +136,28 @@ SW_MATERIAL_MAP: dict[str, dict[str, Any]] = {
         "default_heat_treatment": "人工时效去应力",
         "default_surface_finish": "非加工面喷涂防锈底漆",
     },
+    "C360": {
+        "gb_grade": "C36000 / C360 易切黄铜 (ASTM B16)",
+        "base_grade_display": "C36000 / C360 易切黄铜 (ASTM B16)",
+        "standard_ref": "ASTM B16 / GB/T 5231",
+        "requires_condition_confirmation": False,
+        "density_kg_m3": 8500.0,
+        "sw_candidates_zh": ("黄铜", "C36000 易切黄铜"),
+        "sw_candidates_en": ("Brass", "C36000 Free-Cutting Brass"),
+        "default_heat_treatment": "无（拉拔态）",
+        "default_surface_finish": "机加工本色去毛刺",
+    },
+    "POM": {
+        "gb_grade": "POM 聚甲醛 / 赛钢 (GB/T 22271)",
+        "base_grade_display": "POM 聚甲醛 / 赛钢 (GB/T 22271)",
+        "standard_ref": "GB/T 22271",
+        "requires_condition_confirmation": False,
+        "density_kg_m3": 1410.0,
+        "sw_candidates_zh": ("POM 缩醛共聚物", "缩醛树脂"),
+        "sw_candidates_en": ("POM Acetal Copolymer", "Acetal Resin"),
+        "default_heat_treatment": "无（去应力退火）",
+        "default_surface_finish": "机加工本色",
+    },
     "ABS": {
         "gb_grade": "ABS 工程塑料",
         "base_grade_display": "ABS 工程塑料",
@@ -170,6 +192,8 @@ _MATERIAL_EXACT_ALIASES: dict[str, str] = {
     "7075-t6铝合金": "7075", "7075-t6航空铝合金(gb/t3190)": "7075",
     "ht200": "HT200", "灰铸铁ht200": "HT200", "ht200灰铸铁": "HT200", "ht200灰铸铁(gb/t9439)": "HT200",
     "ht250": "HT250", "灰铸铁ht250": "HT250", "ht250灰铸铁": "HT250", "ht250灰铸铁(gb/t9439)": "HT250",
+    "c360": "C360", "c36000": "C360", "c360_brass": "C360", "c360brass": "C360", "c360黄铜": "C360", "易切黄铜": "C360",
+    "pom": "POM", "pom塑料": "POM", "pom工程塑料": "POM", "赛钢": "POM", "聚甲醛": "POM", "delrin": "POM", "acetal": "POM",
     "abs": "ABS", "abs塑料": "ABS", "abs工程塑料": "ABS",
 }
 
@@ -182,8 +206,8 @@ _DISTINCT_UNKNOWN_GRADE_RE = re.compile(
     r"|TC\d{1,2}|TA\d{1,2}|Ti-?6Al-?4V|Inconel\s*\d+|Monel\s*\d+|Hastelloy"
     r"|20CrMnTi|20CrMo|35CrMo|42CrMo|GCr15|Cr12MoV|SKD11|H13|P20|S136|DC53|65Mn|Q275|Q460|20#|20号钢|S45C"
     r"|QT\d{3}(?:-\d+)?|HT150|HT300|HT350"
-    r"|H59|H62|H68|C360\d?|QSn\d+-\d+|ZCuSn\d+-\d+|CuBe2|T2紫铜"
-    r"|PEEK|POM|PA66?|PTFE|PC|PMMA|UHMWPE|PVC|PETG|PLA|TPU|尼龙|赛钢|聚甲醛|聚四氟乙烯|亚克力|钛合金|黄铜|青铜|紫铜|铜合金"
+    r"|H59|H62|H68|QSn\d+-\d+|ZCuSn\d+-\d+|CuBe2|T2紫铜"
+    r"|PEEK|PA66?|PTFE|PC|PMMA|UHMWPE|PVC|PETG|PLA|TPU|尼龙|聚四氟乙烯|亚克力|钛合金|黄铜|青铜|紫铜|铜合金"
     r")(?![A-Za-z0-9_])",
     re.I,
 )
@@ -199,6 +223,8 @@ _CATALOG_GRADE_PATTERNS: tuple[tuple[str, str], ...] = (
     ("6061", r"(?<![A-Za-z0-9_.])(?:AL\s*)?6061(?:-?T\d+)?(?![A-Za-z0-9_.])"),
     ("HT250", r"(?<![A-Za-z0-9_])HT\s*250(?![A-Za-z0-9_])"),
     ("HT200", r"(?<![A-Za-z0-9_])HT\s*200(?![A-Za-z0-9_])"),
+    ("C360", r"(?<![A-Za-z0-9_])C360(?:00)?(?:_?Brass)?(?![A-Za-z0-9_])"),
+    ("POM", r"(?<![A-Za-z0-9_])(?:POM|Delrin|聚甲醛|赛钢)(?![A-Za-z0-9_])"),
     ("ABS", r"(?<![A-Za-z0-9_])ABS(?![A-Za-z0-9_])"),
 )
 

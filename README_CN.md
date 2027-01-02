@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml"><img src="https://github.com/sumengxx/aimr-cad/actions/workflows/plugin-ci.yml/badge.svg" alt="Plugin CI"></a>
-  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.7.0-0f6a52.svg" alt="Release v1.7.0"></a>
+  <a href="https://github.com/sumengxx/aimr-cad/releases/latest"><img src="https://img.shields.io/badge/Release-v1.7.1-0f6a52.svg" alt="Release v1.7.1"></a>
   <a href="#-mcp-配置档与工具总览"><img src="https://img.shields.io/badge/MCP-37%20Tools%20%C2%B7%2010%20Resources-2563eb.svg" alt="MCP 37 Tools"></a>
   <a href="requirements-plugin.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg" alt="Python 3.11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
@@ -38,6 +38,18 @@
 | :---: | :---: |
 | ![49 实例工业减速器 3D 剖切图](assets/showcase/industrial_gearbox_49inst_y0_cutaway.png) | ![49 实例工业减速器 A3 装配图](assets/showcase/industrial_gearbox_49inst_a3_drawing.png) |
 | **`255 × 208 × 170.15 mm` · 49 个实体 · `100,829` 条 STEP 实体 · 360° 2:1 齿轮联动 0 干涉** | **自动按同件合并 15 行 GB/T 10609.2 明细栏（共 49 件 · `14.876 kg`）· `15/15` 爆炸图球标全覆盖** |
+
+### 三大旗舰工业机械系统三部曲 *（54 类零件 · 125 实例 · 全链路纯开源零 COM · 0 干涉）*
+
+| #1 `AIMR-CSP15` 15 kN 曲柄滑块冲床（40 件 · `X=0` 剖切） | #2 `AIMR-HGP16` 16 MPa 外啮合齿轮泵（33 件 · `Z=12.1` 啮合剖切） |
+| :---: | :---: |
+| ![AIMR-CSP15 40实例曲柄冲床3D剖切](assets/showcase/trilogy_csp15_press_40inst_cutaway.png) | ![AIMR-HGP16 33实例高压齿轮泵3D剖切](assets/showcase/trilogy_hgp16_pump_33inst_cutaway.png) |
+| **40 实例（`46.27 kg`）· `import_step` 模具型腔 · 3D 空间弯管 · 360° 冲程 0 干涉** | **33 实例（`8.23 kg`）· 1:1 反向渐开线啮合 `11/11` 零干涉 · 3D 螺旋溢流阀与双管路** |
+
+| #3 `AIMR-LMS200` 双导轨 1610 精密直线滑台（52 件 · `Y=0` 纵剖） | 纯开源 C3D10 热液耦合可视化 FEA（`16 MPa 内压 + ΔT=+60°C`） |
+| :---: | :---: |
+| ![AIMR-LMS200 52实例精密直线滑台3D纵剖](assets/showcase/trilogy_lms200_stage_52inst_cutaway.png) | ![AIMR-HGP16 C3D10热液耦合可视化有限元云图](assets/showcase/trilogy_hgp16_c3d10_thermohydraulic_fea.png) |
+| **52 实例（`7.00 kg`）· 12 圈真实螺旋滚道 · `140 mm` / 14 转螺旋联动 0 干涉** | **4 螺栓孔壁 `fixed_bores` 约束 + 腔体液压 + 热弹耦合 · `HT250→45_QT`（`SF=1.12`）· 0 负雅可比** |
 
 <details>
 <summary><b>查看更多实测 3D 剖切作品（24 实例止回阀总成 · 14 筋离心泵吸入盖 · 斜口铸铝阀体）</b></summary>
@@ -186,7 +198,7 @@ flowchart LR
 
 | 启动模式 | 服务名 | 能力范围 | 运行平台 |
 | :--- | :--- | :--- | :--- |
-| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.7.0` | **37 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
+| `--profile full` *（推荐）* | `aimr-cad-plugin` `1.7.1` | **37 个工具 · 10 个资源 · 5 个提示模板**（全套零 COM OpenCASCADE/CAE + 受守卫 SolidWorks 原生工具） | Windows / macOS / Linux *（SolidWorks 原生步限 Windows）* |
 | `--profile open` *（默认）* | `ai-modeling-robot` `2.0.0` | **28 个纯开源零 COM 工具 · 5 个资源 · 3 个提示模板** | Windows / macOS / Linux |
 | `--profile solidworks` | `aimr-solidworks-agent` | **9 个原生受守卫工具 · 5 个资源 · 2 个提示模板**（图纸裁切、防瞎猜预检、单 PID 建模、原地改参补圆角、可编辑装配） | Windows + SolidWorks 2020–2025 |
 

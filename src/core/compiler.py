@@ -959,14 +959,19 @@ def compile_plan(norm: dict, *, intent: dict | None = None) -> dict:
     ordered, meta = layering.plan_execution_order(features)
     cut_envelopes = datum_cut_envelopes(ordered, issues)
 
-    # R12.2: L1 multi-body merge continuity audit — catch floating/disjoint `merge: true` bodies before CAD build!
+    # R12.2 + v1.7.1: L1 multi-body merge continuity audit via complete connected-component graph!
+    # Evaluates full graph connectivity across ALL additive features so bridging features declared after
+    # two end bosses (e.g., BIG_END + SMALL_END + SHANK_BEAM) never trigger false DISJOINT_MERGED_BODY,
+    # while genuinely floating/disconnected `merge: true` solids are still caught deterministically.
     additive_ops = {"extrude", "revolve", "sphere", "sweep", "loft", "mirror", "angled", "sheet_metal_base", "import_step"}
-    seen_body_boxes: list[tuple[str, tuple[float, float, float, float, float, float]]] = []
+    additive_nodes: list[dict[str, Any]] = []
     for f in ordered:
         op_m = str(f.get("op") or "").lower()
         if op_m not in additive_ops:
             continue
         if op_m == "angled" and str(f.get("mode") or "extrude").lower() == "cut":
+            continue
+        if op_m == "import_step" and str(f.get("mode") or "add").lower() != "add":
             continue
         fid_m = str(f.get("id") or "")
         st_m = states.get(fid_m)
@@ -974,21 +979,58 @@ def compile_plan(norm: dict, *, intent: dict | None = None) -> dict:
             continue
         b_m = st_m["bounds"]
         box_m = (float(b_m[0]), float(b_m[1]), float(st_m["z0"]), float(b_m[2]), float(b_m[3]), float(st_m["z1"]))
-        if seen_body_boxes and bool(f.get("merge", True)) and not f.get("on"):
-            touches_any = any(
-                all(min(box_m[k + 3], prev[k + 3]) >= max(box_m[k], prev[k]) - 0.15 for k in range(3))
-                for _, prev in seen_body_boxes
-            )
-            if not touches_any:
-                prev_ids = [pid for pid, _ in seen_body_boxes]
+        on_ref = f.get("on")
+        on_target = str(on_ref.get("target") or "") if isinstance(on_ref, dict) else (str(on_ref).split(".", 1)[0] if isinstance(on_ref, str) else "")
+        additive_nodes.append({
+            "id": fid_m,
+            "box": box_m,
+            "merge": bool(f.get("merge", True)),
+            "has_on": bool(on_ref),
+            "on_target": on_target,
+        })
+
+    if len(additive_nodes) >= 2:
+        n_nodes = len(additive_nodes)
+        parent = list(range(n_nodes))
+
+        def _uf_find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def _uf_union(a: int, b: int) -> None:
+            ra, rb = _uf_find(a), _uf_find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        idx_by_id = {nd["id"]: idx for idx, nd in enumerate(additive_nodes)}
+        for i in range(n_nodes):
+            bi = additive_nodes[i]["box"]
+            tgt = additive_nodes[i]["on_target"]
+            if tgt and tgt in idx_by_id:
+                _uf_union(i, idx_by_id[tgt])
+            for j in range(i + 1, n_nodes):
+                bj = additive_nodes[j]["box"]
+                if all(min(bi[k + 3], bj[k + 3]) >= max(bi[k], bj[k]) - 0.15 for k in range(3)):
+                    _uf_union(i, j)
+
+        for idx in range(1, n_nodes):
+            nd = additive_nodes[idx]
+            if not nd["merge"] or nd["has_on"]:
+                continue
+            r_cur = _uf_find(idx)
+            connected_to_earlier = any(_uf_find(prev_i) == r_cur for prev_i in range(idx))
+            if not connected_to_earlier:
+                box_m = nd["box"]
+                prev_ids = [additive_nodes[p]["id"] for p in range(idx)]
                 issues.append(_issue(
                     "error", "L1", "DISJOINT_MERGED_BODY",
-                    f"{fid_m}: 声明了 merge=true（期望合并为单实体），但其世界包围盒 "
+                    f"{nd['id']}: 声明了 merge=true（期望合并为单实体），但其世界包围盒 "
                     f"X=[{box_m[0]:g},{box_m[3]:g}], Y=[{box_m[1]:g},{box_m[4]:g}], Z=[{box_m[2]:g},{box_m[5]:g}] "
-                    f"与前置实体 {prev_ids} 存在悬空断层互不接触；请修正 start_offset、草图轮廓坐标或基准面使两者真实贴合/重合。",
-                    fid_m,
+                    f"与前置实体 {prev_ids} 在完整特征连通图中存在悬空断层互不接触；请修正 start_offset、草图轮廓坐标或增加桥接特征使两者真实贴合/重合。",
+                    nd["id"],
                 ))
-        seen_body_boxes.append((fid_m, box_m))
 
     order = [str(f.get("id")) for f in ordered]
     seq = {fid: i for i, fid in enumerate(order)}

@@ -191,7 +191,7 @@ def _inspect_brep_machining_topology(step_path: Path) -> dict[str, Any]:
                     nl = float(np.linalg.norm(n))
                     if nl > 1e-9:
                         plane_normals.append((area, n / nl))
-                elif stype in ("Cylinder", "Torus", "BSplineSurface"):
+                elif stype in ("Cylinder", "Torus", "BSplineSurface", "BSpline surface") or "bspline" in stype.lower():
                     c_max, c_min, _, _ = gmsh.model.getPrincipalCurvatures(stag, [u_m, v_m])
                     k_peak = max(
                         abs(float(c_max[0])) if len(c_max) else 0.0,
@@ -232,8 +232,11 @@ def _inspect_brep_machining_topology(step_path: Path) -> dict[str, Any]:
         oblique_planes = min(tilted_counts) if tilted_counts else 0
         contour_wall_planes = len(raw_non_ortho_planes) - oblique_planes
 
-        freeform_area = area_by_type.get("BSplineSurface", 0.0) + area_by_type.get("Sphere", 0.0)
-        revolved_area = area_by_type.get("Cylinder", 0.0) + area_by_type.get("Cone", 0.0) + area_by_type.get("Torus", 0.0)
+        bspline_area = sum(a for k, a in area_by_type.items() if "bspline" in k.lower())
+        sphere_area = area_by_type.get("Sphere", 0.0)
+        torus_area = area_by_type.get("Torus", 0.0)
+        freeform_area = bspline_area + sphere_area
+        revolved_area = area_by_type.get("Cylinder", 0.0) + area_by_type.get("Cone", 0.0) + torus_area
 
         return {
             "body_count": len(vols),
@@ -241,6 +244,9 @@ def _inspect_brep_machining_topology(step_path: Path) -> dict[str, Any]:
             "total_surface_area_mm2": round(total_area, 2),
             "face_counts_by_type": count_by_type,
             "freeform_area_pct": round((freeform_area / max(total_area, 1e-9)) * 100.0, 2),
+            "bspline_area_pct": round((bspline_area / max(total_area, 1e-9)) * 100.0, 2),
+            "sphere_area_pct": round((sphere_area / max(total_area, 1e-9)) * 100.0, 2),
+            "torus_area_pct": round((torus_area / max(total_area, 1e-9)) * 100.0, 2),
             "revolved_area_pct": round((revolved_area / max(total_area, 1e-9)) * 100.0, 2),
             "planar_ortho_directions": sorted(ortho_dirs),
             "oblique_plane_count": oblique_planes,
@@ -322,15 +328,54 @@ def estimate_cnc_manufacturing(
                 "axis_vec": [round(float(v), 4) for v in ax_vec],
             })
 
-    # 3. Determine machining class & setup count
+    # 3. Determine machining class, setup count & non-billet process advisory (v1.7.1)
     # Check if predominantly axisymmetric turned part (shaft/bushing/flange)
     sorted_dims = sorted(dims)
+    bbox_vol_mm3 = max(dims[0] * dims[1] * dims[2], 1.0)
+    bbox_fill_ratio = part_vol_mm3 / bbox_vol_mm3
+    surf_to_vol_ratio = float(topo["total_surface_area_mm2"]) / max(part_vol_mm3, 1.0)
     near_square_cross = abs(sorted_dims[0] - sorted_dims[1]) <= max(2.0, 0.08 * max(sorted_dims[1], 1.0))
+    near_cube = (sorted_dims[2] / max(sorted_dims[0], 0.1)) <= 1.06
+
+    # Detect non-billet geometries (precision balls, helical springs, 3D bent hollow tubes)
+    alt_advisory: dict[str, Any] | None = None
+    sphere_pct = float(topo.get("sphere_area_pct") or 0.0)
+    bspline_pct = float(topo.get("bspline_area_pct") or 0.0)
+    torus_cnt = int((topo.get("face_counts_by_type") or {}).get("Torus", 0))
+    if sphere_pct >= 90.0 and near_cube:
+        alt_advisory = {
+            "category": "COTS_BEARING_BALL",
+            "recommended_process": "COTS Standard Ball / Cold Heading + Precision Lapping",
+            "reason": (
+                f"检测到纯球体几何（球面占比 {sphere_pct:.1f}%，填充率 {bbox_fill_ratio:.3f}）："
+                "建议直接外购 GB/T 308 精密钢球/陶瓷球，切勿从实心棒料 CNC 车铣（可降本 95%+）。"
+            ),
+        }
+    elif bspline_pct >= 75.0 and bbox_fill_ratio <= 0.22 and surf_to_vol_ratio >= 0.9 and len(holes) == 0:
+        alt_advisory = {
+            "category": "CNC_SPRING_COILING",
+            "recommended_process": "CNC Wire Coiling + End Grinding (Spring Forming)",
+            "reason": (
+                f"检测到螺旋绕丝/弹簧几何（B-Spline 占比 {bspline_pct:.1f}%，填充率 {bbox_fill_ratio:.3f}，"
+                f"比表面积 {surf_to_vol_ratio:.2f} mm⁻¹）：建议采用数控卷簧机绕制+端面磨平，切勿按实心块料 5 轴 CNC 铣削估算。"
+            ),
+        }
+    elif torus_cnt >= 2 and topo["revolved_area_pct"] >= 70.0 and bbox_fill_ratio <= 0.14 and surf_to_vol_ratio >= 0.45:
+        alt_advisory = {
+            "category": "CNC_TUBE_BENDING",
+            "recommended_process": "CNC Mandrel Tube Bending + Brazed/Welded Flanges",
+            "reason": (
+                f"检测到 3D 空间折弯空心管路（含 {torus_cnt} 处弯管环面，填充率 {bbox_fill_ratio:.4f}，"
+                f"比表面积 {surf_to_vol_ratio:.2f} mm⁻¹）：建议采用标准无缝管数控弯管+端头焊接法兰工艺，切勿从实心块料 CNC 掏空（可降本 85%+）。"
+            ),
+        }
+
     is_turned = (
         topo["revolved_area_pct"] >= 62.0
         and near_square_cross
         and len(oblique_holes) == 0
         and topo["freeform_area_pct"] < 8.0
+        and (alt_advisory is None or alt_advisory["category"] != "CNC_TUBE_BENDING")
     )
 
     has_oblique = (len(oblique_holes) > 0) or (topo["oblique_plane_count"] >= 2)
@@ -428,6 +473,8 @@ def estimate_cnc_manufacturing(
 
     # 7. Actionable Design-for-Cost (DFC) recommendations
     dfc_tips: list[str] = []
+    if alt_advisory is not None:
+        dfc_tips.append(f"[非块料工艺推荐 · {alt_advisory['recommended_process']}] {alt_advisory['reason']}")
     if buy_to_fly >= 3.5:
         dfc_tips.append(
             f"高材料去除率（Buy-to-Fly = {buy_to_fly:.2f}×，去除体积 {removed_vol_cm3:.1f} cm³）："
@@ -465,6 +512,8 @@ def estimate_cnc_manufacturing(
             "dims_mm": [round(v, 3) for v in dims],
             "part_volume_mm3": round(part_vol_mm3, 2),
             "part_mass_kg": round(part_mass_kg, 4),
+            "bbox_fill_ratio": round(bbox_fill_ratio, 4),
+            "surface_to_volume_ratio_mm_inv": round(surf_to_vol_ratio, 4),
             "surface_area_cm2": round(surf_area_cm2, 2),
             "hole_count": len(holes),
             "oblique_hole_count": len(oblique_holes),
@@ -483,6 +532,8 @@ def estimate_cnc_manufacturing(
             "buy_to_fly_ratio": round(buy_to_fly, 2),
             "hourly_rate": round(rate_usd * fx, 2),
             "currency": cur,
+            "non_billet_process_detected": alt_advisory is not None,
+            "alternative_process_advisory": alt_advisory,
         },
         "cycle_time_min": {
             "roughing": round(roughing_min, 2),

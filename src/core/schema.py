@@ -622,8 +622,8 @@ def _norm_v2_feature(errors, i, f, strict):
         start = _num(errors, f.get("start_offset", 0), f"features[{i}].start_offset")
         if start is None:
             return None
-        if start < 0 and (op not in ("extrude", "rib", "helix", "angled", "subtract_body", "intersect_body", "sweep", "cut_sweep", "sphere") or f.get("tilt_angle") and op != "angled") and not (op == "cut" and f.get("from_plane") is True):
-            _err(errors, f"features[{i}].start_offset 负值目前仅支持无倾斜的拉伸、扫掠、球、加强筋、螺旋、斜面或 from_plane 切除特征，收到 {start}")
+        if start < 0 and (op not in ("extrude", "hole", "rib", "helix", "angled", "subtract_body", "intersect_body", "sweep", "cut_sweep", "sphere") or f.get("tilt_angle") and op != "angled") and not (op == "cut" and f.get("from_plane") is True):
+            _err(errors, f"features[{i}].start_offset 负值目前仅支持无倾斜的拉伸、孔、扫掠、球、加强筋、螺旋、斜面或 from_plane 切除特征，收到 {start}")
             return None
         out.update(plane=plane, start_offset=start)
 

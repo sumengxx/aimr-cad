@@ -4,6 +4,26 @@ All notable changes to **AI Modeling Robot (AIMR)** are documented in this file.
 
 ---
 
+## [Plugin 1.7.1] - 2027-01-02 — 三大工业机械系统实战（125 实例）沉淀的 6 项内核加固与技能手册升级
+
+### Fixed & Improved — 源自冲床（40 件）/ 16 MPa 齿轮泵（33 件）/ 双导轨 1610 精密直线滑台（52 件）全闭环实战挖出的 6 项真实摩擦点
+- **1. `op: "hole"` 原生支持负向 `start_offset`（`src/core/schema.py`）**：
+  - 解除 Schema v2 对无倾斜基准面孔特征（`front` / `top` / `right` 的通孔、盲孔、螺纹孔、沉头孔）负向 `start_offset` 的阻断，与 `extrude` / `cut(from_plane=True)` 保持统一坐标系体验。
+- **2. `DISJOINT_MERGED_BODY` 升级为完整特征连通图判定（`src/core/compiler.py`）**：
+  - 用 Union-Find 全图连通分量检查取代旧版“仅检查前置特征”增量判定：两端凸台 + 后置桥接梁（如连杆 `BIG_END + SMALL_END + SHANK_BEAM`）不再误报断层，同时对真正悬空的 `merge: true` 特征与 `import_step(mode="cut")` 保持 100% 严格拦截。
+- **3. S10 单缝旋转解析圆柱扩展至全部 `op: "helix"`（含 `add` 与 `cut`）+ 多圈自适应截面密度（`src/core/occ_builder.py`）**：
+  - 增材螺旋筋/外螺纹（`mode="add"`）同步获得 `+0.42 rad` 单缝解析圆柱避缝保护；`11~16` 圈长螺旋采用自适应截面步距（`steps_per_rev = 24`）显著加快 STEP 导出与 Gmsh 网格划分。
+- **4. `estimate_cnc_manufacturing` 修复 Gmsh `'BSpline surface'` 曲面识别并新增非块料工艺推荐（`src/core/cnc_cost_planner.py`）**：
+  - 修复 Gmsh 返回 `'BSpline surface'`（含空格）导致的 B-Spline 自由曲面面积漏计；新增 3 类非块料几何自动识别（`COTS_BEARING_BALL` 精密钢球、`CNC_SPRING_COILING` 螺旋绕丝弹簧、`CNC_TUBE_BENDING` 空间折弯空心管路），输出 `alternative_process_advisory` 并在 `dfc_recommendations` 顶部提示降本工艺。
+- **5. 工程材料库补齐 `C360` 易切黄铜（`8500 kg/m³`）与 `POM` 聚甲醛/赛钢（`1410 kg/m³`）（`src/core/manufacturing_primitives.py`）**：
+  - 装配体、GB/T A3 明细表及发版包 BOM 自动计算铜套/螺母与聚甲醛缓冲块真实重量，同时严格维持 `H62` / `TC4` / `316L` / `Inconel` / `PEEK` 等非内置牌号红线（绝不静默降级）。
+- **6. 工厂发版包 `build_factory_release_pack` 智能豁免多体装配/COTS 标准件误阻断 + 新增可选 `07_Interactive_3D_and_Visual_QA/` 目录（`src/core/factory_release_pack.py`, `src/core/mcp_cad_engine.py`）**：
+  - 自动豁免多体总装 `.STEP`（`MULTI_BODY_ASSEMBLY_STEP`）与国标外购件 `.STEP`（`COTS_PURCHASED_HARDWARE`）触发虚假 `DFM_BLOCKED`，单件残次模型仍严格拦截；显式 `artifact_paths` 支持归档 `.html` / `.png` / `.glb` / `.3mf` 交互式 3D 与视觉质检产物至 `07_Interactive_3D_and_Visual_QA/` 并纳入独立 SHA-256 与文件头验包。
+- **新增三大工业系统实战技能手册与跨平台回归套件**：
+  - 新增 [plugin/skills/cad-editable-assembly/references/03_industrial_system_trilogy_playbook.md](plugin/skills/cad-editable-assembly/references/03_industrial_system_trilogy_playbook.md) 与 `tests/test_v171_trilogy_kernel_upgrades.py`（已接入 Ubuntu + Windows 双平台 CI）。
+
+---
+
 ## [Plugin 1.7.0] - 2027-01-02 — 37 MCP 工具里程碑：多物理场可视化 C3D10 FEA / 3D CAD 精确差异对比 / ISO 公差链与 VDI 2230 螺栓校核 / 空间多弯空心管扫掠 / 零 CDN 交互式 3D HTML 浏览器 / B-rep CNC 工艺与阶梯成本核算 / `op: "import_step"` 混合毛坯与一键模具型腔
 
 ### Added — 7 项跨平台零 COM 工程硬核能力（`--profile open` 24 → **28** 工具，`--profile full` 33 → **37** 工具）
